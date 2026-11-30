@@ -60,8 +60,14 @@ struct StudioWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(bridge, name: "clc")
+        // Sin zoom por doble toque ni pellizco: la app se maneja como app, no como página web.
+        let noZoom = "var m=document.querySelector('meta[name=viewport]');if(m){m.content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';}var s=document.createElement('style');s.textContent='*{touch-action:manipulation}';document.head.appendChild(s);"
+        cfg.userContentController.addUserScript(WKUserScript(source: noZoom, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let web = WKWebView(frame: .zero, configuration: cfg)
         web.scrollView.bounces = false
+        web.scrollView.minimumZoomScale = 1
+        web.scrollView.maximumZoomScale = 1
+        web.scrollView.bouncesZoom = false
         web.isOpaque = false
         bridge.web = web
         if let url = Bundle.main.url(forResource: "index", withExtension: "html"),
