@@ -6,13 +6,16 @@ import RoomPlan
 /// el escaneo LiDAR es nativo. El resultado entra directo al cuarto abierto.
 final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
     weak var web: WKWebView?
-    @Published var scanning = false
+    enum Mode: String, Identifiable { case rooms, mesh; var id: String { rawValue } }
+    @Published var mode: Mode?
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         guard let d = m.body as? [String: Any], let type = d["type"] as? String else { return }
         switch type {
         case "scan":
-            DispatchQueue.main.async { self.scanning = true }
+            DispatchQueue.main.async { self.mode = .rooms }
+        case "mesh":
+            DispatchQueue.main.async { self.mode = .mesh }
         case "save":
             guard let name = d["filename"] as? String, let b64 = d["b64"] as? String,
                   let data = Data(base64Encoded: b64) else { return }
@@ -21,6 +24,16 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
             DispatchQueue.main.async { Bridge.share(url) }
         default: break
         }
+    }
+
+    func deliverMesh(json: String) {
+        web?.evaluateJavaScript("window.clcImportMesh(\(Bridge.literal(json)));", completionHandler: nil)
+    }
+
+    static func literal(_ s: String) -> String {
+        guard let d = try? JSONSerialization.data(withJSONObject: [s], options: []), var t = String(data: d, encoding: .utf8) else { return "\"\"" }
+        t.removeFirst(); t.removeLast()      // quita los corchetes: queda el literal de texto
+        return t
     }
 
     func deliver(json: String) {
@@ -66,10 +79,17 @@ struct RootView: View {
     var body: some View {
         StudioWebView(bridge: bridge)
             .background(Color(red: 0.06, green: 0.13, blue: 0.19))
-            .fullScreenCover(isPresented: $bridge.scanning) {
-                ScanScreen { json in
-                    bridge.scanning = false
-                    if let json = json { bridge.deliver(json: json) }
+            .fullScreenCover(item: $bridge.mode) { mode in
+                if mode == .mesh {
+                    MeshScanScreen { json in
+                        bridge.mode = nil
+                        if let json = json { bridge.deliverMesh(json: json) }
+                    }
+                } else {
+                    ScanScreen { json in
+                        bridge.mode = nil
+                        if let json = json { bridge.deliver(json: json) }
+                    }
                 }
             }
     }

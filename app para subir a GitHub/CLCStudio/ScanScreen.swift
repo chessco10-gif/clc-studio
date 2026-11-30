@@ -36,8 +36,6 @@ final class ScanModel: NSObject, ObservableObject, RoomCaptureViewDelegate {
     private var pending: ((String?) -> Void)?
 
     override init() { super.init(); view.delegate = self }
-    required init?(coder: NSCoder) { super.init(); view.delegate = self }
-    func encode(with coder: NSCoder) {}
 
     func start() { view.captureSession.run(configuration: RoomCaptureSession.Configuration()) }
     func stop() { view.captureSession.stop() }

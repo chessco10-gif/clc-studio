@@ -28,7 +28,17 @@ enum ScanExporter {
         case .storage: return "storage"
         case .television: return "television"
         case .chair: return "chair"
-        default: return "other"
+        case .refrigerator: return "refrigerator"
+        case .stove: return "stove"
+        case .oven: return "oven"
+        case .sink: return "sink"
+        case .toilet: return "toilet"
+        case .bathtub: return "bathtub"
+        case .washerDryer: return "washerDryer"
+        case .dishwasher: return "dishwasher"
+        case .fireplace: return "fireplace"
+        case .stairs: return "stairs"
+        @unknown default: return "other"
         }
     }
 
