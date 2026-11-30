@@ -10,6 +10,7 @@ final class MeshScanModel: NSObject, ObservableObject {
     override init() {
         super.init()
         view.automaticallyUpdatesLighting = true
+        view.delegate = self
     }
 
     static var supported: Bool { ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification) }
@@ -20,7 +21,6 @@ final class MeshScanModel: NSObject, ObservableObject {
         cfg.sceneReconstruction = .meshWithClassification
         cfg.environmentTexturing = .none
         view.session.run(cfg, options: [.resetTracking, .removeExistingAnchors])
-        view.debugOptions = [.showSceneUnderstanding]   // la malla se ve en vivo mientras escaneas
     }
 
     func stop() { view.session.pause() }
@@ -53,6 +53,32 @@ final class MeshScanModel: NSObject, ObservableObject {
         guard !cls.isEmpty else { return nil }
         func b64<T>(_ a: [T]) -> String { a.withUnsafeBytes { Data($0).base64EncodedString() } }
         return "{\"format\":\"clcmesh\",\"version\":1,\"nv\":\(pos.count / 3),\"nf\":\(cls.count),\"pos\":\"\(b64(pos))\",\"idx\":\"\(b64(idx))\",\"cls\":\"\(b64(cls))\"}"
+    }
+}
+
+/// La malla se dibuja en vivo (líneas turquesa) mientras escaneas, para ver qué falta.
+extension MeshScanModel: ARSCNViewDelegate {
+    func renderer(_ renderer: SCNSceneRenderer, nodeFor anchor: ARAnchor) -> SCNNode? {
+        guard let m = anchor as? ARMeshAnchor else { return nil }
+        return SCNNode(geometry: Self.wire(m.geometry))
+    }
+    func renderer(_ renderer: SCNSceneRenderer, didUpdate node: SCNNode, for anchor: ARAnchor) {
+        guard let m = anchor as? ARMeshAnchor else { return }
+        node.geometry = Self.wire(m.geometry)
+    }
+    static func wire(_ g: ARMeshGeometry) -> SCNGeometry {
+        let v = g.vertices, f = g.faces
+        let src = SCNGeometrySource(buffer: v.buffer, vertexFormat: v.format, semantic: .vertex, vertexCount: v.count, dataOffset: v.offset, dataStride: v.stride)
+        let data = Data(bytes: f.buffer.contents(), count: f.count * f.indexCountPerPrimitive * f.bytesPerIndex)
+        let el = SCNGeometryElement(data: data, primitiveType: .triangles, primitiveCount: f.count, bytesPerIndex: f.bytesPerIndex)
+        let geo = SCNGeometry(sources: [src], elements: [el])
+        let mat = SCNMaterial()
+        mat.fillMode = .lines
+        mat.diffuse.contents = UIColor(red: 0.15, green: 0.85, blue: 0.8, alpha: 0.9)
+        mat.lightingModel = .constant
+        mat.isDoubleSided = true
+        geo.materials = [mat]
+        return geo
     }
 }
 
