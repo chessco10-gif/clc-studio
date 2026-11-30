@@ -6,6 +6,9 @@ on:
 jobs:
   build:
     runs-on: macos-14
+    defaults:
+      run:
+        working-directory: app para subir a GitHub
     steps:
       - uses: actions/checkout@v4
       - name: Instalar XcodeGen
@@ -25,4 +28,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: CLCStudio-ipa
-          path: CLCStudio.ipa
+          path: app para subir a GitHub/CLCStudio.ipa
