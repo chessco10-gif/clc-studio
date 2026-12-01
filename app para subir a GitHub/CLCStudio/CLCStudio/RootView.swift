@@ -1,0 +1,103 @@
+import SwiftUI
+import WebKit
+import RoomPlan
+
+/// CLC Studio dentro de la app: la interfaz (index.html) corre en un WKWebView y
+/// el escaneo LiDAR es nativo. El resultado entra directo al cuarto abierto.
+final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
+    weak var web: WKWebView?
+    enum Mode: String, Identifiable { case rooms, mesh; var id: String { rawValue } }
+    @Published var mode: Mode?
+
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard let d = m.body as? [String: Any], let type = d["type"] as? String else { return }
+        switch type {
+        case "scan":
+            DispatchQueue.main.async { self.mode = .rooms }
+        case "mesh":
+            DispatchQueue.main.async { self.mode = .mesh }
+        case "save":
+            guard let name = d["filename"] as? String, let b64 = d["b64"] as? String,
+                  let data = Data(base64Encoded: b64) else { return }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            try? data.write(to: url)
+            DispatchQueue.main.async { Bridge.share(url) }
+        default: break
+        }
+    }
+
+    func deliverMesh(json: String) {
+        // el JSON ya es JavaScript válido: se pasa directo (son varios MB con las fotos)
+        web?.evaluateJavaScript("window.clcImportMesh(" + json + ");", completionHandler: nil)
+    }
+
+    static func literal(_ s: String) -> String {
+        guard let d = try? JSONSerialization.data(withJSONObject: [s], options: []), var t = String(data: d, encoding: .utf8) else { return "\"\"" }
+        t.removeFirst(); t.removeLast()      // quita los corchetes: queda el literal de texto
+        return t
+    }
+
+    func deliver(json: String) {
+        // json -> literal JS seguro
+        if let lit = try? JSONSerialization.data(withJSONObject: [json], options: []),
+           let s = String(data: lit, encoding: .utf8) {
+            let arr = s                                  // ["...."]
+            web?.evaluateJavaScript("window.clcImportScan(\(arr)[0]);", completionHandler: nil)
+        }
+    }
+
+    static func share(_ url: URL) {
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+              let root = scene.windows.first?.rootViewController else { return }
+        var top = root; while let p = top.presentedViewController { top = p }
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        vc.popoverPresentationController?.sourceView = top.view
+        top.present(vc, animated: true)
+    }
+}
+
+struct StudioWebView: UIViewRepresentable {
+    let bridge: Bridge
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(bridge, name: "clc")
+        // Sin zoom por doble toque ni pellizco: la app se maneja como app, no como página web.
+        let noZoom = "var m=document.querySelector('meta[name=viewport]');if(m){m.content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';}var s=document.createElement('style');s.textContent='*{touch-action:manipulation}';document.head.appendChild(s);"
+        cfg.userContentController.addUserScript(WKUserScript(source: noZoom, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        let web = WKWebView(frame: .zero, configuration: cfg)
+        web.scrollView.bounces = false
+        web.scrollView.minimumZoomScale = 1
+        web.scrollView.maximumZoomScale = 1
+        web.scrollView.bouncesZoom = false
+        web.isOpaque = false
+        bridge.web = web
+        if let url = Bundle.main.url(forResource: "index", withExtension: "html"),
+           let html = try? String(contentsOf: url, encoding: .utf8) {
+            // Origen https para que localStorage guarde los proyectos entre sesiones.
+            web.loadHTMLString(html, baseURL: URL(string: "https://studio.clcconstructora.app/"))
+        }
+        return web
+    }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+struct RootView: View {
+    @StateObject private var bridge = Bridge()
+    var body: some View {
+        StudioWebView(bridge: bridge)
+            .background(Color(red: 0.06, green: 0.13, blue: 0.19))
+            .fullScreenCover(item: $bridge.mode) { mode in
+                if mode == .mesh {
+                    MeshScanScreen { json in
+                        bridge.mode = nil
+                        if let json = json { bridge.deliverMesh(json: json) }
+                    }
+                } else {
+                    ScanScreen { json in
+                        bridge.mode = nil
+                        if let json = json { bridge.deliver(json: json) }
+                    }
+                }
+            }
+    }
+}
