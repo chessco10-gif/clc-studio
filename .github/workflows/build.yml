@@ -13,6 +13,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Instalar XcodeGen
         run: brew install xcodegen
+      - name: Ordenar archivos subidos
+        run: |
+          # deja un solo index.html (el más reciente) y quita copias de .swift en subcarpetas
+          cd CLCStudio
+          best=""; bt=0
+          while IFS= read -r f; do t=$(git log -1 --format=%ct -- "$f"); t=${t:-0}; if [ "$t" -gt "$bt" ]; then bt=$t; best="$f"; fi; done < <(find . -name index.html)
+          if [ -n "$best" ] && [ "$best" != "./index.html" ]; then cp "$best" /tmp/index.html; find . -mindepth 2 -name index.html -delete; cp /tmp/index.html index.html; else find . -mindepth 2 -name index.html -delete; fi
+          find . -mindepth 2 -name '*.swift' -not -path './Assets.xcassets/*' -delete
+          ls -la
       - name: Generar proyecto
         run: xcodegen generate
       - name: Compilar sin firmar
