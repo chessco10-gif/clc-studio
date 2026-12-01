@@ -244,6 +244,30 @@ body.viewer #pname{pointer-events:none}
 .v-card h3{margin:0 0 4px;font-size:18px;letter-spacing:-.02em}
 .v-card p{margin:0 0 12px;color:var(--mute);font-size:13.5px;line-height:1.45}
 .v-wa{display:flex;align-items:center;justify-content:center;gap:8px;background:#1f9d55;color:#fff;border-radius:12px;padding:13px;font-weight:800;text-decoration:none;font-size:15px}
+.pend{margin:22px 0 6px;padding:18px;border-radius:14px;background:#eef6f6;border:1px dashed #9fd0cf}
+.pend b{font-size:15px}.pend p{margin:6px 0 12px;color:var(--mute);font-size:13.5px;line-height:1.45}
+.stages{display:flex;align-items:center;gap:8px;padding:14px 18px 4px}
+.stages em{flex:1;height:2px;background:var(--galv2);border-radius:2px}
+.stg{display:flex;align-items:center;gap:8px;border:0;background:none;padding:6px 4px;font-weight:700;font-size:13.5px;color:var(--mute)}
+.stg i{font-style:normal;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--galv);font-size:12.5px;background:#fff}
+.stg.on{color:var(--ink)}.stg.on i{background:var(--mare);border-color:var(--mare);color:#fff}
+.stg.done i{background:var(--mare-l);border-color:var(--mare);color:var(--mare-d)}
+.stg:disabled{opacity:.5}
+.btn.big{padding:13px 16px;font-size:15px;width:100%}
+.lab{font-size:12.5px;font-weight:700;color:var(--mute);margin:0 0 6px}
+.svcs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.svc{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:1px solid var(--galv2);background:#fff;border-radius:14px;padding:0 0 10px;overflow:hidden;color:var(--ink)}
+.svc .svc-i{width:100%;height:64px;object-fit:cover;display:block;margin-bottom:6px;background:#e9eef0}
+.svc b{font-size:13px;padding:0 10px;letter-spacing:-.01em}.svc span{font-size:11.5px;color:var(--mute);padding:0 10px;line-height:1.3}
+.svc:active{transform:scale(.98)}
+.brief{background:linear-gradient(180deg,#fff7e8,#fff 70%)}
+.bq-step{font-size:12px;font-weight:700;color:#a5741e;letter-spacing:.01em}
+.bq{font-size:19px;font-weight:800;letter-spacing:-.02em;margin:4px 0 12px;line-height:1.2}
+.nchips.big button{padding:10px 14px;font-size:14px}
+.nchips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.brief-sum{display:grid;gap:6px;margin:8px 0}
+.brief-sum div{display:flex;flex-direction:column;background:#fff;border:1px solid var(--galv2);border-radius:10px;padding:8px 10px}
+.brief-sum span{font-size:11.5px;color:var(--mute)}.brief-sum b{font-size:13.5px}
 /* ===== inicio ===== */
 .home-b{border:0;background:none;padding:0;width:38px;height:38px;border-radius:10px;flex:none;display:block}
 .home-b .logo{width:38px;height:38px;display:block;border-radius:10px;box-shadow:0 0 0 1px rgba(94,234,212,.25)}
@@ -445,9 +469,9 @@ var LIB = [
   {id:'wpc_roble', n:'Panel ranurado roble', cat:'muro', sys:'wpc', tex:'fluted', base:'#b8915f', tile:0.6},
   {id:'wpc_nogal', n:'Panel ranurado nogal', cat:'muro', sys:'wpc', tex:'fluted', base:'#6d462b', tile:0.6},
   {id:'wpc_negro', n:'Panel ranurado negro', cat:'muro', sys:'wpc', tex:'fluted', base:'#2a2a2b', tile:0.6},
-  {id:'pvc_marmol', n:'Placa PVC mármol blanco', cat:'muro', sys:'placa', tex:'marble', base:'#eeedea', vein:'#8d8a86', gold:1, tw:1.22, th:1.22},
-  {id:'pvc_negro', n:'Placa PVC mármol negro', cat:'muro', sys:'placa', tex:'marble', base:'#1f2022', vein:'#d9d7d2', tw:1.22, th:1.22},
-  {id:'pvc_travertino', n:'Placa PVC travertino', cat:'muro', sys:'placa', tex:'travertine', base:'#d9c7a8', tw:1.22, th:1.22},
+  {id:'pvc_marmol', n:'Placa PVC mármol blanco', cat:'muro', sys:'placa', tex:'marble', base:'#eeedea', vein:'#8d8a86', gold:1, tw:1.22, th:2.44},
+  {id:'pvc_negro', n:'Placa PVC mármol negro', cat:'muro', sys:'placa', tex:'marble', base:'#1f2022', vein:'#d9d7d2', tw:1.22, th:2.44},
+  {id:'pvc_travertino', n:'Placa PVC travertino', cat:'muro', sys:'placa', tex:'travertine', base:'#d9c7a8', tw:1.22, th:2.44},
   {id:'muro_micro', n:'Microcemento', cat:'muro', sys:'micro', tex:'concrete', base:'#b9b4ab', tile:1.5},
   // pisos
   {id:'piso_madera', n:'Laminado roble natural', cat:'piso', sys:'lam', tex:'planks', base:'#a97c4d', tw:1.2, th:1.2},
@@ -1012,6 +1036,36 @@ function meshStructure(pos, idx, cls, info, pts){
     out.push({k: 'trabe', x: +cxp.toFixed(3), y: +cyp.toFixed(3), r: -ang, w: Math.round(L * 100) / 100, d: Math.round(W * 100) / 100, h: Math.round(drop * 100) / 100, auto: 1});
   });
   return out;
+}
+
+/* ---------- malla más limpia y estructurada: quita basura suelta y aplana muros, piso y techo ---------- */
+function cleanMesh(pos, idx, cls, info, pts){
+  var nf = cls.length, nv = pos.length / 3, i, f, k;
+  // 1) componentes conectados por vértice; fuera los pedacitos sueltos (ruido del LiDAR)
+  var par = new Int32Array(nv), wm = {}; for (i = 0; i < nv; i++) par[i] = i;
+  for (i = 0; i < nv; i++){ var key = Math.round(pos[3 * i] * 500) + '_' + Math.round(pos[3 * i + 1] * 500) + '_' + Math.round(pos[3 * i + 2] * 500); if (wm[key] === undefined) wm[key] = i; else par[i] = wm[key]; } // une vértices repetidos entre bloques
+  function fd(x){ while (par[x] !== x){ par[x] = par[par[x]]; x = par[x]; } return x; }
+  for (f = 0; f < nf; f++){ var a = fd(idx[3 * f]), b = fd(idx[3 * f + 1]), c = fd(idx[3 * f + 2]); if (a !== b) par[b] = a; var a2 = fd(a); if (a2 !== fd(c)) par[fd(c)] = a2; }
+  var cnt = {}; for (f = 0; f < nf; f++){ var r = fd(idx[3 * f]); cnt[r] = (cnt[r] || 0) + 1; }
+  var keep = []; for (f = 0; f < nf; f++) if (cnt[fd(idx[3 * f])] >= 40) keep.push(f);
+  var idx2 = new Uint32Array(keep.length * 3), cls2 = new Uint8Array(keep.length);
+  keep.forEach(function(f0, j){ idx2[3 * j] = idx[3 * f0]; idx2[3 * j + 1] = idx[3 * f0 + 1]; idx2[3 * j + 2] = idx[3 * f0 + 2]; cls2[j] = cls[f0]; });
+  // 2) aplanar: vértices de muro pegados a la línea del muro, de piso al nivel del piso y de techo al del techo
+  var P = new Float32Array(pos), m = info.fp.meta, cs = Math.cos(-m.th), sn = Math.sin(-m.th), cb = Math.cos(m.th), sb = Math.sin(m.th), fy = info.floorY, cy = info.ceilY;
+  var role = new Uint8Array(nv); // 1 muro, 2 piso, 3 techo
+  for (var j = 0; j < keep.length; j++){ var cl = cls2[j], ro = cl === 1 ? 1 : cl === 2 ? 2 : cl === 3 ? 3 : 0; if (!ro) continue; for (k = 0; k < 3; k++){ var v = idx2[3 * j + k]; if (!role[v] || ro === 1) role[v] = ro; } }
+  var moved = 0;
+  for (i = 0; i < nv; i++){
+    var ro2 = role[i]; if (!ro2) continue; var x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
+    if (ro2 === 2 && Math.abs(y - fy) < 0.05){ P[3 * i + 1] = fy; moved++; continue; }
+    if (ro2 === 3 && Math.abs(y - cy) < 0.06){ P[3 * i + 1] = cy; moved++; continue; }
+    if (ro2 !== 1) continue;
+    var px = x * cs - z * sn - m.ox, py = x * sn + z * cs - m.oy, best = 0.07, bx = 0, by = 0, hit = false;
+    for (k = 0; k < pts.length; k++){ var A = pts[k], B = pts[(k + 1) % pts.length], dx = B.x - A.x, dy = B.y - A.y, L = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((px - A.x) * dx + (py - A.y) * dy) / L)), qx = A.x + dx * t, qy = A.y + dy * t, d = Math.hypot(qx - px, qy - py); if (d < best){ best = d; bx = qx; by = qy; hit = true; } }
+    if (!hit) continue;
+    var wx = bx + m.ox, wz = by + m.oy; P[3 * i] = wx * cb - wz * sb; P[3 * i + 2] = wx * sb + wz * cb; moved++;
+  }
+  return {pos: P, idx: idx2, cls: cls2, removed: nf - keep.length, moved: moved};
 }
 
 var S = newProject();
@@ -1725,47 +1779,95 @@ function prepFrames(F){
 function loadFrameImgs(F){
   return Promise.all(F.map(function(f){ return new Promise(function(res){ var im = new Image(); im.onload = function(){ res(im); }; im.onerror = function(){ res(null); }; im.src = 'data:image/jpeg;base64,' + f.jpg; }); }));
 }
-/* elige para cada cara la mejor foto: de frente, cerca, sin estar tapada (profundidad LiDAR) y lejos del borde */
-function assignFaces(pos, idx, FM, onDone, onProg){
-  var nf = idx.length / 3, best = new Int16Array(nf), uvp = new Float32Array(nf * 6), tmp = new Float32Array(6), f = 0, nfr = FM.length, prevBest = -1;
-  function proj(fr, x, y, z, k){
+/* elige para cada cara la mejor foto: de frente, cerca, sin estar tapada (profundidad LiDAR) y lejos del borde.
+   Segunda pasada más permisiva para huecos, luego suavizado de etiquetas (quita el "confeti" de triángulos sueltos). */
+function makeProj(FM){
+  var tmp = new Float32Array(6);
+  function proj(fr, x, y, z, k, mg){
     var e = fr.I, X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14];
     if (Z > -0.08) return -1;
     var u = fr.K[0] * X / -Z + fr.K[2], v = fr.K[1] * Y / Z + fr.K[3];
-    if (u < 3 || v < 3 || u > fr.w - 3 || v > fr.h - 3) return -1;
+    if (u < mg || v < mg || u > fr.w - mg || v > fr.h - mg) return -1;
     tmp[k] = u; tmp[k + 1] = v; return -Z;
+  }
+  function occluded(fr, zc, tol){
+    if (!fr.dep) return false; var pu = (tmp[0] + tmp[2] + tmp[4]) / 3, pv = (tmp[1] + tmp[3] + tmp[5]) / 3;
+    var di = fr.dep[Math.min(fr.dh - 1, Math.floor(pv / fr.h * fr.dh)) * fr.dw + Math.min(fr.dw - 1, Math.floor(pu / fr.w * fr.dw))];
+    return di > 0 && di / 1000 < zc - tol;
+  }
+  return {tmp: tmp, proj: proj, occluded: occluded};
+}
+function assignFaces(pos, idx, FM, onDone, onProg){
+  var nf = idx.length / 3, best = new Int16Array(nf), uvp = new Float32Array(nf * 6), f = 0, nfr = FM.length, prevBest = -1, P = makeProj(FM), tmp = P.tmp, pass = 1;
+  var N = new Float32Array(nf * 3), Cn = new Float32Array(nf * 3);
+  for (f = 0; f < nf; f++){
+    var a = idx[3 * f] * 3, b = idx[3 * f + 1] * 3, c = idx[3 * f + 2] * 3;
+    var ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1e-9;
+    N[3 * f] = nx / nl; N[3 * f + 1] = ny / nl; N[3 * f + 2] = nz / nl;
+    Cn[3 * f] = (pos[a] + pos[b] + pos[c]) / 3; Cn[3 * f + 1] = (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3; Cn[3 * f + 2] = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
+    best[f] = -1;
+  }
+  f = 0;
+  function score(f, relaxed){
+    var a = idx[3 * f] * 3, b = idx[3 * f + 1] * 3, c = idx[3 * f + 2] * 3, nx = N[3 * f], ny = N[3 * f + 1], nz = N[3 * f + 2], mx = Cn[3 * f], my = Cn[3 * f + 1], mz = Cn[3 * f + 2], bs = 0, bi = -1;
+    var minCs = relaxed ? 0.05 : 0.2, maxD = relaxed ? 12 : 7, mg = relaxed ? 1 : 3, tol = relaxed ? 0.2 : 0.09;
+    for (var k = 0; k < nfr; k++){
+      var fr = FM[k], dx = mx - fr.px, dy = my - fr.py, dz = mz - fr.pz, dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dist < 0.15 || dist > maxD) continue;
+      var cs = Math.abs(nx * dx + ny * dy + nz * dz) / dist; if (cs < minCs) continue;
+      var z0 = P.proj(fr, pos[a], pos[a + 1], pos[a + 2], 0, mg); if (z0 < 0) continue;
+      var z1 = P.proj(fr, pos[b], pos[b + 1], pos[b + 2], 2, mg); if (z1 < 0) continue;
+      var z2 = P.proj(fr, pos[c], pos[c + 1], pos[c + 2], 4, mg); if (z2 < 0) continue;
+      if (P.occluded(fr, (z0 + z1 + z2) / 3, tol)) continue;
+      var ex = (tmp[0] + tmp[2] + tmp[4]) / 3 / fr.w - 0.5, ey = (tmp[1] + tmp[3] + tmp[5]) / 3 / fr.h - 0.5, cen = 1 - (ex * ex + ey * ey) * 1.4;
+      var sc = cs * cs * cen / (0.6 + dist) * (k === prevBest ? 1.12 : 1) * (fr.sharp || 1);
+      if (sc > bs){ bs = sc; bi = k; uvp.set(tmp, f * 6); }
+    }
+    return bi;
   }
   function step(){
     var end = Math.min(nf, f + 5000);
-    for (; f < end; f++){
-      var a = idx[3 * f] * 3, b = idx[3 * f + 1] * 3, c = idx[3 * f + 2] * 3;
-      var ax = pos[a], ay = pos[a + 1], az = pos[a + 2], bx = pos[b], by = pos[b + 1], bz = pos[b + 2], cx = pos[c], cy = pos[c + 1], cz = pos[c + 2];
-      var ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
-      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
-      best[f] = -1; if (nl < 1e-10) continue; nx /= nl; ny /= nl; nz /= nl;
-      var mx = (ax + bx + cx) / 3, my = (ay + by + cy) / 3, mz = (az + bz + cz) / 3, bs = 0, bi = -1;
-      for (var k = 0; k < nfr; k++){
-        var fr = FM[k], dx = mx - fr.px, dy = my - fr.py, dz = mz - fr.pz, dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist < 0.2 || dist > 7) continue;
-        var cs = Math.abs(nx * dx + ny * dy + nz * dz) / dist; if (cs < 0.2) continue;
-        var z0 = proj(fr, ax, ay, az, 0); if (z0 < 0) continue;
-        var z1 = proj(fr, bx, by, bz, 2); if (z1 < 0) continue;
-        var z2 = proj(fr, cx, cy, cz, 4); if (z2 < 0) continue;
-        var pu = (tmp[0] + tmp[2] + tmp[4]) / 3, pv = (tmp[1] + tmp[3] + tmp[5]) / 3;
-        if (fr.dep){
-          var di = fr.dep[Math.min(fr.dh - 1, Math.floor(pv / fr.h * fr.dh)) * fr.dw + Math.min(fr.dw - 1, Math.floor(pu / fr.w * fr.dw))];
-          if (di > 0 && di / 1000 < (z0 + z1 + z2) / 3 - 0.09) continue; // algo se atraviesa: esta foto no ve la cara
-        }
-        var ex = pu / fr.w - 0.5, ey = pv / fr.h - 0.5, cen = 1 - (ex * ex + ey * ey) * 1.4;
-        var sc = cs * cs * cen / (0.6 + dist) * (k === prevBest ? 1.12 : 1); // leve preferencia por la foto vecina: menos costuras
-        if (sc > bs){ bs = sc; bi = k; uvp.set(tmp, f * 6); }
-      }
-      best[f] = bi; prevBest = bi;
-    }
-    if (onProg) onProg(f / nf);
-    if (f < nf) setTimeout(step, 0); else onDone(best, uvp);
+    for (; f < end; f++){ if (pass === 2 && best[f] >= 0) continue; var bi = score(f, pass === 2); best[f] = bi; if (bi >= 0) prevBest = bi; }
+    if (onProg) onProg((f / nf + pass - 1) / 2);
+    if (f < nf){ setTimeout(step, 0); return; }
+    if (pass === 1){ pass = 2; f = 0; setTimeout(step, 0); return; }
+    smoothLabels(); onDone(best, uvp, N);
   }
+  // vecinos por vértice compartido; la etiqueta mayoritaria gana si esa foto también ve la cara
+  function smoothLabels(){
+    var nv = pos.length / 3, cnt = new Int32Array(nv + 1), i, k;
+    for (i = 0; i < idx.length; i++) cnt[idx[i] + 1]++;
+    for (i = 0; i < nv; i++) cnt[i + 1] += cnt[i];
+    var fill = cnt.slice(0, nv), vf = new Int32Array(idx.length);
+    for (i = 0; i < idx.length; i++) vf[fill[idx[i]]++] = (i / 3) | 0;
+    for (var it = 0; it < 2; it++){
+      var nb = best.slice();
+      for (var f2 = 0; f2 < nf; f2++){
+        var votes = {}, top = -1, topN = 0, cur = best[f2], curN = 0;
+        for (k = 0; k < 3; k++){ var v = idx[3 * f2 + k]; for (var j = cnt[v]; j < cnt[v + 1]; j++){ var g = vf[j]; if (g === f2) continue; var l = best[g]; if (l < 0) continue; var n = votes[l] = (votes[l] || 0) + 1; if (n > topN){ topN = n; top = l; } } }
+        if (cur >= 0) curN = votes[cur] || 0;
+        if (top < 0 || top === cur || topN < 3 || topN <= curN + 1) continue;
+        var fr = FM[top], a = idx[3 * f2] * 3, b = idx[3 * f2 + 1] * 3, c = idx[3 * f2 + 2] * 3;
+        var z0 = P.proj(fr, pos[a], pos[a + 1], pos[a + 2], 0, 0), z1 = z0 < 0 ? -1 : P.proj(fr, pos[b], pos[b + 1], pos[b + 2], 2, 0), z2 = z1 < 0 ? -1 : P.proj(fr, pos[c], pos[c + 1], pos[c + 2], 4, 0);
+        if (z2 < 0 || P.occluded(fr, (z0 + z1 + z2) / 3, 0.25)) continue;
+        nb[f2] = top; uvp.set(tmp, f2 * 6);
+      }
+      best.set(nb);
+    }
+    smoothLabels.adj = {cnt: cnt, vf: vf};
+  }
+  assignFaces.lastAdj = smoothLabels;
   step();
+}
+/* imágenes chicas para leer color y brillo de cada foto */
+function frameStats(imgs){
+  var cv = document.createElement('canvas'), W = 96, H = 72; cv.width = W; cv.height = H; var g = cv.getContext('2d', {willReadFrequently: true});
+  return imgs.map(function(im){
+    if (!im) return null; g.drawImage(im, 0, 0, W, H); var d = g.getImageData(0, 0, W, H).data, L = 0;
+    for (var i = 0; i < d.length; i += 4) L += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    return {px: new Uint8ClampedArray(d), w: W, h: H, mean: L / (W * H)};
+  });
 }
 function texturedMeshLayer(pos, idx, cls, info, F){
   if (!T.ok || !F || !F.length) return;
@@ -1773,8 +1875,20 @@ function texturedMeshLayer(pos, idx, cls, info, F){
   T.meshTexturing = true; if (UI.tab === 'diseno') renderSide();
   loadFrameImgs(F).then(function(imgs){
     if (T.meshTok !== token) return;
+    var ST = frameStats(imgs), means = ST.filter(Boolean).map(function(s){ return s.mean; }).sort(function(x, y){ return x - y; }), mid = means[means.length >> 1] || 128;
+    var GAIN = ST.map(function(s){ return s ? Math.max(0.75, Math.min(1.35, mid / Math.max(20, s.mean))) : 1; }); // iguala el brillo entre fotos: menos parches
     assignFaces(pos, idx, FM, function(best, uvp){
       if (T.meshTok !== token || !T.meshG) return;
+      // color de cada cara con foto (para rellenar los huecos sin foto con el color de sus vecinas)
+      var nf0 = cls.length, FC = new Float32Array(nf0 * 3), has = new Uint8Array(nf0), adj = assignFaces.lastAdj.adj, it, f0;
+      for (f0 = 0; f0 < nf0; f0++){ var k0 = best[f0]; if (k0 < 0 || !ST[k0]) continue; var s0 = ST[k0], u0 = (uvp[f0 * 6] + uvp[f0 * 6 + 2] + uvp[f0 * 6 + 4]) / 3 / F[k0].w, v0 = (uvp[f0 * 6 + 1] + uvp[f0 * 6 + 3] + uvp[f0 * 6 + 5]) / 3 / F[k0].h;
+        var pi = (Math.min(s0.h - 1, Math.floor(v0 * s0.h)) * s0.w + Math.min(s0.w - 1, Math.floor(u0 * s0.w))) * 4, gn = GAIN[k0];
+        FC[3 * f0] = Math.min(1, Math.pow(s0.px[pi] / 255 * gn, 2.2)); FC[3 * f0 + 1] = Math.min(1, Math.pow(s0.px[pi + 1] / 255 * gn, 2.2)); FC[3 * f0 + 2] = Math.min(1, Math.pow(s0.px[pi + 2] / 255 * gn, 2.2)); has[f0] = 1; }
+      for (it = 0; it < 40; it++){ var chg = 0, nh = has.slice();
+        for (f0 = 0; f0 < nf0; f0++){ if (has[f0]) continue; var r = 0, gg = 0, bb = 0, n = 0;
+          for (var kk = 0; kk < 3; kk++){ var vv = idx[3 * f0 + kk]; for (var jj = adj.cnt[vv]; jj < adj.cnt[vv + 1]; jj++){ var gf = adj.vf[jj]; if (!has[gf]) continue; r += FC[3 * gf]; gg += FC[3 * gf + 1]; bb += FC[3 * gf + 2]; n++; } }
+          if (n){ FC[3 * f0] = r / n; FC[3 * f0 + 1] = gg / n; FC[3 * f0 + 2] = bb / n; nh[f0] = 1; chg++; } }
+        has = nh; if (!chg) break; }
       var HEX = ['#c9ced1', '#dde1e2', '#b5a48b', '#eef0f0', '#9b7650', '#6b7f95', '#8cc4e8', '#a9825a'], RGB = HEX.map(function(h){ var c = lin(h); return [c.r, c.g, c.b]; });
       var an = Math.min(8, T.ren.capabilities.getMaxAnisotropy()), texs = {}, CEN = meshCenter(pos);
       function tex(k){ if (texs[k]) return texs[k]; var t = new THREE.Texture(imgs[k]); t.encoding = THREE.sRGBEncoding; t.anisotropy = an; t.needsUpdate = true; return texs[k] = t; }
@@ -1785,7 +1899,7 @@ function texturedMeshLayer(pos, idx, cls, info, F){
         Object.keys(lists).forEach(function(key){
           var k = +key, L = lists[key], start = o;
           L.forEach(function(f){
-            var rgb = RGB[cls[f]] || RGB[0], ord = faceOrder(pos, idx, f, CEN);
+            var rgb = has[f] ? [FC[3 * f], FC[3 * f + 1], FC[3 * f + 2]] : (RGB[cls[f]] || RGB[0]), ord = faceOrder(pos, idx, f, CEN);
             for (var jj = 0; jj < 3; jj++){
               var j = ord[jj], v = idx[3 * f + j] * 3, q = o * 3, r = o * 2;
               P[q] = pos[v]; P[q + 1] = pos[v + 1]; P[q + 2] = pos[v + 2]; C[q] = rgb[0]; C[q + 1] = rgb[1]; C[q + 2] = rgb[2];
@@ -1794,8 +1908,8 @@ function texturedMeshLayer(pos, idx, cls, info, F){
             }
           });
           g.addGroup(start, o - start, mi++);
-          mats.push(k >= 0 ? new THREE.MeshBasicMaterial({map: tex(k), side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1})
-                           : new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.92, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1}));
+          mats.push(k >= 0 ? new THREE.MeshBasicMaterial({map: tex(k), color: new THREE.Color().setScalar(Math.pow(GAIN[k], 2.2)), side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1})
+                           : new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1}));
         });
         g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(UV, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.computeVertexNormals();
         return new THREE.Mesh(g, mats);
@@ -1812,8 +1926,10 @@ function texturedMeshLayer(pos, idx, cls, info, F){
     });
   });
 }
+/* libera materiales sueltos o en lista (la malla con fotos usa una lista de materiales) */
+function disposeMat(m, tex){ (Array.isArray(m) ? m : m ? [m] : []).forEach(function(x){ if (tex && x.map) x.map.dispose(); if (x.dispose) x.dispose(); }); }
 function removeMeshLayer(){
-  [T.meshG, T.meshCeil].forEach(function(g){ if (!g) return; T.scene.remove(g); g.traverse(function(n){ if (n.geometry) n.geometry.dispose(); if (n.material) n.material.dispose(); }); });
+  [T.meshG, T.meshCeil].forEach(function(g){ if (!g) return; T.scene.remove(g); g.traverse(function(n){ if (n.geometry) n.geometry.dispose(); disposeMat(n.material, true); }); });
   if (T.cmp && T.cmp.on){ T.cmp.on = false; $('cmpBar').classList.add('hide'); $('bCmp').classList.remove('on'); } $('bCmp').classList.add('hide');
   T.meshG = T.meshCeil = null; T.meshTok = (T.meshTok || 0) + 1; T.meshTextured = T.meshTexturing = false; if (T.grp) T.grp.visible = true; T.dirty = true;
 }
@@ -2143,7 +2259,7 @@ function measLabels(){
   T.meas.items.forEach(function(it){ v.copy(it.a).add(it.b).multiplyScalar(0.5).project(T.cam); var on = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1; it.lab.style.display = on ? 'block' : 'none'; it.lab.style.left = ((v.x + 1) / 2 * w) + 'px'; it.lab.style.top = ((1 - v.y) / 2 * h) + 'px'; });
 }
 function measClear(){
-  if (T.meas.g){ T.meas.g.traverse(function(o){ if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); T.scene.remove(T.meas.g); T.meas.g = null; }
+  if (T.meas.g){ T.meas.g.traverse(function(o){ if (o.geometry) o.geometry.dispose(); disposeMat(o.material); }); T.scene.remove(T.meas.g); T.meas.g = null; }
   T.meas.items.forEach(function(it){ it.lab.remove(); }); T.meas.items = []; T.meas.a = null; T.dirty = true;
 }
 function measToggle(on){
@@ -2203,8 +2319,8 @@ function restoreMesh(id){
   if (!S.hasMesh || !T.ok) return;
   meshGet(id).then(function(J){
     if (!J || DB.cur !== id) return;
-    var M = decodeMesh(J), info = S.meshMeta ? {fp: {meta: S.meshMeta}, floorY: S.meshMeta.floorY} : meshInfo(M.pos, M.idx, M.cls);
-    if (info && info.fp){ T.meshJ = J; buildMeshLayer(M.pos, M.idx, M.cls, info, J.frames); }
+    var M = decodeMesh(J), info = S.meshMeta && S.meshMeta.ceilY != null ? {fp: {meta: S.meshMeta}, floorY: S.meshMeta.floorY, ceilY: S.meshMeta.ceilY} : meshInfo(M.pos, M.idx, M.cls);
+    if (info && info.fp){ T.meshJ = J; buildMeshClean(M.pos, M.idx, M.cls, info, J.frames); }
     if (UI.tab === 'diseno') renderSide();
   }).catch(function(){});
 }
@@ -2407,14 +2523,294 @@ function initSheet(){
 }
 
 /* ================= COMPARTIR CON EL CLIENTE: visor de un solo archivo ================= */
+/* fotos del escaneo más ligeras para compartir (WhatsApp abre archivos de menos de 10 MB) */
+function lightFrames(F, maxW, q){
+  return Promise.all((F || []).map(function(f){ return new Promise(function(res){
+    var im = new Image(); im.onload = function(){ var s = Math.min(1, maxW / im.width), cv = document.createElement('canvas'); cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s);
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); res({w: cv.width, h: cv.height, K: f.K.map(function(x){ return x * s; }), t: f.t, jpg: cv.toDataURL('image/jpeg', q).split(',')[1]}); };
+    im.onerror = function(){ res(null); }; im.src = 'data:image/jpeg;base64,' + f.jpg; }); })).then(function(a){ return a.filter(Boolean); });
+}
 function shareClient(){
   if (!S.closed){ toast('Primero crea o escanea el cuarto'); return; }
-  snapThumb();
-  var data = {S: JSON.parse(JSON.stringify(S)), mesh: T.meshG && T.meshJ ? {format: 'clcmesh', version: T.meshJ.version || 1, pos: T.meshJ.pos, idx: T.meshJ.idx, cls: T.meshJ.cls, frames: T.meshJ.frames || null} : null, date: Date.now()};
+  snapThumb(); toast('Preparando el archivo para tu cliente…');
+  var J = T.meshG && T.meshJ ? T.meshJ : null;
+  (J && J.frames ? lightFrames(J.frames, 720, 0.62) : Promise.resolve(null)).then(function(LF){
+    var base = J ? J.pos.length + J.idx.length + J.cls.length : 0;
+    if (LF){ var tot = base + LF.reduce(function(s, f){ return s + f.jpg.length; }, 0); while (tot > 8.2e6 && LF.length > 8){ LF = LF.filter(function(_, i){ return i % 2 === 0; }); tot = base + LF.reduce(function(s, f){ return s + f.jpg.length; }, 0); } }
+    shareBuild({S: JSON.parse(JSON.stringify(S)), mesh: J && base < 8.5e6 ? {format: 'clcmesh', version: J.version || 1, pos: J.pos, idx: J.idx, cls: J.cls, frames: LF} : null, date: Date.now()});
+  });
+}
+function shareBuild(data){
   var js = '<scr' + 'ipt>window.CLC_SHARE=' + JSON.stringify(data).replace(/<\//g, '<\\/') + ';<\/script>';
-  var html = SRC_HTML.replace('<script src="https://cdnjs', js + '\n<script src="https://cdnjs');
+  // vista previa sin JavaScript: WhatsApp y la vista rápida del iPhone no corren el 3D, así que el cliente ve fotos y cómo abrirlo
+  var shots = [];
+  try {
+    var mm = T.meshG ? T.meshMode : null; if (T.meshG){ T.meshMode = 'model'; applyMeshMode(); }
+    var c1 = renderShot(1280, 800, true); if (c1) shots.push(c1.toDataURL('image/jpeg', 0.78));
+    var c2 = renderShot(1280, 800, 'room'); if (c2) shots.push(c2.toDataURL('image/jpeg', 0.78));
+    if (T.meshG && T.meshTextured){ T.meshMode = 'scan'; applyMeshMode(); var c3 = renderShot(1280, 800, true); if (c3) shots.push(c3.toDataURL('image/jpeg', 0.76)); }
+    if (mm){ T.meshMode = mm; applyMeshMode(); }
+  } catch (e) {}
+  var q = quantities(S), wa = 'https://wa.me/527531406086';
+  var fb = '<div id="qlFallback" style="position:fixed;inset:0;z-index:999;overflow:auto;background:#f3f5f6;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#0c1f2a">' +
+    '<div style="background:#0c2b37;color:#fff;padding:22px 20px"><div style="font-size:13px;color:#8fb4c2">Constructora Ligera de la Costa · CLC Studio</div><div style="font-size:26px;font-weight:800;margin-top:6px">' + esc(S.name) + '</div><div style="font-size:14px;color:#b9d0d8;margin-top:4px">' + (S.obra ? esc(S.obra) + ' · ' : '') + fmt(q.area, 1) + ' m² · ' + fmt(S.H) + ' m de alto</div></div>' +
+    '<div style="margin:14px;padding:14px;border-radius:14px;background:#fff3d6;font-size:14px;line-height:1.45"><b>Para recorrerlo en 3D</b> abre este archivo en Safari o Chrome: toca el botón de compartir y elige «Abrir en…», o guárdalo en Archivos y ábrelo desde ahí. En la vista previa solo se ven las fotos.</div>' +
+    shots.map(function(u, i){ return '<img src="' + u + '" alt="" style="display:block;width:calc(100% - 28px);margin:0 14px 12px;border-radius:14px">'; }).join('') +
+    '<a href="' + wa + '" style="display:block;margin:6px 14px 30px;padding:15px;border-radius:12px;background:#1f9d55;color:#fff;text-align:center;font-weight:800;text-decoration:none">Escribir a CLC por WhatsApp</a></div>';
+  var html = SRC_HTML.replace('<script src="https://cdnjs', js + '\n<script src="https://cdnjs').replace(/<div id="splash"[\s\S]*?<\/b><\/div>/, fb);
   var nm = ('CLC ' + (S.obra ? S.obra + ' ' : '') + S.name).replace(/[^\w\- áéíóúñÁÉÍÓÚÑ]+/g, '').trim().replace(/\s+/g, '_');
   saveFile(nm + '.html', new Blob([html], {type: 'text/html'}));
+}
+
+function buildMeshClean(pos, idx, cls, info, frames){
+  var C = null; try { if (info.ceilY != null && S.pts && S.pts.length > 2) C = cleanMesh(pos, idx, cls, info, S.pts); } catch (e) { C = null; }
+  if (C) buildMeshLayer(C.pos, C.idx, C.cls, info, frames); else buildMeshLayer(pos, idx, cls, info, frames);
+}
+
+/* ================= ENLACE PARA EL CLIENTE (GitHub Pages, cifrado) =================
+   El cuarto se sube cifrado; la llave va solo en el enlace (después del #), así que nadie que vea
+   el repositorio puede abrirlo. El enlace funciona en WhatsApp: abre el navegador normal del cliente. */
+var VIS = {owner: 'chessco10-gif', repo: 'chessco10-gif.github.io', url: 'https://chessco10-gif.github.io/'}; // sitio de GitHub Pages que se publica solo
+function ghToken(){ try { return localStorage.getItem('clc.ghToken') || ''; } catch (e) { return ''; } }
+function setGhToken(t){ try { if (t) localStorage.setItem('clc.ghToken', t.trim()); else localStorage.removeItem('clc.ghToken'); } catch (e) {} }
+function b64url(u8){ var s = ''; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function unb64url(s){ s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+function blobB64(blob){ return new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ res(String(r.result).split(',')[1]); }; r.onerror = rej; r.readAsDataURL(blob); }); }
+function simpleHash(s){ var h = 2166136261; for (var i = 0; i < s.length; i += 7){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return (h >>> 0).toString(16) + '-' + s.length; }
+async function ghReq(path, opt){
+  var r = await fetch('https://api.github.com/repos/' + VIS.owner + '/' + VIS.repo + '/contents/' + path, Object.assign({headers: {Authorization: 'Bearer ' + ghToken(), Accept: 'application/vnd.github+json'}}, opt || {}));
+  if (r.status === 401 || r.status === 403) throw new Error('llave');
+  if (r.status === 404 && (!opt || !opt.method)) return null;
+  if (!r.ok) throw new Error('github ' + r.status);
+  return r.json();
+}
+async function ghPut(path, b64, msg){
+  var cur = await ghReq(path); var body = {message: msg, content: b64}; if (cur && cur.sha) body.sha = cur.sha;
+  return ghReq(path, {method: 'PUT', body: JSON.stringify(body), headers: {Authorization: 'Bearer ' + ghToken(), Accept: 'application/vnd.github+json', 'Content-Type': 'application/json'}});
+}
+async function ensureViewer(){
+  var ver = simpleHash(SRC_HTML), cur = await ghReq('ver.txt'), remote = cur && cur.content ? atob(cur.content.replace(/\n/g, '')).trim() : '';
+  if (remote === ver) return false;
+  await ghPut('index.html', await blobB64(new Blob([SRC_HTML], {type: 'text/html'})), 'Visor CLC Studio');
+  await ghPut('.nojekyll', '', 'Sin Jekyll');
+  await ghPut('ver.txt', btoa(ver), 'Versión del visor');
+  return true;
+}
+async function shareLink(){
+  if (!S.closed){ toast('Primero crea o escanea el cuarto'); return; }
+  if (!ghToken()){ toast('Primero pega la llave de enlaces'); return; }
+  UI.linkBusy = true; renderDocSafe(); toast('Creando el enlace…');
+  try {
+    var J = T.meshG && T.meshJ ? T.meshJ : null, LF = J && J.frames ? await lightFrames(J.frames, 960, 0.7) : null;
+    var data = {S: JSON.parse(JSON.stringify(S)), mesh: J ? {format: 'clcmesh', version: J.version || 1, pos: J.pos, idx: J.idx, cls: J.cls, frames: LF} : null, date: Date.now()};
+    if (NATIVE){ nativePost({type: 'link', payload: JSON.stringify(data), viewer: SRC_HTML, ver: simpleHash(SRC_HTML), token: ghToken()}); return; } // en el iPhone lo cifra y lo sube la app (más confiable)
+    if (!window.crypto || !crypto.subtle) throw new Error('cifrado');
+    var key = await crypto.subtle.generateKey({name: 'AES-GCM', length: 256}, true, ['encrypt']), iv = crypto.getRandomValues(new Uint8Array(12));
+    var ct = new Uint8Array(await crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, key, new TextEncoder().encode(JSON.stringify(data))));
+    var out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+    var raw = new Uint8Array(await crypto.subtle.exportKey('raw', key)), id = b64url(crypto.getRandomValues(new Uint8Array(9)));
+    var fresh = await ensureViewer();
+    await ghPut('v/' + id + '.bin', await blobB64(new Blob([out])), 'Propuesta ' + id);
+    var link = VIS.url + '?v=' + id + '#' + b64url(raw);
+    S.links = (S.links || []).concat([{u: link, t: Date.now()}]); dbSave();
+    UI.lastLink = link; UI.linkBusy = false; renderDocSafe();
+    shareText('Hola, te comparto la propuesta de CLC para ' + S.name + (S.obra ? ' (' + S.obra + ')' : '') + '. Ábrela aquí y recórrela en 3D: ' + link);
+    toast(fresh ? 'Enlace listo. La primera vez tarda 1 o 2 minutos en abrir.' : 'Enlace listo (tarda unos segundos en abrir)');
+  } catch (e) {
+    UI.linkBusy = false; renderDocSafe();
+    linkFail(e && e.message);
+  }
+}
+function linkFail(msg){
+  UI.linkBusy = false; renderDocSafe(); msg = String(msg || '');
+  if (msg === 'llave') toast('La llave no es válida, ya venció o no tiene permiso de escritura en el visor');
+  else if (/^github 404/.test(msg)) toast('No encuentro el visor de CLC en GitHub (chessco10-gif.github.io)');
+  else if (/^github 409/.test(msg)) toast('GitHub está ocupado con otro cambio. Intenta de nuevo en un minuto.');
+  else if (/^github 422/.test(msg)) toast('GitHub rechazó el archivo (' + msg.slice(11, 80) + ')');
+  else if (/^red/.test(msg) || /fetch/i.test(msg)) toast('Sin conexión con GitHub: ' + msg.replace(/^red: /, '').slice(0, 90));
+  else toast('No se pudo crear el enlace: ' + msg.slice(0, 90));
+}
+window.clcLinkDone = function(r){
+  if (!r || !r.ok){ linkFail(r && r.error); return; }
+  var link = r.link; S.links = (S.links || []).concat([{u: link, t: Date.now()}]); dbSave();
+  UI.lastLink = link; UI.linkBusy = false; renderDocSafe();
+  shareText('Hola, te comparto la propuesta de CLC para ' + S.name + (S.obra ? ' (' + S.obra + ')' : '') + '. Ábrela aquí y recórrela en 3D: ' + link);
+  toast('Enlace listo. Si es el primero, tarda 1 o 2 minutos en abrir.');
+};
+function shareText(t){
+  if (NATIVE){ nativePost({type: 'shareText', text: t}); return; }
+  if (navigator.share){ navigator.share({text: t}).catch(function(){}); return; }
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(function(){ toast('Enlace copiado'); }, function(){});
+}
+function renderDocSafe(){ if (UI.tab === 'doc'){ renderDoc(); renderSide(); } }
+/* el visor: abre ?v=<id>#<llave>, baja el archivo cifrado y lo descifra en el teléfono del cliente */
+async function loadRemoteShare(id, keyS){
+  var sp = document.querySelector('#splash b'), tries = 0;
+  while (true){
+    var r = await fetch('v/' + id + '.bin', {cache: 'no-store'});
+    if (r.ok){
+      var buf = new Uint8Array(await r.arrayBuffer()), key = await crypto.subtle.importKey('raw', unb64url(keyS), {name: 'AES-GCM'}, false, ['decrypt']);
+      var pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: buf.slice(0, 12)}, key, buf.slice(12));
+      return JSON.parse(new TextDecoder().decode(pt));
+    }
+    if (r.status !== 404 || ++tries > 40) throw new Error('no');
+    if (sp) sp.textContent = 'Preparando tu propuesta…'; await new Promise(function(res){ setTimeout(res, 5000); });
+  }
+}
+/* ================= ETAPAS: 1 levantamiento → 2 diseño ================= */
+function stageOf(P){ return P.stage || (P.designed || P.style ? 'diseno' : 'levantamiento'); }
+function stageBar(){
+  var st = stageOf(S);
+  return '<div class="stages"><button class="stg' + (st === 'levantamiento' ? ' on' : ' done') + '" data-act="stage" data-v="levantamiento"><i>1</i><span>Levantamiento</span></button><em></em><button class="stg' + (st === 'diseno' ? ' on' : '') + '" data-act="stage" data-v="diseno"' + (S.closed ? '' : ' disabled') + '><i>2</i><span>Diseño</span></button></div>';
+}
+function surveyCard(){
+  var q = quantities(S), can = NATIVE && S.scanId;
+  var h = '<p class="note">Revisa que el escaneo y la planta estén completos antes de diseñar. Si a un muro le falta, sigue escaneando: lo nuevo se une a lo que ya tienes.</p>';
+  h += '<div class="nums gap8"><div><b>' + fmt(q.area) + '</b><span>m²</span></div><div><b>' + fmt(S.H) + '</b><span>m alto</span></div><div><b>' + S.ops.length + '</b><span>vanos</span></div></div>';
+  if (can) h += '<div class="row gap12"><button class="btn" data-act="rescan">Seguir escaneando</button></div>';
+  else if (NATIVE && S.hasMesh) h += '<p class="note gap8">Este escaneo es de una versión anterior: para completarlo, vuelve a escanear el cuarto una vez.</p>';
+  h += '<div class="row gap8"><button class="btn" data-act="gotab" data-v="planta">Revisar planta</button><button class="btn" data-act="gotab" data-v="doc">Ver plano</button></div>';
+  h += '<div class="row gap12"><button class="btn p big" data-act="stage" data-v="diseno">Listo: pasar al diseño</button></div>';
+  return sec('Etapa 1 · Levantamiento', h);
+}
+
+/* ================= SERVICIOS CLC ================= */
+var SERVICES = [
+  {id:'lambrin', n:'Lambrín PVC en muro', d:'Duela de PVC en uno o varios muros. Resiste humedad.', kind:'wall', mats:['lambrin_blanco', 'lambrin_roble', 'lambrin_nogal', 'lambrin_gris']},
+  {id:'ranurado', n:'Panel ranurado', d:'Panel decorativo de varillas, ideal para muro de TV o cabecera.', kind:'wall', mats:['wpc_roble', 'wpc_nogal', 'wpc_negro']},
+  {id:'placa', n:'Placa PVC tipo mármol', d:'Placas de 1.22 × 2.44 m con vetas de mármol o travertino.', kind:'wall', mats:['pvc_marmol', 'pvc_negro', 'pvc_travertino']},
+  {id:'pintura', n:'Pintura', d:'Pintura vinílica en los muros que elijas.', kind:'wall', mats:['pared_blanco', 'pared_hueso', 'pared_greige', 'pared_arena', 'pared_gris', 'pared_salvia', 'pared_azul', 'pared_petroleo', 'pared_terracota', 'pared_grafito']},
+  {id:'muro_tabla', n:'Muro o forro de tablaroca', d:'Muros nuevos, divisiones o forrar muros chuecos y columnas.', kind:'wall', mats:['pared_blanco', 'pared_hueso', 'pared_greige']},
+  {id:'plafon_liso', n:'Plafón de tablaroca liso', d:'Plafón nuevo, liso y pintado.', kind:'ceil', ceil:'plafon_blanco', cs:'liso'},
+  {id:'plafon_cajillo', n:'Plafón con cajillo y luz LED', d:'Ceja perimetral con tira LED indirecta y luces empotradas.', kind:'ceil', ceil:'plafon_blanco', cs:'cajillo'},
+  {id:'plafon_lambrin', n:'Plafón de lambrín PVC', d:'Techo en duela de PVC, ligero y sin mantenimiento.', kind:'ceilmat', mats:['plafon_roble', 'plafon_nogal', 'plafon_ranurado']},
+  {id:'piso', n:'Piso (remodelación)', d:'Laminado, vinílico o porcelanato 60 × 60 / 60 × 120.', kind:'floor', mats:['piso_madera', 'piso_roble_claro', 'piso_nogal', 'piso_gris', 'piso_beige', 'piso_oscuro', 'piso_marmol', 'piso_travertino']}
+];
+function svcGet(id){ for (var i = 0; i < SERVICES.length; i++) if (SERVICES[i].id === id) return SERVICES[i]; return null; }
+function servicesCard(){
+  var open = UI.svc, h = '';
+  if (!open){
+    h += '<p class="note">Todo lo que hace CLC. Toca un servicio y elige dónde lo quieres.</p><div class="svcs">' + SERVICES.map(function(s){ var m = libGet(s.mats ? s.mats[0] : s.ceil); return '<button class="svc" data-act="svc" data-id="' + s.id + '">' + (m ? swImg(m, 'svc-i') : '') + '<b>' + esc(s.n) + '</b><span>' + esc(s.d) + '</span></button>'; }).join('') + '</div>';
+    return sec('Servicios CLC', h);
+  }
+  var s = svcGet(open.id);
+  h += '<button class="lnk" data-act="svcback">← Todos los servicios</button><p class="note gap8">' + esc(s.d) + '</p>';
+  if (s.kind === 'wall'){
+    var sel = open.walls || [];
+    h += '<p class="lab gap12">¿En qué muros?</p><div class="nchips">' + S.pts.map(function(p, i){ return '<button type="button" data-act="svcwall" data-i="' + i + '" class="' + (sel.indexOf(i) >= 0 ? 'on' : '') + '">Muro ' + (i + 1) + ' · ' + fmt(edgeInfo(S.pts, i).len) + ' m</button>'; }).join('') + '<button type="button" data-act="svcwall" data-i="all">Todos</button></div>';
+  }
+  if (s.mats){ h += '<p class="lab gap12">Acabado</p>' + '<div class="sw-grid">' + s.mats.map(function(id){ var m = libGet(id); return '<button class="sw' + (open.mat === id ? ' on' : '') + '" data-act="svcmat" data-id="' + id + '">' + swImg(m) + esc(m.n.replace('Lambrín PVC ', 'Lambrín ').replace('Placa PVC ', 'PVC ')) + '</button>'; }).join('') + '</div>'; }
+  var ok = s.kind === 'wall' ? (open.walls && open.walls.length && open.mat) : s.mats ? !!open.mat : true;
+  h += '<div class="row gap12"><button class="btn p" data-act="svcapply"' + (ok ? '' : ' disabled') + '>Aplicar ' + esc(s.n.toLowerCase()) + '</button></div>';
+  return sec(s.n, h);
+}
+function svcApply(){
+  var o = UI.svc, s = svcGet(o.id); if (!s) return;
+  checkpoint(); S.designed = true; S.stage = 'diseno';
+  if (s.kind === 'wall') o.walls.forEach(function(i){ S.walls[i] = o.mat; });
+  else if (s.kind === 'floor') S.floor = o.mat;
+  else if (s.kind === 'ceilmat'){ S.ceil = o.mat; }
+  else if (s.kind === 'ceil'){ S.ceil = s.ceil; S.cs.type = s.cs; if (s.cs === 'cajillo'){ S.cs.led = true; S.cs.spots = true; if (!offsetPoly(S.pts, S.cs.width)){ S.cs.type = 'liso'; toast('El cuarto es muy chico para cajillo: quedó liso'); } } }
+  S.services = S.services || []; if (S.services.indexOf(s.id) < 0) S.services.push(s.id);
+  UI.svc = null; changed(); toast(s.n + ' aplicado');
+}
+
+/* ================= ASISTENTE DE DISEÑO (preguntas al cliente) ================= */
+var BRIEF_Q = [
+  {k:'uso', q:'¿Para qué se usa este espacio?', opts:['Sala', 'Recámara', 'Cocina', 'Baño', 'Oficina', 'Local comercial', 'Otro']},
+  {k:'metas', q:'¿Qué te gustaría lograr?', multi:true, opts:['Que se vea más amplio', 'Más moderno', 'Más cálido y acogedor', 'Elegante, de lujo', 'Resistente a la humedad', 'Mejor iluminación', 'Esconder imperfecciones']},
+  {k:'estilo', q:'¿Qué estilo te gusta más?', opts:['Recomiéndame tú'].concat(STYLES.map(function(s){ return s.n; }))},
+  {k:'colores', q:'¿Qué colores prefieres?', opts:['Claros', 'Madera', 'Oscuros', 'Con un toque de color']},
+  {k:'servicios', q:'¿Qué te interesa hacer?', multi:true, opts:SERVICES.map(function(s){ return s.n; })},
+  {k:'presupuesto', q:'¿Qué presupuesto tienes en mente?', opts:['Económico', 'Medio', 'Alto']}
+];
+function briefCard(){
+  var B = UI.brief;
+  if (!B){
+    var done = S.brief && S.brief.ans;
+    var h = done ? '<p class="note">Ya tenemos las respuestas del cliente. La propuesta se armó con ellas.</p><div class="brief-sum">' + briefSummary(S.brief.ans) + '</div><div class="row gap12"><button class="btn" data-act="brief">Volver a preguntar</button></div>'
+                 : '<p class="note">6 preguntas rápidas al cliente sobre su idea. Con sus respuestas se arma la propuesta y queda anotado lo que pidió.</p><div class="row gap12"><button class="btn p big" data-act="brief">Empezar con el cliente</button></div>';
+    return sec('Asistente de diseño', h, 'brief');
+  }
+  var Q = BRIEF_Q[B.step], cur = B.ans[Q.k] || (Q.multi ? [] : '');
+  var h2 = '<div class="bq-step">Pregunta ' + (B.step + 1) + ' de ' + BRIEF_Q.length + '</div><div class="bq">' + esc(Q.q) + '</div><div class="nchips big">' + Q.opts.map(function(o){ var on = Q.multi ? cur.indexOf(o) >= 0 : cur === o; return '<button type="button" data-act="bopt" data-v="' + esc(o) + '" class="' + (on ? 'on' : '') + '">' + esc(o) + '</button>'; }).join('') + '</div>';
+  h2 += '<div class="row gap16"><button class="btn" data-act="bback">' + (B.step ? 'Atrás' : 'Cancelar') + '</button><button class="btn p" data-act="bnext"' + ((Q.multi ? cur.length : cur) ? '' : ' disabled') + '>' + (B.step === BRIEF_Q.length - 1 ? 'Ver propuesta' : 'Siguiente') + '</button></div>';
+  return sec('Asistente de diseño', h2, 'brief');
+}
+function briefSummary(A){
+  return BRIEF_Q.map(function(Q){ var v = A[Q.k]; if (!v || (Array.isArray(v) && !v.length)) return ''; return '<div><span>' + esc(Q.q.replace('¿', '').replace('?', '')) + '</span><b>' + esc(Array.isArray(v) ? v.join(', ') : v) + '</b></div>'; }).join('');
+}
+function briefStyle(A){
+  var named = STYLES.filter(function(s){ return s.n === A.estilo; })[0]; if (named) return named.id;
+  var sc = {}; STYLES.forEach(function(s){ sc[s.id] = 0; });
+  var M = A.metas || [], c = A.colores;
+  function add(ids, v){ ids.forEach(function(i){ sc[i] += v; }); }
+  if (M.indexOf('Que se vea más amplio') >= 0) add(['minimal', 'nordico', 'costero'], 2);
+  if (M.indexOf('Más moderno') >= 0) add(['calido', 'minimal', 'industrial'], 2);
+  if (M.indexOf('Más cálido y acogedor') >= 0) add(['calido', 'mexicano', 'nordico'], 2);
+  if (M.indexOf('Elegante, de lujo') >= 0) add(['lujo', 'minimal'], 3);
+  if (M.indexOf('Resistente a la humedad') >= 0) add(['costero', 'minimal'], 1);
+  if (c === 'Claros') add(['minimal', 'nordico', 'costero'], 2);
+  if (c === 'Madera') add(['calido', 'costero', 'nordico'], 2);
+  if (c === 'Oscuros') add(['lujo', 'industrial'], 3);
+  if (c === 'Con un toque de color') add(['petroleo', 'mexicano', 'nordico'], 3);
+  if (A.presupuesto === 'Económico'){ sc.industrial -= 1; sc.lujo -= 2; }
+  if (A.presupuesto === 'Alto'){ sc.lujo += 1; sc.minimal += 1; }
+  return Object.keys(sc).sort(function(a, b){ return sc[b] - sc[a]; })[0];
+}
+function briefFinish(){
+  var A = UI.brief.ans; UI.brief = null;
+  checkpoint(); S.brief = {ans: A, t: Date.now()}; S.designed = true; S.stage = 'diseno';
+  var kind = kindFromName(A.uso || ''); if (kind && kind !== 'otro') S.kind = kind;
+  var sid = briefStyle(A); applyStyle(S, sid);
+  var M = A.metas || [], want = A.servicios || [], acc = accentWall(S), extra = [];
+  if (M.indexOf('Mejor iluminación') >= 0 && offsetPoly(S.pts, S.cs.width)){ S.cs.type = 'cajillo'; S.cs.led = true; S.cs.spots = true; extra.push('cajillo con luz LED'); }
+  if (M.indexOf('Resistente a la humedad') >= 0 && /^pared_/.test(S.walls[acc] || '')){ S.walls[acc] = 'lambrin_blanco'; extra.push('lambrín PVC en el muro principal'); }
+  want.forEach(function(n){
+    var s = SERVICES.filter(function(x){ return x.n === n; })[0]; if (!s) return;
+    if (s.id === 'lambrin' && !/^lambrin/.test(S.walls[acc])) S.walls[acc] = /oscur/i.test(A.colores || '') ? 'lambrin_nogal' : 'lambrin_roble';
+    if (s.id === 'ranurado') S.walls[acc] = A.colores === 'Oscuros' ? 'wpc_negro' : 'wpc_nogal';
+    if (s.id === 'placa') S.walls[acc] = A.colores === 'Oscuros' ? 'pvc_negro' : 'pvc_marmol';
+    if (s.id === 'plafon_cajillo' && offsetPoly(S.pts, S.cs.width)){ S.cs.type = 'cajillo'; S.cs.led = true; S.cs.spots = true; }
+    if (s.id === 'plafon_liso') S.cs.type = 'liso';
+    if (s.id === 'plafon_lambrin') S.ceil = A.colores === 'Oscuros' ? 'plafon_nogal' : 'plafon_roble';
+  });
+  S.services = want.map(function(n){ var s = SERVICES.filter(function(x){ return x.n === n; })[0]; return s && s.id; }).filter(Boolean);
+  if (!S.furn.some(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; })) furnishKind(S, S.kind);
+  changed(); if (!T.inside) setView('aerea');
+  toast('Propuesta lista: ' + styleGet(sid).n + (extra.length ? ' con ' + extra.join(' y ') : ''));
+}
+function onDesignClick(a, b){
+  if (a === 'stage'){ var v = b.dataset.v; if (v === 'diseno' && !S.closed) return true; S.stage = v; dbSave(); if (v === 'diseno' && UI.tab !== 'diseno') setTab('diseno'); else renderSide(); if (UI.tab === 'doc') renderDoc(); return true; }
+  if (a === 'gotab'){ setTab(b.dataset.v); return true; }
+  if (a === 'rescan'){ nativePost({type: 'mesh', resume: S.scanId}); return true; }
+  if (a === 'svc'){ UI.svc = {id: b.dataset.id, walls: [], mat: null}; var s = svcGet(b.dataset.id); if (s && s.kind !== 'wall' && s.mats) UI.svc.mat = s.mats[0]; if (s && s.kind === 'wall') UI.svc.walls = [accentWall(S)]; renderSide(); return true; }
+  if (a === 'svcback'){ UI.svc = null; renderSide(); return true; }
+  if (a === 'svcwall'){ var o = UI.svc, i = b.dataset.i; if (i === 'all') o.walls = o.walls.length === S.pts.length ? [] : S.pts.map(function(p, k){ return k; }); else { i = +i; var p = o.walls.indexOf(i); if (p >= 0) o.walls.splice(p, 1); else o.walls.push(i); } renderSide(); return true; }
+  if (a === 'svcmat'){ UI.svc.mat = b.dataset.id; renderSide(); return true; }
+  if (a === 'svcapply'){ svcApply(); return true; }
+  if (a === 'brief'){ UI.brief = {step: 0, ans: S.brief && S.brief.ans ? JSON.parse(JSON.stringify(S.brief.ans)) : {}}; renderSide(); return true; }
+  if (a === 'bopt'){ var Q = BRIEF_Q[UI.brief.step], v2 = b.dataset.v; if (Q.multi){ var L = UI.brief.ans[Q.k] = UI.brief.ans[Q.k] || []; var j = L.indexOf(v2); if (j >= 0) L.splice(j, 1); else L.push(v2); } else UI.brief.ans[Q.k] = v2; renderSide(); return true; }
+  if (a === 'bback'){ if (UI.brief.step) UI.brief.step--; else UI.brief = null; renderSide(); return true; }
+  if (a === 'bnext'){ if (UI.brief.step < BRIEF_Q.length - 1){ UI.brief.step++; renderSide(); } else briefFinish(); return true; }
+  return false;
+}
+
+/* ================= SEGUIR ESCANEANDO: unir el escaneo nuevo con el anterior ================= */
+function u8b64(u8){ var s = '', CH = 0x8000; for (var i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH)); return btoa(s); }
+function mergeMesh(Jo, Jn){
+  var po = new Float32Array(b64ToBuf(Jo.pos)), io = new Uint32Array(b64ToBuf(Jo.idx)), co = new Uint8Array(b64ToBuf(Jo.cls));
+  var pn = new Float32Array(b64ToBuf(Jn.pos)), inn = new Uint32Array(b64ToBuf(Jn.idx)), cn = new Uint8Array(b64ToBuf(Jn.cls)), G = 0.08, occ = {}, i, f;
+  for (i = 0; i < pn.length; i += 3){ var vx = Math.floor(pn[i] / G), vy = Math.floor(pn[i + 1] / G), vz = Math.floor(pn[i + 2] / G); for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) for (var dz = -1; dz <= 1; dz++) occ[(vx + dx) + '_' + (vy + dy) + '_' + (vz + dz)] = 1; }
+  var keep = [];
+  for (f = 0; f < co.length; f++){ var a = io[3 * f] * 3, b = io[3 * f + 1] * 3, c = io[3 * f + 2] * 3, x = (po[a] + po[b] + po[c]) / 3, y = (po[a + 1] + po[b + 1] + po[c + 1]) / 3, z = (po[a + 2] + po[b + 2] + po[c + 2]) / 3;
+    if (!occ[Math.floor(x / G) + '_' + Math.floor(y / G) + '_' + Math.floor(z / G)]) keep.push(f); } // lo viejo que el escaneo nuevo no volvió a ver
+  var nvO = po.length / 3, P = new Float32Array(po.length + pn.length), I = new Uint32Array(keep.length * 3 + inn.length), C = new Uint8Array(keep.length + cn.length);
+  P.set(po); P.set(pn, po.length);
+  keep.forEach(function(f0, j){ I[3 * j] = io[3 * f0]; I[3 * j + 1] = io[3 * f0 + 1]; I[3 * j + 2] = io[3 * f0 + 2]; C[j] = co[f0]; });
+  for (i = 0; i < inn.length; i++) I[keep.length * 3 + i] = inn[i] + nvO;
+  C.set(cn, keep.length);
+  return {format: 'clcmesh', version: 2, scanId: Jn.scanId, pos: u8b64(new Uint8Array(P.buffer)), idx: u8b64(new Uint8Array(I.buffer)), cls: u8b64(C), frames: (Jo.frames || []).concat(Jn.frames || []).slice(-100)};
 }
 
 /* ================= PLANO (SVG) Y DOCUMENTO ================= */
@@ -2458,32 +2854,52 @@ function planSVG(){
 }
 function renderDoc(){
   var q = quantities(S), h = '';
-  if (!S.closed){ $('pane-doc').innerHTML = '<div class="sheet"><p class="note">Cierra el cuarto en Planta para ver aquí el plano y las cantidades.</p></div>'; return; }
+  if (!S.closed){ $('pane-doc').innerHTML = '<div class="sheet"><p class="note">Cierra el cuarto en Planta para ver aquí el plano y las medidas.</p></div>'; return; }
+  var designed = !!(S.designed || S.style), STR = S.furn.filter(function(f){ return f.k === 'columna' || f.k === 'trabe'; }), MUE = S.furn.filter(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; });
   h += '<div class="sheet">' + planSVG();
-  var byMat = {};
-  function add(id, m2){ byMat[id] = (byMat[id] || 0) + m2; }
-  h += '<h3>Superficies</h3><table><thead><tr><th>Superficie</th><th class="l" style="text-align:left">Acabado</th><th>Medida</th><th>m²</th></tr></thead><tbody>';
-  h += '<tr><td>Piso</td><td class="l">' + esc(mn(q.floor)) + '</td><td>' + fmt(q.area) + ' m²</td><td>' + fmt(q.area) + '</td></tr>'; add(q.floor, q.area);
-  h += '<tr><td>Plafón</td><td class="l">' + esc(mn(q.ceil)) + '</td><td>' + (q.cajillo ? 'cajillo ' + fmt(q.cajillo.ml) + ' ml' : 'liso') + '</td><td>' + fmt(q.area) + '</td></tr>'; add(q.ceil, q.area);
-  q.walls.forEach(function(w){ h += '<tr><td>Muro ' + (w.i + 1) + '</td><td class="l">' + esc(mn(w.mat)) + '</td><td>' + fmt(w.len) + ' × ' + fmt(S.H) + (w.open ? ' − ' + fmt(w.open) : '') + '</td><td>' + fmt(w.net) + '</td></tr>'; add(w.mat, w.net); });
-  h += '</tbody></table><h3>Total por acabado</h3><table><tbody>';
-  Object.keys(byMat).forEach(function(id){ h += '<tr><td>' + esc(mn(id)) + '</td><td></td><td></td><td>' + fmt(byMat[id]) + ' m²</td></tr>'; });
-  h += '</tbody></table><h3>Datos del espacio</h3><table><tbody><tr><td>Perímetro</td><td></td><td></td><td>' + fmt(q.perim) + ' ml</td></tr><tr><td>Altura</td><td></td><td></td><td>' + fmt(S.H) + ' m</td></tr><tr><td>Vanos (puertas y ventanas)</td><td></td><td></td><td>' + S.ops.length + ' · ' + fmt(q.opsArea) + ' m²</td></tr>';
-  if (q.cajillo) h += '<tr><td>Cajillo perimetral</td><td></td><td></td><td>' + fmt(q.cajillo.ml) + ' ml</td></tr>';
-  h += '</tbody></table>';
-  var MT = materials(S);
-  if (MT.length){
-    h += '<h3>Cálculo de material</h3><p class="note">Cantidades con desperdicio incluido. Aún sin precios.</p><table><thead><tr><th>Concepto</th><th></th><th>Cantidad</th><th>Unidad</th></tr></thead><tbody>';
-    var gp = '';
-    MT.forEach(function(r){ if (r.g !== gp){ gp = r.g; h += '<tr><td colspan="4" style="font-weight:800;padding-top:12px">' + esc(gp) + '</td></tr>'; } h += '<tr><td>' + esc(r.c) + (r.n ? '<div class="note" style="margin:2px 0 0">' + esc(r.n) + '</div>' : '') + '</td><td></td><td>' + esc(String(r.q)) + '</td><td>' + esc(r.u) + '</td></tr>'; });
-    h += '</tbody></table>';
-  }
+  // 1) levantamiento: solo lo que existe hoy, sin acabados ni material
+  h += '<h3>Levantamiento</h3><table><thead><tr><th>Superficie</th><th class="l" style="text-align:left">Medida</th><th></th><th>m²</th></tr></thead><tbody>';
+  h += '<tr><td>Piso</td><td class="l">' + fmt(q.area) + ' m²</td><td></td><td>' + fmt(q.area) + '</td></tr>';
+  h += '<tr><td>Plafón</td><td class="l">' + fmt(q.area) + ' m²</td><td></td><td>' + fmt(q.area) + '</td></tr>';
+  q.walls.forEach(function(w){ h += '<tr><td>Muro ' + (w.i + 1) + '</td><td class="l">' + fmt(w.len) + ' × ' + fmt(S.H) + (w.open ? ' − vanos ' + fmt(w.open) : '') + '</td><td></td><td>' + fmt(w.net) + '</td></tr>'; });
+  var wallsNet = q.walls.reduce(function(s, w){ return s + w.net; }, 0);
+  h += '<tr><td><b>Muros netos</b></td><td></td><td></td><td><b>' + fmt(wallsNet) + '</b></td></tr></tbody></table>';
+  h += '<h3>Datos del espacio</h3><table><tbody><tr><td>Perímetro</td><td></td><td></td><td>' + fmt(q.perim) + ' ml</td></tr><tr><td>Altura</td><td></td><td></td><td>' + fmt(S.H) + ' m</td></tr><tr><td>Vanos (puertas y ventanas)</td><td></td><td></td><td>' + S.ops.length + ' · ' + fmt(q.opsArea) + ' m²</td></tr></tbody></table>';
   if (S.ops.length){
     h += '<h3>Puertas y ventanas</h3><table><thead><tr><th>Tipo</th><th></th><th>Ancho × alto</th><th>Antepecho</th></tr></thead><tbody>';
     S.ops.forEach(function(o){ h += '<tr><td>' + (o.type === 'ventana' ? 'Ventana' : 'Puerta') + ' · M' + (o.wall + 1) + '</td><td></td><td>' + fmt(o.w) + ' × ' + fmt(o.h) + '</td><td>' + fmt(o.sill) + '</td></tr>'; });
     h += '</tbody></table>';
   }
-  if (S.furn.length){ h += '<h3>Muebles</h3><table><tbody>'; S.furn.forEach(function(f){ var it = furnOf(f); h += '<tr><td>' + esc(it.n) + '</td><td></td><td>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</td><td></td></tr>'; }); h += '</tbody></table>'; }
+  if (STR.length){
+    h += '<h3>Columnas y trabes</h3><table><thead><tr><th>Elemento</th><th></th><th>Medida</th><th>Superficie</th></tr></thead><tbody>';
+    STR.forEach(function(f){ var it = furnOf(f);
+      if (f.k === 'columna'){ var hh = f.h || S.H; h += '<tr><td>Columna</td><td></td><td>' + fmt(it.w) + ' × ' + fmt(it.d) + ' × ' + fmt(hh) + ' m</td><td>' + fmt(2 * (it.w + it.d) * hh) + ' m²</td></tr>'; }
+      else { var dr = f.h || it.h; h += '<tr><td>Trabe</td><td></td><td>' + fmt(it.w) + ' m · ' + fmt(it.d) + ' ancho · ' + fmt(dr) + ' peralte</td><td>' + fmt((2 * dr + it.d) * it.w) + ' m²</td></tr>'; } });
+    h += '</tbody></table>';
+  }
+  if (S.brief && S.brief.ans) h += '<h3>Lo que pidió el cliente</h3><div class="brief-sum">' + briefSummary(S.brief.ans) + '</div>';
+  if (S.services && S.services.length) h += '<h3>Servicios CLC elegidos</h3><table><tbody>' + S.services.map(function(id){ var s = svcGet(id); return s ? '<tr><td>' + esc(s.n) + '</td><td></td><td></td><td></td></tr>' : ''; }).join('') + '</tbody></table>';
+  // 2) propuesta: solo cuando ya se eligió un diseño o un acabado
+  if (!designed){
+    h += '<div class="pend"><b>Aún no hay propuesta de remodelación</b><p>Esto es el levantamiento del espacio tal como está. Cuando elijas un diseño en el Diseñador CLC o cambies un acabado, aquí aparecen los acabados elegidos y el cálculo de material.</p><button class="btn p" data-docgo="diseno">Ir al diseñador</button></div>';
+  } else {
+    var byMat = {}; function add(id, m2){ byMat[id] = (byMat[id] || 0) + m2; }
+    h += '<h3>Propuesta · acabados</h3><table><thead><tr><th>Superficie</th><th class="l" style="text-align:left">Acabado</th><th></th><th>m²</th></tr></thead><tbody>';
+    h += '<tr><td>Piso</td><td class="l">' + esc(mn(q.floor)) + '</td><td></td><td>' + fmt(q.area) + '</td></tr>'; add(q.floor, q.area);
+    h += '<tr><td>Plafón</td><td class="l">' + esc(mn(q.ceil)) + (q.cajillo ? ' · cajillo ' + fmt(q.cajillo.ml) + ' ml' : '') + '</td><td></td><td>' + fmt(q.area) + '</td></tr>'; add(q.ceil, q.area);
+    q.walls.forEach(function(w){ h += '<tr><td>Muro ' + (w.i + 1) + '</td><td class="l">' + esc(mn(w.mat)) + '</td><td></td><td>' + fmt(w.net) + '</td></tr>'; add(w.mat, w.net); });
+    h += '</tbody></table><h3>Total por acabado</h3><table><tbody>';
+    Object.keys(byMat).forEach(function(id){ h += '<tr><td>' + esc(mn(id)) + '</td><td></td><td></td><td>' + fmt(byMat[id]) + ' m²</td></tr>'; });
+    h += '</tbody></table>';
+    var MT = materials(S);
+    if (MT.length){
+      h += '<h3>Cálculo de material</h3><p class="note">Cantidades con desperdicio incluido. Aún sin precios.</p><table><thead><tr><th>Concepto</th><th></th><th>Cantidad</th><th>Unidad</th></tr></thead><tbody>';
+      var gp = '';
+      MT.forEach(function(r){ if (r.g !== gp){ gp = r.g; h += '<tr><td colspan="4" style="font-weight:800;padding-top:12px">' + esc(gp) + '</td></tr>'; } h += '<tr><td>' + esc(r.c) + (r.n ? '<div class="note" style="margin:2px 0 0">' + esc(r.n) + '</div>' : '') + '</td><td></td><td>' + esc(String(r.q)) + '</td><td>' + esc(r.u) + '</td></tr>'; });
+      h += '</tbody></table>';
+    }
+    if (MUE.length){ h += '<h3>Muebles de la propuesta</h3><table><tbody>'; MUE.forEach(function(f){ var it = furnOf(f); h += '<tr><td>' + esc(it.n) + '</td><td></td><td>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</td><td></td></tr>'; }); h += '</tbody></table>'; }
+  }
   $('pane-doc').innerHTML = h + '</div>';
 }
 function summaryText(){
@@ -2616,9 +3032,12 @@ function renderSide(){
     if (S.closed) h += furnCatalog();
     h += sec('', '<details><summary>Importar un escaneo</summary><div><p class="note">Escanea con la app CLC Scan (iPhone con LiDAR) y sube el archivo .clcscan: trae paredes, puertas, ventanas y muebles. También acepta GLB u OBJ de Polycam.</p><input type="file" id="scanFile" accept=".json,.clcscan,.clcmesh,.glb,.gltf,.obj" class="gap8" style="width:100%;font-size:13px;margin-top:8px">' + (UI.scan ? '<div class="nums gap12"><div><b>' + fmt(UI.scan.x) + '</b><span>m en X</span></div><div><b>' + fmt(UI.scan.z) + '</b><span>m en Z</span></div><div><b>' + fmt(UI.scan.y) + '</b><span>m de alto</span></div></div>' + (UI.scan.fp ? '<div class="row"><button class="btn p" data-act="scanfp">Usar la forma del cuarto (' + UI.scan.fp.length + ' esquinas)</button></div><div class="row gap8"><button class="btn" data-act="scanroom">Solo rectángulo</button></div>' : '<div class="row"><button class="btn p" data-act="scanroom">Crear cuarto con esto</button></div>') + '<div class="row gap8"><button class="btn" data-act="scanrot">Eje Z hacia arriba</button><button class="btn d" data-act="scanrm">Quitar</button></div>' : '') + '</div></details>');
   } else if (UI.tab === 'diseno'){
-    h += meshCard(); h += aiCard();
+    if (S.closed) h += stageBar();
+    h += meshCard();
     if (!S.closed) h += sec('Diseño', '<p class="note">Primero crea el cuarto en Planta; aquí lo vas a ver en 3D y le cambias los acabados.</p>');
+    else if (stageOf(S) === 'levantamiento') h += surveyCard();
     else {
+      h += briefCard(); h += aiCard(); h += servicesCard();
       var s3 = UI.sel3;
       if (sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor();
       if (!s3){ h += sec('Acabados', '<p class="note">Toca en el visor un muro, el piso o el plafón para cambiarlo, o elige aquí.</p>' + surfChooser(null)); }
@@ -2640,7 +3059,10 @@ function renderSide(){
       h += furnCatalog();
     }
   } else {
-    h += sec('Entregables', '<div class="row"><button class="btn p" data-act="share"' + (S.closed ? '' : ' disabled') + '>Compartir con el cliente</button></div><p class="note gap8">Crea un archivo que tu cliente abre en su navegador para recorrer el cuarto en 3D, con la propuesta y el antes y después.</p><div class="row gap12"><button class="btn" data-act="expsvg"' + (S.closed ? '' : ' disabled') + '>Descargar plano</button></div><div class="row gap8"><button class="btn" data-act="copysum"' + (S.closed ? '' : ' disabled') + '>Copiar resumen</button><button class="btn" data-act="expjson">Guardar proyecto</button></div><p class="note gap12">Estas cantidades son la base del presupuesto y del cálculo de material.</p>');
+    var tok = !!ghToken(), lk = UI.lastLink || (S.links && S.links.length ? S.links[S.links.length - 1].u : '');
+  h += sec('Enlace para el cliente', tok ? '<div class="row"><button class="btn p" data-act="link"' + (S.closed && !UI.linkBusy ? '' : ' disabled') + '>' + (UI.linkBusy ? 'Creando enlace…' : 'Crear enlace y compartir') + '</button></div>' + (lk ? '<p class="note gap8">Último enlace: <a href="' + esc(lk) + '" target="_blank" rel="noopener">abrir</a> · <button class="lnk" data-act="linkcopy">compartir otra vez</button></p>' : '') + '<p class="note gap8">Se manda por WhatsApp y el cliente lo abre con un toque: ve su cuarto en 3D, la propuesta y el antes y después. Va cifrado: solo quien tenga el enlace puede verlo.</p><p class="note"><button class="lnk" data-act="tokdel">Quitar la llave de enlaces</button></p>'
+    : '<p class="note">Para crear enlaces se necesita, una sola vez, la llave de GitHub del visor de CLC.</p><div class="row gap8"><input id="tokIn" type="password" autocomplete="off" placeholder="Pega aquí la llave (github_pat_…)" style="flex:1;min-width:0;padding:10px;border:1px solid var(--galv);border-radius:9px;font-size:15px"><button class="btn p" data-act="toksave">Guardar</button></div>');
+  h += sec('Entregables', '<div class="row"><button class="btn" data-act="share"' + (S.closed ? '' : ' disabled') + '>Archivo para el cliente</button></div><p class="note gap8">Un archivo que se abre en el navegador de una computadora. Para teléfonos usa el enlace.</p><div class="row gap12"><button class="btn" data-act="expsvg"' + (S.closed ? '' : ' disabled') + '>Descargar plano</button></div><div class="row gap8"><button class="btn" data-act="copysum"' + (S.closed ? '' : ' disabled') + '>Copiar resumen</button><button class="btn" data-act="expjson">Guardar proyecto</button></div><p class="note gap12">Estas cantidades son la base del presupuesto y del cálculo de material.</p>');
     h += sec('', '<details><summary>Abrir un proyecto guardado</summary><div><input type="file" id="impJson" accept=".json" style="width:100%;font-size:13px"></div></details>');
   }
   var keepText = $('aiText') ? $('aiText').value : '', hadFocus = document.activeElement && document.activeElement.id === 'aiText';
@@ -2670,6 +3092,7 @@ function parseJSONLoose(t){
   var a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < 0) throw new Error('Respuesta sin JSON'); return JSON.parse(t.slice(a, b + 1));
 }
 function applyActions(list){
+  S.designed = true;
   var done = [];
   checkpoint();
   list.forEach(function(a){
@@ -2734,21 +3157,25 @@ function b64ToBuf(b){ var s = atob(b), n = s.length, u = new Uint8Array(n), i; f
 function applyMeshJSON(J){
   if (typeof J === 'string'){ try { J = JSON.parse(J); } catch (e) { toast('El escaneo no se puede leer'); return; } }
   if (!J || J.format !== 'clcmesh' || !J.pos || !J.idx || !J.cls){ toast('No es un escaneo de malla de CLC'); return; }
+  var resumed = !!(J.resumed && S.scanId && J.scanId === S.scanId && T.meshJ);
+  if (resumed){ try { J = mergeMesh(T.meshJ, J); } catch (e) { resumed = false; } }
+  var keepWalls = resumed ? S.walls.slice() : null;
   var pos = new Float32Array(b64ToBuf(J.pos)), idx = new Uint32Array(b64ToBuf(J.idx)), cls = new Uint8Array(b64ToBuf(J.cls));
   var info = meshInfo(pos, idx, cls); if (!info.fp){ toast('No se pudo sacar la forma del cuarto de la malla'); return; }
   var m = info.fp.meta, c = Math.cos(-m.th), s = Math.sin(-m.th);
   function toPlan(x, z){ return {x: x * c - z * s - m.ox, y: x * s + z * c - m.oy}; }
-  startSpace('mesh'); var P = newProject(); P.pts = info.fp.map(function(p){ return {x: p.x, y: p.y}; }); P.closed = true; P.walls = P.pts.map(function(){ return null; });
+  if (!resumed) startSpace('mesh'); else if (T.meshG) removeMeshLayer();
+  var P = newProject(); P.pts = info.fp.map(function(p){ return {x: p.x, y: p.y}; }); P.closed = true; P.walls = P.pts.map(function(){ return null; });
   P.H = Math.max(2.2, Math.min(5, Math.round(info.H * 100) / 100));
   var notes = {ops: 0, furn: 0, skipped: 0}; placeOpenings(P, meshOpenings(pos, idx, cls, info.floorY), toPlan, info.floorY, notes); clampOps(P);
   var STR = []; try { STR = meshStructure(pos, idx, cls, info, P.pts); } catch (e) {}
-  checkpoint(); S.pts = P.pts; S.closed = true; S.walls = P.walls; S.H = P.H; S.ops = P.ops; S.furn = STR; S.floor = S.floor || 'piso_madera';
-  S.hasMesh = true; S.src = 'mesh'; S.meshMeta = {th: m.th, ox: m.ox, oy: m.oy, floorY: info.floorY};
+  checkpoint(); S.pts = P.pts; S.closed = true; S.walls = keepWalls && keepWalls.length === P.walls.length ? keepWalls : P.walls; S.H = P.H; S.ops = P.ops; S.furn = STR.concat(resumed ? S.furn.filter(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; }) : []); S.floor = S.floor || 'piso_madera'; if (J.scanId) S.scanId = J.scanId; if (!resumed) S.stage = 'levantamiento';
+  S.hasMesh = true; S.src = 'mesh'; S.meshMeta = {th: m.th, ox: m.ox, oy: m.oy, floorY: info.floorY, ceilY: info.ceilY};
   fitPlan(); setMode('edit'); changed();
-  if (T.ok){ T.meshJ = J; buildMeshLayer(pos, idx, cls, info, J.frames); }
+  if (T.ok){ T.meshJ = J; buildMeshClean(pos, idx, cls, info, J.frames); }
   var sid = DB.cur; meshPut(sid, J).catch(function(){ S.hasMesh = false; dbSave(); toast('La malla no se pudo guardar en este equipo'); });
   setTab('diseno'); var nc = STR.filter(function(q){ return q.k === 'columna'; }).length, nt = STR.length - nc;
-  toast('Malla cargada: ' + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + (nc ? ', ' + nc + ' columna' + (nc > 1 ? 's' : '') : '') + (nt ? ', ' + nt + ' trabe' + (nt > 1 ? 's' : '') : '')); openNameSheet(true);
+  toast((resumed ? 'Escaneo completado y unido: ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + (nc ? ', ' + nc + ' columna' + (nc > 1 ? 's' : '') : '') + (nt ? ', ' + nt + ' trabe' + (nt > 1 ? 's' : '') : '')); if (!resumed) openNameSheet(true);
 }
 window.clcImportMesh = applyMeshJSON;
 var NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.clc);
@@ -2823,6 +3250,8 @@ function setTab(t){
 function onSideClick(e){
   var b = e.target.closest('[data-act]'); if (!b) return;
   var a = b.dataset.act, id = b.dataset.id;
+  if (onDesignClick(a, b)) return;
+  if (/^(mat|cs$|style$|furnish$)/.test(a)){ S.designed = true; S.stage = 'diseno'; } // a partir de aquí ya hay propuesta de remodelación
   if (a === 'matwall'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); S.walls[UI.sel3.i] = id; changed(); } }
   else if (a === 'matfloor'){ checkpoint(); S.floor = id; changed(); }
   else if (a === 'matceil'){ checkpoint(); S.ceil = id; changed(); }
@@ -2858,6 +3287,10 @@ function onSideClick(e){
   }
   else if (a === 'png'){ capturePNG(); }
   else if (a === 'share'){ shareClient(); }
+  else if (a === 'link'){ shareLink(); }
+  else if (a === 'linkcopy'){ var lk2 = UI.lastLink || (S.links && S.links.length ? S.links[S.links.length - 1].u : ''); if (lk2) shareText('Propuesta de CLC para ' + S.name + ': ' + lk2); }
+  else if (a === 'toksave'){ var tv = ($('tokIn').value || '').trim(); if (tv.length < 20){ toast('Esa llave está incompleta'); return; } setGhToken(tv); renderSide(); toast('Llave guardada en este teléfono'); }
+  else if (a === 'tokdel'){ setGhToken(''); renderSide(); }
   else if (a === 'meshmode'){ T.meshMode = b.dataset.id; applyMeshMode(); renderSide(); }
   else if (a === 'meshflip'){ flipMesh(); }
   else if (a === 'meshrm'){ removeMeshLayer(); renderSide(); }
@@ -2890,7 +3323,8 @@ function onSideInput(e){
   else if (f === 'fw' || f === 'fd' || f === 'fh'){ if (UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]){ if (v >= 0.03 && v <= 12){ checkpoint(); S.furn[UI.sel.n][f === 'fw' ? 'w' : f === 'fd' ? 'd' : 'h'] = Math.round(v * 100) / 100; changed(); } else toast('Medida entre 0.03 y 12 m'); } }
   else if (f === 'wlen'){ if (UI.sel && UI.sel.k === 'wall'){ if (v >= 0.3 && v <= 40) setWallLen(UI.sel.i, v); else toast('Medida no válida'); } }
   else if (f.indexOf('op.') === 0){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); S.ops[UI.sel.n][f.slice(3)] = Math.max(0, v); changed(); } }
-  else if (f === 'cs.drop'){ checkpoint(); S.cs.drop = Math.max(0.05, Math.min(0.5, v / 100)); changed(); }
+  if (/^cs\./.test(f)) S.designed = true;
+  if (f === 'cs.drop'){ checkpoint(); S.cs.drop = Math.max(0.05, Math.min(0.5, v / 100)); changed(); }
   else if (f === 'cs.width'){ checkpoint(); S.cs.width = Math.max(0.15, Math.min(1.2, v / 100)); changed(); }
   else if (f === 'cs.led'){ checkpoint(); S.cs.led = v; changed(); }
   else if (f === 'cs.spots'){ checkpoint(); S.cs.spots = v; changed(); }
@@ -2904,6 +3338,7 @@ function init(){
   clampOps(S);
   $('pname').value = S.name;
   $('pname').addEventListener('change', function(){ S.name = this.value.trim() || 'Proyecto sin nombre'; dbSave(); if (UI.tab === 'doc') renderDoc(); });
+  $('pane-doc').addEventListener('click', function(e){ var g = e.target.closest('[data-docgo]'); if (g) setTab(g.dataset.docgo); });
   $('bLib').onclick = openLib; $('bHome').onclick = showHome; $('home').addEventListener('click', onHomeClick); $('bObra').onclick = function(){ openNameSheet(false); };
   $('lib').addEventListener('click', onLibClick); $('libQ').addEventListener('input', renderLib);
   $('nsheet').addEventListener('click', onNsClick); $('nsName').addEventListener('keydown', function(e){ if (e.key === 'Enter') closeNameSheet(true); });
@@ -2946,14 +3381,22 @@ function init(){
     }).catch(function(){});
   }
 }
+function boot(){
 init();
 initSheet();
 if (SHARE){
+  var qf = document.getElementById('qlFallback'); if (qf) qf.remove();
   document.body.classList.add('viewer'); $('pname').readOnly = true;
   setTab('diseno');
-  if (SHARE.mesh && T.ok){ var M0 = decodeMesh(SHARE.mesh), i0 = S.meshMeta ? {fp: {meta: S.meshMeta}, floorY: S.meshMeta.floorY} : meshInfo(M0.pos, M0.idx, M0.cls); if (i0 && i0.fp){ T.meshJ = SHARE.mesh; buildMeshLayer(M0.pos, M0.idx, M0.cls, i0, SHARE.mesh.frames); T.meshMode = 'model'; applyMeshMode(); } }
+  if (SHARE.mesh && T.ok){ var M0 = decodeMesh(SHARE.mesh), i0 = S.meshMeta && S.meshMeta.ceilY != null ? {fp: {meta: S.meshMeta}, floorY: S.meshMeta.floorY, ceilY: S.meshMeta.ceilY} : meshInfo(M0.pos, M0.idx, M0.cls); if (i0 && i0.fp){ T.meshJ = SHARE.mesh; buildMeshClean(M0.pos, M0.idx, M0.cls, i0, SHARE.mesh.frames); T.meshMode = 'model'; applyMeshMode(); } }
 } else { renderHome(); $('home').classList.remove('hide'); }
-setTimeout(function(){ var sp = $('splash'); sp.classList.add('out'); setTimeout(function(){ sp.remove(); }, 500); }, 700);
+setTimeout(function(){ var sp = $('splash'); if (!sp) return; sp.classList.add('out'); setTimeout(function(){ sp.remove(); }, 500); }, 700);
+}
+(function(){
+  var mv = !SHARE && /[?&]v=([\w-]+)/.exec(location.search), kk = location.hash.slice(1);
+  if (mv && kk){ loadRemoteShare(mv[1], kk).then(function(d){ SHARE = d; boot(); }, function(){ var sp = document.querySelector('#splash b'); if (sp) sp.textContent = 'No se encontró esta propuesta. Pide a CLC un enlace nuevo.'; var sc = document.querySelector('#splash .sp-scan'); if (sc) sc.remove(); }); }
+  else boot();
+})();
 </script>
 </body>
 </html>
