@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>CLC Studio</title>
 <style>
 :root{
@@ -14,8 +14,8 @@
   --font:-apple-system,"SF Pro Text","Segoe UI Variable Text","Segoe UI","Helvetica Neue",Arial,sans-serif;
   --r:14px; --sh:0 1px 2px rgba(12,31,42,.06),0 10px 30px rgba(12,31,42,.09);
 }
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font:14px/1.4 var(--font);font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;touch-action:manipulation}
+html,body{-webkit-text-size-adjust:100%;margin:0;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font:14px/1.4 var(--font);font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -1409,10 +1409,12 @@ function initThree(){
   var cv = $('c3d');
   if (!window.THREE){ T.err = 'No se pudo cargar el visor 3D en este navegador.'; return; }
   try {
-    T.ren = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance'}); T.basePR = Math.min(window.devicePixelRatio || 1, 2); T.ren.setPixelRatio(T.basePR);
+    T.ren = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance'}); T.basePR = Math.min(window.devicePixelRatio || 1, 3); T.ren.setPixelRatio(T.basePR);
     T.ren.setClearColor(0x000000, 0); T.ren.shadowMap.enabled = true; T.ren.shadowMap.type = THREE.PCFShadowMap;
     T.ren.outputEncoding = THREE.sRGBEncoding; T.ren.toneMapping = THREE.ACESFilmicToneMapping; T.ren.toneMappingExposure = 1.05;
   } catch (e) { T.err = 'Este dispositivo no permite gráficos 3D (WebGL).'; return; }
+  cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); toast('Reiniciando el 3D…'); });
+  cv.addEventListener('webglcontextrestored', function(){ texObj = {}; FMAT = {}; makeEnv(); rebuild3D(); T.dirty = true; });
   T.ok = true; T.scene = new THREE.Scene();
   T.cam = new THREE.PerspectiveCamera(42, 1, 0.05, 300);
   makeEnv();
@@ -1477,7 +1479,7 @@ function initThree(){
 function hqMode(on){
   if (!T.ok) return; T.hq = on;
   var v = $('pane-diseno'), w = v.clientWidth, h = v.clientHeight; if (!w) return;
-  var dpr = window.devicePixelRatio || 1, pr = on ? Math.min(Math.max(dpr * 1.5, 2), 4, Math.sqrt(16e6 / (w * h))) : T.basePR;
+  var dpr = window.devicePixelRatio || 1, pr = on ? Math.min(Math.max(dpr * 1.5, 2), dpr >= 3 ? 3.5 : 4, Math.sqrt(12e6 / (w * h))) : T.basePR;
   T.ren.setPixelRatio(pr); T.ren.setSize(w, h, false);
   var ms = 2048;
   if (T.dl.shadow.mapSize.x !== ms){ T.dl.shadow.mapSize.set(ms, ms); if (T.dl.shadow.map){ T.dl.shadow.map.dispose(); T.dl.shadow.map = null; } }
@@ -1826,12 +1828,20 @@ function renderShot(W, H, aerial){
     T.walls.forEach(function(w){ setWallHidden(w, false); });
     if (T.ceilG) T.ceilG.visible = true; if (T.meshCeil) T.meshCeil.visible = false;
   } else { c.aspect = W / H; c.updateProjectionMatrix(); }
-  if (big){ T.dl.shadow.mapSize.set(4096, 4096); if (T.dl.shadow.map){ T.dl.shadow.map.dispose(); T.dl.shadow.map = null; } }
-  ren.setPixelRatio(1); ren.setSize(W, H, false); ren.render(T.scene, c);
+  if (big && T.upQ && T.upQ.length){ while (T.upQ.length){ try { texSet(T.upQ.shift(), 1024); } catch (e) {} } rebuild3D(); } // la foto final siempre con texturas en alta
   var out = document.createElement('canvas'); out.width = W; out.height = H; var g = out.getContext('2d');
   var gr = g.createRadialGradient(W / 2, H * 0.3, 0, W / 2, H * 0.3, Math.max(W, H) * 0.8); gr.addColorStop(0, '#fbfbf9'); gr.addColorStop(0.6, '#e6eaeb'); gr.addColorStop(1, '#d2d9db');
-  g.fillStyle = gr; g.fillRect(0, 0, W, H); g.drawImage(ren.domElement, 0, 0, W, H);
-  if (big){ T.dl.shadow.mapSize.set(2048, 2048); if (T.dl.shadow.map){ T.dl.shadow.map.dispose(); T.dl.shadow.map = null; } }
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  // por mosaicos: el teléfono nunca tiene que reservar un lienzo 3D gigante (eso congelaba la foto 4K en el iPhone)
+  var maxT = 1024, nx = Math.ceil(W / maxT), ny = Math.ceil(H / maxT), tw = Math.ceil(W / nx), th = Math.ceil(H / ny), ix, iy;
+  if (c !== cam){ c.aspect = W / H; c.updateProjectionMatrix(); }
+  ren.setPixelRatio(1); ren.setSize(tw, th, false);
+  for (iy = 0; iy < ny; iy++) for (ix = 0; ix < nx; ix++){
+    var x0 = ix * tw, y0 = iy * th, w0 = Math.min(tw, W - x0), h0 = Math.min(th, H - y0);
+    c.setViewOffset(W, H, x0, y0, tw, th); ren.render(T.scene, c);
+    g.drawImage(ren.domElement, 0, 0, w0, h0, x0, y0, w0, h0);
+  }
+  c.clearViewOffset();
   ren.setPixelRatio(pr); ren.setSize(sz.x, sz.y, false); cam.aspect = asp; cam.updateProjectionMatrix(); T.dirty = true;
   return out;
 }
