@@ -246,6 +246,13 @@ body.viewer #pname{pointer-events:none}
 .v-wa{display:flex;align-items:center;justify-content:center;gap:8px;background:#1f9d55;color:#fff;border-radius:12px;padding:13px;font-weight:800;text-decoration:none;font-size:15px}
 .pend{margin:22px 0 6px;padding:18px;border-radius:14px;background:#eef6f6;border:1px dashed #9fd0cf}
 .pend b{font-size:15px}.pend p{margin:6px 0 12px;color:var(--mute);font-size:13.5px;line-height:1.45}
+.svprog{height:8px;border-radius:8px;background:var(--galv2);overflow:hidden;margin-top:10px}.svprog div{height:100%;background:var(--teal,#14a39a);transition:width .3s}
+.svitem{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--galv2)}.svitem:first-of-type{border-top:0}.svitem b{font-size:14px}.svitem p{margin:2px 0 0;font-size:12.5px;color:var(--mute)}
+.svchk{flex:none;width:30px;height:30px;border-radius:9px;border:2px solid var(--galv2);background:#fff;font-weight:900;font-size:16px;color:#fff;margin-top:2px}.svitem.ok .svchk{background:var(--teal,#14a39a);border-color:var(--teal,#14a39a)}
+.svinfo{font-size:12.5px;font-weight:700;color:var(--ink)}
+.svx{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.btn.sm{padding:6px 12px;font-size:12.5px;min-height:0}
+.svdone{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 18px 0;padding:10px 12px;border-radius:12px;background:rgba(20,163,154,.1);font-weight:700;font-size:13px}
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
 .stages{display:flex;align-items:center;gap:8px;padding:14px 18px 4px}
 .stages em{flex:1;height:2px;background:var(--galv2);border-radius:2px}
 .stg{display:flex;align-items:center;gap:8px;border:0;background:none;padding:6px 4px;font-weight:700;font-size:13.5px;color:var(--mute)}
@@ -2658,20 +2665,41 @@ async function loadRemoteShare(id, keyS){
   }
 }
 /* ================= ETAPAS: 1 levantamiento → 2 diseño ================= */
-function stageOf(P){ return P.stage || (P.designed || P.style ? 'diseno' : 'levantamiento'); }
+function stageOf(P){ if (P.surveyOk) return 'diseno'; if (P.scanId || P.hasMesh) return 'levantamiento'; return (P.designed || P.style) ? 'diseno' : 'levantamiento'; }
 function stageBar(){
-  var st = stageOf(S);
-  return '<div class="stages"><button class="stg' + (st === 'levantamiento' ? ' on' : ' done') + '" data-act="stage" data-v="levantamiento"><i>1</i><span>Levantamiento</span></button><em></em><button class="stg' + (st === 'diseno' ? ' on' : '') + '" data-act="stage" data-v="diseno"' + (S.closed ? '' : ' disabled') + '><i>2</i><span>Diseño</span></button></div>';
+  var st = stageOf(S), ok = !!S.surveyOk || st === 'diseno';
+  return '<div class="stages"><button class="stg' + (st === 'levantamiento' ? ' on' : ' done') + '" data-act="stage" data-v="levantamiento"><i>' + (ok ? '✓' : '1') + '</i><span>Levantamiento</span></button><em></em><button class="stg' + (st === 'diseno' ? ' on' : '') + '" data-act="stage" data-v="diseno"' + (ok ? '' : ' disabled') + '><i>2</i><span>Remodelación</span></button></div>';
 }
+/* Etapa 1: lista de revisión. No se puede pasar a remodelación hasta cerrar todo. */
+var SURVEY = [
+  {k: 'malla', n: 'Escaneo completo', d: 'Que no falten muros, esquinas, piso ni techo. Si falta algo, sigue escaneando.'},
+  {k: 'planta', n: 'Forma del cuarto', d: 'La planta coincide con el cuarto real: esquinas y muros en su lugar.'},
+  {k: 'medidas', n: 'Medidas y altura', d: 'Largo de cada muro y altura al techo. Puedes corregirlas en Planta.'},
+  {k: 'vanos', n: 'Puertas y ventanas', d: 'Están todas, en su muro y con su tamaño.'},
+  {k: 'estructura', n: 'Columnas y trabes', d: 'Las que salen de los muros o del techo quedaron marcadas.'}
+];
 function surveyCard(){
-  var q = quantities(S), can = NATIVE && S.scanId;
-  var h = '<p class="note">Revisa que el escaneo y la planta estén completos antes de diseñar. Si a un muro le falta, sigue escaneando: lo nuevo se une a lo que ya tienes.</p>';
-  h += '<div class="nums gap8"><div><b>' + fmt(q.area) + '</b><span>m²</span></div><div><b>' + fmt(S.H) + '</b><span>m alto</span></div><div><b>' + S.ops.length + '</b><span>vanos</span></div></div>';
-  if (can) h += '<div class="row gap12"><button class="btn" data-act="rescan">Seguir escaneando</button></div>';
-  else if (NATIVE && S.hasMesh) h += '<p class="note gap8">Este escaneo es de una versión anterior: para completarlo, vuelve a escanear el cuarto una vez.</p>';
-  h += '<div class="row gap8"><button class="btn" data-act="gotab" data-v="planta">Revisar planta</button><button class="btn" data-act="gotab" data-v="doc">Ver plano</button></div>';
-  h += '<div class="row gap12"><button class="btn p big" data-act="stage" data-v="diseno">Listo: pasar al diseño</button></div>';
+  var q = quantities(S), C = S.chk = S.chk || {};
+  if (!S.hasMesh) C.malla = true;
+  var nOk = SURVEY.filter(function(x){ return C[x.k]; }).length, all = nOk === SURVEY.length;
+  var nc = S.furn.filter(function(f){ return f.k === 'columna'; }).length, nt = S.furn.filter(function(f){ return f.k === 'trabe'; }).length;
+  var h = '<p class="note">Revisa cada punto y márcalo. Cuando los ' + SURVEY.length + ' estén listos, cierra el levantamiento para pasar a la remodelación.</p>';
+  h += '<div class="svprog"><div style="width:' + Math.round(nOk * 100 / SURVEY.length) + '%"></div></div><p class="note gap4"><b>' + nOk + ' de ' + SURVEY.length + '</b> revisados</p>';
+  SURVEY.forEach(function(x){
+    var extra = '';
+    if (x.k === 'malla' && S.hasMesh) extra = NATIVE ? '<button class="btn sm p" data-act="rescan">' + (S.scanId ? 'Seguir escaneando' : 'Volver a escanear') + '</button>' : '';
+    if (x.k === 'planta') extra = '<button class="btn sm" data-act="gotab" data-v="planta">Ver planta</button>';
+    if (x.k === 'medidas') extra = '<span class="svinfo">' + S.pts.length + ' muros · ' + fmt(q.area) + ' m² · alto ' + fmt(S.H) + ' m</span><button class="btn sm" data-act="gotab" data-v="planta">Corregir</button>';
+    if (x.k === 'vanos') extra = '<span class="svinfo">' + S.ops.filter(function(o){ return o.type === 'puerta'; }).length + ' puertas · ' + S.ops.filter(function(o){ return o.type === 'ventana'; }).length + ' ventanas</span><button class="btn sm" data-act="gotab" data-v="planta">Revisar</button>';
+    if (x.k === 'estructura') extra = '<span class="svinfo">' + nc + ' columnas · ' + nt + ' trabes</span>';
+    h += '<div class="svitem' + (C[x.k] ? ' ok' : '') + '"><button class="svchk" data-act="svchk" data-k="' + x.k + '" aria-pressed="' + !!C[x.k] + '">' + (C[x.k] ? '✓' : '') + '</button><div><b>' + x.n + '</b><p>' + x.d + '</p>' + (extra ? '<div class="svx">' + extra + '</div>' : '') + '</div></div>';
+  });
+  h += '<div class="row gap12"><button class="btn p big" data-act="svclose"' + (all ? '' : ' disabled') + '>' + (all ? 'Cerrar levantamiento' : 'Faltan ' + (SURVEY.length - nOk) + ' por revisar') + '</button></div>';
   return sec('Etapa 1 · Levantamiento', h);
+}
+function surveyClosedCard(){
+  if (!S.surveyOk) return '';
+  return '<div class="svdone"><span>✓ Levantamiento cerrado' + (S.surveyAt ? ' el ' + new Date(S.surveyAt).toLocaleDateString('es-MX') : '') + '</span><button class="btn sm" data-act="svreopen">Reabrir</button></div>';
 }
 
 /* ================= SERVICIOS CLC ================= */
@@ -2706,7 +2734,7 @@ function servicesCard(){
 }
 function svcApply(){
   var o = UI.svc, s = svcGet(o.id); if (!s) return;
-  checkpoint(); S.designed = true; S.stage = 'diseno';
+  checkpoint(); S.designed = true;
   if (s.kind === 'wall') o.walls.forEach(function(i){ S.walls[i] = o.mat; });
   else if (s.kind === 'floor') S.floor = o.mat;
   else if (s.kind === 'ceilmat'){ S.ceil = o.mat; }
@@ -2760,7 +2788,7 @@ function briefStyle(A){
 }
 function briefFinish(){
   var A = UI.brief.ans; UI.brief = null;
-  checkpoint(); S.brief = {ans: A, t: Date.now()}; S.designed = true; S.stage = 'diseno';
+  checkpoint(); S.brief = {ans: A, t: Date.now()}; S.designed = true;
   var kind = kindFromName(A.uso || ''); if (kind && kind !== 'otro') S.kind = kind;
   var sid = briefStyle(A); applyStyle(S, sid);
   var M = A.metas || [], want = A.servicios || [], acc = accentWall(S), extra = [];
@@ -2781,9 +2809,12 @@ function briefFinish(){
   toast('Propuesta lista: ' + styleGet(sid).n + (extra.length ? ' con ' + extra.join(' y ') : ''));
 }
 function onDesignClick(a, b){
-  if (a === 'stage'){ var v = b.dataset.v; if (v === 'diseno' && !S.closed) return true; S.stage = v; dbSave(); if (v === 'diseno' && UI.tab !== 'diseno') setTab('diseno'); else renderSide(); if (UI.tab === 'doc') renderDoc(); return true; }
+  if (a === 'stage'){ var v = b.dataset.v; if (v === 'diseno' && stageOf(S) !== 'diseno'){ toast('Primero cierra el levantamiento'); return true; } if (v === 'levantamiento' && S.surveyOk){ toast('El levantamiento ya está cerrado. Toca Reabrir si necesitas corregirlo.'); return true; } if (UI.tab !== 'diseno') setTab('diseno'); else renderSide(); return true; }
+  if (a === 'svchk'){ var C = S.chk = S.chk || {}; C[b.dataset.k] = !C[b.dataset.k]; dbSave(); renderSide(); return true; }
+  if (a === 'svclose'){ var C2 = S.chk || {}; if (!SURVEY.every(function(x){ return C2[x.k]; })) return true; checkpoint(); S.surveyOk = true; S.surveyAt = Date.now(); S.stage = 'diseno'; changed(); renderSide(); if (UI.tab === 'doc') renderDoc(); toast('Levantamiento cerrado. Ya puedes diseñar la remodelación.'); return true; }
+  if (a === 'svreopen'){ if (!confirm('¿Reabrir el levantamiento? La remodelación se queda guardada, pero no podrás seguir diseñando hasta volver a cerrarlo.')) return true; checkpoint(); S.surveyOk = false; S.stage = 'levantamiento'; changed(); renderSide(); return true; }
   if (a === 'gotab'){ setTab(b.dataset.v); return true; }
-  if (a === 'rescan'){ nativePost({type: 'mesh', resume: S.scanId}); return true; }
+  if (a === 'rescan'){ if (S.scanId) nativePost({type: 'mesh', resume: S.scanId}); else { UI.replaceScan = true; nativePost({type: 'mesh'}); } return true; }
   if (a === 'svc'){ UI.svc = {id: b.dataset.id, walls: [], mat: null}; var s = svcGet(b.dataset.id); if (s && s.kind !== 'wall' && s.mats) UI.svc.mat = s.mats[0]; if (s && s.kind === 'wall') UI.svc.walls = [accentWall(S)]; renderSide(); return true; }
   if (a === 'svcback'){ UI.svc = null; renderSide(); return true; }
   if (a === 'svcwall'){ var o = UI.svc, i = b.dataset.i; if (i === 'all') o.walls = o.walls.length === S.pts.length ? [] : S.pts.map(function(p, k){ return k; }); else { i = +i; var p = o.walls.indexOf(i); if (p >= 0) o.walls.splice(p, 1); else o.walls.push(i); } renderSide(); return true; }
@@ -3015,6 +3046,8 @@ function renderSide(){
   if (SHARE){ $('side').innerHTML = viewerSide(); return; }
   var h = '', q = quantities(S), sel = UI.sel;
   if (UI.tab === 'planta'){
+    if (S.closed) h += stageBar();
+    if (S.closed && stageOf(S) === 'levantamiento') h += '<p class="note" style="padding:0 18px">Etapa 1: revisa aquí la forma, medidas, puertas y ventanas. La lista para cerrar el levantamiento está en 3D.</p>';
     if (S.closed){
       h += sec('Cuarto', '<div class="nums"><div><b>' + fmt(q.area) + '</b><span>m²</span></div><div><b>' + fmt(q.perim) + '</b><span>m perímetro</span></div><div><b>' + S.pts.length + '</b><span>muros</span></div></div><label class="f">Altura del plafón (m)<input data-fld="H" type="number" step="0.05" inputmode="decimal" value="' + S.H + '"></label><div class="row gap12"><button class="btn" data-act="redraw">Trazar otro cuarto</button></div>');
     } else if (S.pts.length){
@@ -3033,11 +3066,12 @@ function renderSide(){
     h += sec('', '<details><summary>Importar un escaneo</summary><div><p class="note">Escanea con la app CLC Scan (iPhone con LiDAR) y sube el archivo .clcscan: trae paredes, puertas, ventanas y muebles. También acepta GLB u OBJ de Polycam.</p><input type="file" id="scanFile" accept=".json,.clcscan,.clcmesh,.glb,.gltf,.obj" class="gap8" style="width:100%;font-size:13px;margin-top:8px">' + (UI.scan ? '<div class="nums gap12"><div><b>' + fmt(UI.scan.x) + '</b><span>m en X</span></div><div><b>' + fmt(UI.scan.z) + '</b><span>m en Z</span></div><div><b>' + fmt(UI.scan.y) + '</b><span>m de alto</span></div></div>' + (UI.scan.fp ? '<div class="row"><button class="btn p" data-act="scanfp">Usar la forma del cuarto (' + UI.scan.fp.length + ' esquinas)</button></div><div class="row gap8"><button class="btn" data-act="scanroom">Solo rectángulo</button></div>' : '<div class="row"><button class="btn p" data-act="scanroom">Crear cuarto con esto</button></div>') + '<div class="row gap8"><button class="btn" data-act="scanrot">Eje Z hacia arriba</button><button class="btn d" data-act="scanrm">Quitar</button></div>' : '') + '</div></details>');
   } else if (UI.tab === 'diseno'){
     if (S.closed) h += stageBar();
+    if (S.closed && stageOf(S) === 'levantamiento') h += surveyCard();
     h += meshCard();
     if (!S.closed) h += sec('Diseño', '<p class="note">Primero crea el cuarto en Planta; aquí lo vas a ver en 3D y le cambias los acabados.</p>');
-    else if (stageOf(S) === 'levantamiento') h += surveyCard();
+    else if (stageOf(S) === 'levantamiento') {}
     else {
-      h += briefCard(); h += aiCard(); h += servicesCard();
+      h += surveyClosedCard(); h += briefCard(); h += aiCard(); h += servicesCard();
       var s3 = UI.sel3;
       if (sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor();
       if (!s3){ h += sec('Acabados', '<p class="note">Toca en el visor un muro, el piso o el plafón para cambiarlo, o elige aquí.</p>' + surfChooser(null)); }
@@ -3164,18 +3198,20 @@ function applyMeshJSON(J){
   var info = meshInfo(pos, idx, cls); if (!info.fp){ toast('No se pudo sacar la forma del cuarto de la malla'); return; }
   var m = info.fp.meta, c = Math.cos(-m.th), s = Math.sin(-m.th);
   function toPlan(x, z){ return {x: x * c - z * s - m.ox, y: x * s + z * c - m.oy}; }
-  if (!resumed) startSpace('mesh'); else if (T.meshG) removeMeshLayer();
+  var repl = !!UI.replaceScan; UI.replaceScan = false;
+  if (!resumed && !repl) startSpace('mesh'); else if (T.meshG) removeMeshLayer();
   var P = newProject(); P.pts = info.fp.map(function(p){ return {x: p.x, y: p.y}; }); P.closed = true; P.walls = P.pts.map(function(){ return null; });
   P.H = Math.max(2.2, Math.min(5, Math.round(info.H * 100) / 100));
   var notes = {ops: 0, furn: 0, skipped: 0}; placeOpenings(P, meshOpenings(pos, idx, cls, info.floorY), toPlan, info.floorY, notes); clampOps(P);
   var STR = []; try { STR = meshStructure(pos, idx, cls, info, P.pts); } catch (e) {}
-  checkpoint(); S.pts = P.pts; S.closed = true; S.walls = keepWalls && keepWalls.length === P.walls.length ? keepWalls : P.walls; S.H = P.H; S.ops = P.ops; S.furn = STR.concat(resumed ? S.furn.filter(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; }) : []); S.floor = S.floor || 'piso_madera'; if (J.scanId) S.scanId = J.scanId; if (!resumed) S.stage = 'levantamiento';
+  checkpoint(); S.pts = P.pts; S.closed = true; S.walls = keepWalls && keepWalls.length === P.walls.length ? keepWalls : P.walls; S.H = P.H; S.ops = P.ops; S.furn = STR.concat(resumed ? S.furn.filter(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; }) : []); S.floor = S.floor || 'piso_madera'; if (J.scanId) S.scanId = J.scanId; S.surveyOk = false; S.stage = 'levantamiento'; S.chk = {};
   S.hasMesh = true; S.src = 'mesh'; S.meshMeta = {th: m.th, ox: m.ox, oy: m.oy, floorY: info.floorY, ceilY: info.ceilY};
   fitPlan(); setMode('edit'); changed();
   if (T.ok){ T.meshJ = J; buildMeshClean(pos, idx, cls, info, J.frames); }
   var sid = DB.cur; meshPut(sid, J).catch(function(){ S.hasMesh = false; dbSave(); toast('La malla no se pudo guardar en este equipo'); });
   setTab('diseno'); var nc = STR.filter(function(q){ return q.k === 'columna'; }).length, nt = STR.length - nc;
-  toast((resumed ? 'Escaneo completado y unido: ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + (nc ? ', ' + nc + ' columna' + (nc > 1 ? 's' : '') : '') + (nt ? ', ' + nt + ' trabe' + (nt > 1 ? 's' : '') : '')); if (!resumed) openNameSheet(true);
+  toast((resumed ? 'Escaneo completado y unido: ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + (nc ? ', ' + nc + ' columna' + (nc > 1 ? 's' : '') : '') + (nt ? ', ' + nt + ' trabe' + (nt > 1 ? 's' : '') : '')); if (!resumed && !repl) openNameSheet(true);
+  try { if (window.innerWidth < 900) setSheet('half'); } catch (e) {}
 }
 window.clcImportMesh = applyMeshJSON;
 var NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.clc);
@@ -3251,7 +3287,7 @@ function onSideClick(e){
   var b = e.target.closest('[data-act]'); if (!b) return;
   var a = b.dataset.act, id = b.dataset.id;
   if (onDesignClick(a, b)) return;
-  if (/^(mat|cs$|style$|furnish$)/.test(a)){ S.designed = true; S.stage = 'diseno'; } // a partir de aquí ya hay propuesta de remodelación
+  if (/^(mat|cs$|style$|furnish$)/.test(a)){ S.designed = true; } // a partir de aquí ya hay propuesta de remodelación
   if (a === 'matwall'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); S.walls[UI.sel3.i] = id; changed(); } }
   else if (a === 'matfloor'){ checkpoint(); S.floor = id; changed(); }
   else if (a === 'matceil'){ checkpoint(); S.ceil = id; changed(); }
