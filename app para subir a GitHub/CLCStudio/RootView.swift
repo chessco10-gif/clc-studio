@@ -8,6 +8,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
     weak var web: WKWebView?
     enum Mode: String, Identifiable { case rooms, mesh; var id: String { rawValue } }
     @Published var mode: Mode?
+    var resumeId: String?
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         guard let d = m.body as? [String: Any], let type = d["type"] as? String else { return }
@@ -15,7 +16,20 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
         case "scan":
             DispatchQueue.main.async { self.mode = .rooms }
         case "mesh":
-            DispatchQueue.main.async { self.mode = .mesh }
+            let rid = d["resume"] as? String
+            DispatchQueue.main.async { self.resumeId = rid; self.mode = .mesh }
+        case "link":
+            guard let payload = d["payload"] as? String, let viewer = d["viewer"] as? String,
+                  let ver = d["ver"] as? String, let token = d["token"] as? String else { return }
+            Task {
+                var res: [String: Any]
+                do { let link = try await LinkShare.create(payload: payload, viewer: viewer, version: ver, token: token); res = ["ok": true, "link": link] }
+                catch LinkShare.Fail.token { res = ["ok": false, "error": "llave"] }
+                catch LinkShare.Fail.http(let c, let m) { res = ["ok": false, "error": "github \(c) \(m)"] }
+                catch { res = ["ok": false, "error": "red: " + error.localizedDescription] }
+                let js = (try? JSONSerialization.data(withJSONObject: res)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                await MainActor.run { self.web?.evaluateJavaScript("window.clcLinkDone(" + js + ");", completionHandler: nil) }
+            }
         case "save":
             guard let name = d["filename"] as? String, let b64 = d["b64"] as? String,
                   let data = Data(base64Encoded: b64) else { return }
@@ -93,7 +107,7 @@ struct RootView: View {
             .background(Color(red: 0.06, green: 0.13, blue: 0.19))
             .fullScreenCover(item: $bridge.mode) { mode in
                 if mode == .mesh {
-                    MeshScanScreen { json in
+                    MeshScanScreen(resumeId: bridge.resumeId) { json in
                         bridge.mode = nil
                         if let json = json { bridge.deliverMesh(json: json) }
                     }
