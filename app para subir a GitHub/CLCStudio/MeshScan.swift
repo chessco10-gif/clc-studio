@@ -30,7 +30,7 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
     static let maxFrames = 60
     private var prevT: simd_float4x4?
     private var prevTime: TimeInterval = 0
-    static let scale: Float = 0.5
+    static let scale: Float = 0.6
 
     override init() {
         super.init()
@@ -100,12 +100,14 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
         CVPixelBufferLockBaseAddress(pb, .readOnly); defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), rb = CVPixelBufferGetBytesPerRow(pb)
         guard let base = CVPixelBufferGetBaseAddress(pb) else { return (Data(), 0, 0) }
-        var out = [UInt16](repeating: 0, count: w * h)
-        for y in 0..<h {
-            let row = base.advanced(by: y * rb).assumingMemoryBound(to: Float32.self)
-            for x in 0..<w { let v = row[x]; out[y * w + x] = v.isFinite ? UInt16(max(0, min(65535, v * 1000))) : 0 }
+        // a la mitad (128 × 96): suficiente para saber qué tapa a qué y pesa 4 veces menos
+        let ow = w / 2, oh = h / 2
+        var out = [UInt16](repeating: 0, count: ow * oh)
+        for y in 0..<oh {
+            let row = base.advanced(by: (y * 2) * rb).assumingMemoryBound(to: Float32.self)
+            for x in 0..<ow { let v = row[x * 2]; out[y * ow + x] = v.isFinite ? UInt16(max(0, min(65535, v * 1000))) : 0 }
         }
-        return (out.withUnsafeBytes { Data($0) }, w, h)
+        return (out.withUnsafeBytes { Data($0) }, ow, oh)
     }
 
     /// JSON: malla (posiciones, índices, clase por cara en base64) + fotos con su cámara.
