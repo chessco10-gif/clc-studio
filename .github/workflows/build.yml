@@ -24,6 +24,10 @@ jobs:
           if [ -n "$best" ] && [ "$best" != "./index.html" ]; then cp "$best" /tmp/index.html; find . -mindepth 2 -name index.html -delete; cp /tmp/index.html index.html; else find . -mindepth 2 -name index.html -delete; fi
           echo "index usado: $best"; find . -mindepth 2 -name '*.swift' -not -path './Assets.xcassets/*' -delete
           ls -la
+      - name: Probar la red de escaneo (cobertura)
+        run: |
+          swiftc -O CLCStudio/CoverageMath.swift Tests/main.swift -o /tmp/cobertura
+          /tmp/cobertura
       - name: Generar proyecto
         run: xcodegen generate
       - name: Compilar sin firmar
