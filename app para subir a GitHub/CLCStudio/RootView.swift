@@ -4,8 +4,11 @@ import RoomPlan
 
 /// CLC Studio dentro de la app: la interfaz (index.html) corre en un WKWebView y
 /// el escaneo LiDAR es nativo. El resultado entra directo al cuarto abierto.
-final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
+final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate {
     weak var web: WKWebView?
+    var html = ""
+    var pendingMesh: String?      // escaneo entregado que la web aún no confirma (por si se cierra por memoria)
+    var retried = false
     enum Mode: String, Identifiable { case rooms, mesh; var id: String { rawValue } }
     @Published var mode: Mode?
     var resumeId: String?
@@ -36,6 +39,8 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
             try? data.write(to: url)
             DispatchQueue.main.async { Bridge.share(url) }
+        case "meshOK":
+            pendingMesh = nil; retried = false
         case "shareText":
             guard let text = d["text"] as? String else { return }
             DispatchQueue.main.async { Bridge.shareItems([text]) }
@@ -45,7 +50,22 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
 
     func deliverMesh(json: String) {
         // el JSON ya es JavaScript válido: se pasa directo (son varios MB con las fotos)
+        pendingMesh = json; retried = false
         web?.evaluateJavaScript("window.clcImportMesh(" + json + ");", completionHandler: nil)
+    }
+
+    func loadPage() { web?.loadHTMLString(html, baseURL: URL(string: "https://studio.clcconstructora.app/")) }
+
+    // Si el visor se cierra (falta de memoria) se vuelve a abrir solo y se reintenta el escaneo en modo ligero.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { loadPage() }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let json = pendingMesh else { return }
+        if retried { pendingMesh = nil; return }
+        retried = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            webView.evaluateJavaScript("window.clcImportMesh(" + json + ", {lite: true});", completionHandler: nil)
+        }
     }
 
     static func literal(_ s: String) -> String {
@@ -90,10 +110,12 @@ struct StudioWebView: UIViewRepresentable {
         web.scrollView.bouncesZoom = false
         web.isOpaque = false
         bridge.web = web
+        web.navigationDelegate = bridge
         if let url = Bundle.main.url(forResource: "index", withExtension: "html"),
            let html = try? String(contentsOf: url, encoding: .utf8) {
             // Origen https para que localStorage guarde los proyectos entre sesiones.
-            web.loadHTMLString(html, baseURL: URL(string: "https://studio.clcconstructora.app/"))
+            bridge.html = html
+            bridge.loadPage()
         }
         return web
     }
