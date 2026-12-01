@@ -25,16 +25,18 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
     @Published var located = true        // al continuar un escaneo: ya se ubicó en el cuarto
     var resumeId: String?
     private var frames: [KeyFrame] = []
-    struct CamSnap { let I: simd_float4x4; let fx: Float, fy: Float, cx: Float, cy: Float, w: Float, h: Float }
+    struct CamSnap { let I: simd_float4x4; let pos: SIMD3<Float>; let fx: Float, fy: Float, cx: Float, cy: Float, w: Float, h: Float; let depth: [UInt16]?; let dw: Int, dh: Int }
+    final class Cover { var local: [SIMD3<Float>] = []; var world: [SIMD3<Float>] = []; var nrm: [SIMD3<Float>] = []; var faces: [UInt32] = []; var score: [Float] = []; var applied = 0; var dirty = true; weak var node: SCNNode? }
+    private let stLock = NSLock()
+    private var states: [UUID: Cover] = [:]
     private let camLock = NSLock()
     private var cams: [CamSnap] = []
-    private var cover: [UUID: (Int, Int)] = [:]
     private let q = DispatchQueue(label: "clc.frames", qos: .userInitiated)
     private let ci = CIContext(options: [.cacheIntermediates: false])
     private var busy = false
     private var lastT: simd_float4x4?
     private var lastTime: TimeInterval = 0
-    static let maxFrames = 60
+    static let maxFrames = 80
     private var prevT: simd_float4x4?
     private var prevTime: TimeInterval = 0
     static let scale: Float = 0.6
@@ -54,7 +56,8 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
         cfg.environmentTexturing = .none
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) { cfg.frameSemantics.insert(.sceneDepth) }
         frames = []; nFrames = 0; lastT = nil; coverage = 0
-        camLock.lock(); cams = []; cover = [:]; camLock.unlock()
+        camLock.lock(); cams = []; camLock.unlock()
+        stLock.lock(); states = [:]; stLock.unlock()
         // continuar un escaneo: se carga el mapa del cuarto para quedar en las mismas coordenadas
         if let id = resumeId, let data = try? Data(contentsOf: Self.mapURL(id)),
            let map = try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: data) {
@@ -107,7 +110,7 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
         if let l = lastT {
             let dp = simd_distance(t.columns.3, l.columns.3)
             let dz = simd_dot(simd_make_float3(t.columns.2), simd_make_float3(l.columns.2))
-            if dp < 0.2 && dz > 0.96 { return }
+            if dp < 0.15 && dz > 0.975 { return }
         }
         busy = true; lastT = t; lastTime = frame.timestamp
         let img = frame.capturedImage, K = frame.camera.intrinsics, res = frame.camera.imageResolution
@@ -125,7 +128,8 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
                     self.frames.append(KeyFrame(jpg: jpg, depth: dd, dw: dw, dh: dh, t: t, K: K,
                                                 w: Int(Float(res.width) * s), h: Int(Float(res.height) * s), scale: s))
                     self.camLock.lock()
-                    self.cams.append(CamSnap(I: simd_inverse(t), fx: K[0][0], fy: K[1][1], cx: K[2][0], cy: K[2][1], w: Float(res.width), h: Float(res.height)))
+                    let dep: [UInt16]? = dd.map { d in d.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) } }
+                    self.cams.append(CamSnap(I: simd_inverse(t), pos: SIMD3<Float>(t.columns.3.x, t.columns.3.y, t.columns.3.z), fx: K[0][0], fy: K[1][1], cx: K[2][0], cy: K[2][1], w: Float(res.width), h: Float(res.height), depth: dep, dw: dw, dh: dh))
                     self.camLock.unlock()
                     self.nFrames = self.frames.count
                 }
@@ -188,67 +192,130 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
     }
 }
 
-/// Malla en vivo: turquesa fuerte = aún sin foto; tenue = una foto; desaparece cuando ya quedó bien capturada.
+/// Malla en vivo: cada zona se pinta turquesa y se va desvaneciendo conforme queda bien fotografiada
+/// (de frente, cerca, sin estar tapada). Cuando ya está bien capturada desaparece.
 extension MeshScanModel: ARSCNViewDelegate {
+    static let need: Float = 1.6        // "bien capturado" = ~2 fotos buenas
+    static let lineMats: [SCNMaterial] = [0.95, 0.6, 0.3].map { mat($0, lines: true) }
+    static let fillMats: [SCNMaterial] = [0.32, 0.17, 0.07].map { mat($0, lines: false) }
+    static func mat(_ a: CGFloat, lines: Bool) -> SCNMaterial {
+        let m = SCNMaterial()
+        m.diffuse.contents = UIColor(red: 0.15, green: 0.92, blue: 1.0, alpha: 1)
+        m.lightingModel = .constant
+        m.isDoubleSided = true
+        m.transparency = a
+        m.fillMode = lines ? .lines : .fill
+        m.writesToDepthBuffer = false
+        return m
+    }
+
     func renderer(_ renderer: SCNSceneRenderer, nodeFor anchor: ARAnchor) -> SCNNode? {
         guard let m = anchor as? ARMeshAnchor else { return nil }
-        return SCNNode(geometry: wire(m))
+        let n = SCNNode(); load(m, n); return n
     }
     func renderer(_ renderer: SCNSceneRenderer, didUpdate node: SCNNode, for anchor: ARAnchor) {
         guard let m = anchor as? ARMeshAnchor else { return }
-        node.geometry = wire(m)
+        load(m, node)
     }
-    func wire(_ a: ARMeshAnchor) -> SCNGeometry {
-        let g = a.geometry, v = g.vertices, f = g.faces, t = a.transform
+    func renderer(_ renderer: SCNSceneRenderer, didRemove node: SCNNode, for anchor: ARAnchor) {
+        stLock.lock(); states[anchor.identifier] = nil; stLock.unlock()
+    }
+    // Repinta poco a poco (máximo ~6 ms por cuadro) para que el video no se trabe.
+    func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         camLock.lock(); let cs = cams; camLock.unlock()
-        var seenBy = [UInt8](repeating: 0, count: v.count)
-        var seen = 0
+        stLock.lock(); let list = Array(states.values); stLock.unlock()
+        let t0 = CACurrentMediaTime(); var changed = false
+        for s in list where s.dirty || s.applied < cs.count {
+            apply(s, cs); build(s); changed = true
+            if CACurrentMediaTime() - t0 > 0.006 { break }
+        }
+        if changed { report(list) }
+    }
+
+    func load(_ m: ARMeshAnchor, _ node: SCNNode) {
+        let g = m.geometry, t = m.transform, v = g.vertices, nb = g.normals, f = g.faces
+        let s = Cover(); s.node = node
+        s.local.reserveCapacity(v.count); s.world.reserveCapacity(v.count); s.nrm.reserveCapacity(v.count)
         for i in 0..<v.count {
             let p = v.buffer.contents().advanced(by: v.offset + v.stride * i).assumingMemoryBound(to: Float.self)
-            let w = t * SIMD4<Float>(p[0], p[1], p[2], 1)
-            var n: UInt8 = 0
-            for c in cs {
-                let q = c.I * w
-                if q.z > -0.15 || q.z < -4.5 { continue }
-                let u = c.fx * q.x / -q.z + c.cx, vv = c.fy * q.y / q.z + c.cy
-                if u < 0 || vv < 0 || u > c.w || vv > c.h { continue }
-                n += 1; if n >= 2 { break }
-            }
-            seenBy[i] = n; if n > 0 { seen += 1 }
+            let l = SIMD3<Float>(p[0], p[1], p[2]); s.local.append(l)
+            let w = t * SIMD4<Float>(l, 1); s.world.append(SIMD3<Float>(w.x, w.y, w.z))
+            let q = nb.buffer.contents().advanced(by: nb.offset + nb.stride * i).assumingMemoryBound(to: Float.self)
+            let nw = t * SIMD4<Float>(q[0], q[1], q[2], 0); let n3 = SIMD3<Float>(nw.x, nw.y, nw.z)
+            let ln = simd_length(n3); s.nrm.append(ln > 1e-5 ? n3 / ln : SIMD3<Float>(0, 1, 0))
         }
-        report(a.identifier, seen, v.count)
-        var strong = [UInt32](), soft = [UInt32]()
         let base = f.buffer.contents()
+        s.faces.reserveCapacity(f.count * 3)
         for fi in 0..<f.count {
-            var idx = [UInt32](repeating: 0, count: 3), mn: UInt8 = 9
             for k in 0..<3 {
                 let off = (fi * f.indexCountPerPrimitive + k) * f.bytesPerIndex
-                let ix: UInt32 = f.bytesPerIndex == 2 ? UInt32(base.advanced(by: off).loadUnaligned(as: UInt16.self)) : base.advanced(by: off).loadUnaligned(as: UInt32.self)
-                idx[k] = ix; mn = min(mn, seenBy[Int(ix)])
+                s.faces.append(f.bytesPerIndex == 2 ? UInt32(base.advanced(by: off).loadUnaligned(as: UInt16.self)) : base.advanced(by: off).loadUnaligned(as: UInt32.self))
             }
-            if mn == 0 { strong.append(contentsOf: idx) } else if mn == 1 { soft.append(contentsOf: idx) }
         }
-        let src = SCNGeometrySource(buffer: v.buffer, vertexFormat: v.format, semantic: .vertex, vertexCount: v.count, dataOffset: v.offset, dataStride: v.stride)
-        let e1 = SCNGeometryElement(data: strong.withUnsafeBytes { Data($0) }, primitiveType: .triangles, primitiveCount: strong.count / 3, bytesPerIndex: 4)
-        let e2 = SCNGeometryElement(data: soft.withUnsafeBytes { Data($0) }, primitiveType: .triangles, primitiveCount: soft.count / 3, bytesPerIndex: 4)
-        let geo = SCNGeometry(sources: [src], elements: [e1, e2])
-        geo.materials = [Self.lineMat(UIColor(red: 0.18, green: 0.95, blue: 0.85, alpha: 1), 1), Self.lineMat(UIColor.white, 0.3)]
-        return geo
+        s.score = [Float](repeating: 0, count: v.count)
+        stLock.lock(); states[m.identifier] = s; stLock.unlock()
     }
-    static func lineMat(_ c: UIColor, _ alpha: CGFloat) -> SCNMaterial {
-        let mat = SCNMaterial()
-        mat.fillMode = .lines
-        mat.diffuse.contents = c
-        mat.lightingModel = .constant
-        mat.isDoubleSided = true
-        mat.transparency = alpha
-        return mat
+
+    // Calidad de cada punto: suma de fotos que lo ven de frente, cerca, cerca del centro y sin algo enfrente.
+    func apply(_ s: Cover, _ cs: [CamSnap]) {
+        if s.applied < cs.count {
+            for ci in s.applied..<cs.count {
+                let c = cs[ci]
+                for i in 0..<s.world.count where s.score[i] < Self.need {
+                    let w = s.world[i], q = c.I * SIMD4<Float>(w, 1), d = -q.z
+                    if d < 0.15 || d > 4.0 { continue }
+                    let u = c.fx * q.x / d + c.cx, vv = -c.fy * q.y / d + c.cy
+                    if u < 0 || vv < 0 || u >= c.w || vv >= c.h { continue }
+                    if let dep = c.depth, c.dw > 0, c.dh > 0 {
+                        let dx = min(c.dw - 1, Int(u * Float(c.dw) / c.w)), dy = min(c.dh - 1, Int(vv * Float(c.dh) / c.h))
+                        let z = Float(dep[dy * c.dw + dx]) / 1000
+                        if z > 0 && d > z + 0.1 { continue }   // algo lo tapa en esa foto
+                    }
+                    let cosA = abs(simd_dot(simd_normalize(c.pos - w), s.nrm[i]))
+                    let fa = max(0, min(1, (cosA - 0.2) / 0.45))
+                    let fd: Float = d <= 2.2 ? 1 : max(0, (3.8 - d) / 1.6)
+                    let r = max(abs(u - c.cx) / (c.w * 0.5), abs(vv - c.cy) / (c.h * 0.5))
+                    let fc: Float = r < 0.75 ? 1 : max(0, (1 - r) / 0.25)
+                    s.score[i] += fa * fd * fc
+                }
+            }
+            s.applied = cs.count
+        }
+        s.dirty = false
     }
-    func report(_ id: UUID, _ s: Int, _ n: Int) {
-        camLock.lock(); cover[id] = (s, n)
-        var a = 0, b = 0; for (x, y) in cover.values { a += x; b += y }
-        camLock.unlock()
-        let pct = b > 0 ? min(100, Int(Double(a) * 100 / Double(b))) : 0
+
+    func build(_ s: Cover) {
+        guard let node = s.node else { return }
+        var lv: [[UInt32]] = [[], [], []]
+        var i = 0
+        while i + 2 < s.faces.count {
+            let a = Int(s.faces[i]), b = Int(s.faces[i + 1]), c = Int(s.faces[i + 2])
+            if a < s.score.count && b < s.score.count && c < s.score.count {
+                let q = min(1, (s.score[a] + s.score[b] + s.score[c]) / (3 * Self.need))
+                let k = q < 0.3 ? 0 : q < 0.6 ? 1 : q < 0.85 ? 2 : -1
+                if k >= 0 { lv[k].append(s.faces[i]); lv[k].append(s.faces[i + 1]); lv[k].append(s.faces[i + 2]) }
+            }
+            i += 3
+        }
+        let vdata = s.local.withUnsafeBytes { Data($0) }
+        let src = SCNGeometrySource(data: vdata, semantic: .vertex, vectorCount: s.local.count, usesFloatComponents: true,
+                                    componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: MemoryLayout<SIMD3<Float>>.stride)
+        var els = [SCNGeometryElement](), mats = [SCNMaterial]()
+        for k in 0..<3 where !lv[k].isEmpty {
+            let d = lv[k].withUnsafeBytes { Data($0) }
+            els.append(SCNGeometryElement(data: d, primitiveType: .triangles, primitiveCount: lv[k].count / 3, bytesPerIndex: 4)); mats.append(Self.fillMats[k])
+            els.append(SCNGeometryElement(data: d, primitiveType: .triangles, primitiveCount: lv[k].count / 3, bytesPerIndex: 4)); mats.append(Self.lineMats[k])
+        }
+        if els.isEmpty { node.geometry = nil; return }
+        let geo = SCNGeometry(sources: [src], elements: els)
+        geo.materials = mats
+        node.geometry = geo
+    }
+
+    func report(_ list: [Cover]) {
+        var a: Float = 0, b = 0
+        for s in list { for x in s.score { a += min(1, x / Self.need) }; b += s.score.count }
+        let pct = b > 0 ? min(100, Int(a * 100 / Float(b))) : 0
         DispatchQueue.main.async { if self.coverage != pct { self.coverage = pct } }
     }
 }
@@ -274,13 +341,13 @@ struct MeshScanScreen: View {
                         HStack(spacing: 10) { ProgressView().tint(.white); Text("Apunta a una parte que ya escaneaste para ubicarte…").font(.footnote.weight(.semibold)) }
                             .padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal).padding(.top, 12)
                     } else {
-                        Text(resumeId == nil ? "Camina despacio. La red turquesa es lo que falta: desaparece cuando esa zona ya quedó bien capturada." : "Escanea las zonas que faltaban. Lo nuevo se une al escaneo anterior.")
+                        Text(model.coverage >= 85 ? "¡Muy bien! Ya casi todo quedó capturado. Repasa lo que siga turquesa o toca Terminar." : (resumeId == nil ? "Camina despacio y apunta a lo turquesa: se desvanece conforme queda bien capturado." : "Apunta a lo turquesa: son las zonas que faltan. Lo nuevo se une al escaneo anterior."))
                             .font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
                             .padding(10).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal).padding(.top, 12)
                     }
                     HStack(spacing: 10) {
                         Text("Avance \(model.coverage)%").font(.caption.weight(.heavy))
-                        ProgressView(value: Double(model.coverage), total: 100).tint(.teal).frame(width: 110)
+                        ProgressView(value: Double(model.coverage), total: 100).tint(model.coverage >= 85 ? .green : .teal).frame(width: 110)
                         Text("Fotos \(model.nFrames)/\(MeshScanModel.maxFrames)").font(.caption.weight(.bold))
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
