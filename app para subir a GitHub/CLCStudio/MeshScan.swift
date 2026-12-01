@@ -27,7 +27,9 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
     private var busy = false
     private var lastT: simd_float4x4?
     private var lastTime: TimeInterval = 0
-    static let maxFrames = 40
+    static let maxFrames = 60
+    private var prevT: simd_float4x4?
+    private var prevTime: TimeInterval = 0
     static let scale: Float = 0.5
 
     override init() {
@@ -53,14 +55,24 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
 
     // Toma una foto cada vez que la cámara se movió lo suficiente (25 cm o ~20°).
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard !busy, frames.count < Self.maxFrames else { return }
+        // descarta fotos movidas: si la cámara va rápido la foto sale borrosa y mancha la textura
+        var steady = true
+        if let p = prevT, frame.timestamp > prevTime {
+            let dt = Float(frame.timestamp - prevTime)
+            let v = simd_distance(frame.camera.transform.columns.3, p.columns.3) / dt
+            let c = max(-1, min(1, simd_dot(simd_make_float3(frame.camera.transform.columns.2), simd_make_float3(p.columns.2))))
+            let w = acos(c) / dt
+            steady = v < 0.45 && w < 0.7
+        }
+        prevT = frame.camera.transform; prevTime = frame.timestamp
+        guard steady, !busy, frames.count < Self.maxFrames else { return }
         if case .normal = frame.camera.trackingState {} else { return }
         if frame.timestamp - lastTime < 0.4 { return }
         let t = frame.camera.transform
         if let l = lastT {
             let dp = simd_distance(t.columns.3, l.columns.3)
             let dz = simd_dot(simd_make_float3(t.columns.2), simd_make_float3(l.columns.2))
-            if dp < 0.25 && dz > 0.94 { return }
+            if dp < 0.2 && dz > 0.96 { return }
         }
         busy = true; lastT = t; lastTime = frame.timestamp
         let img = frame.capturedImage, K = frame.camera.intrinsics, res = frame.camera.imageResolution
@@ -178,7 +190,7 @@ struct MeshScanScreen: View {
             if MeshScanModel.supported {
                 MeshARView(model: model).ignoresSafeArea()
                 VStack(spacing: 8) {
-                    Text("Recorre el cuarto despacio. Apunta a muros, techo, piso, columnas y trabes hasta ver toda la malla.")
+                    Text("Camina despacio y sin prisa. Apunta a muros, techo, piso, columnas y trabes hasta ver toda la malla.")
                         .font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
                         .padding(10).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal).padding(.top, 12)
                     Text(model.nFrames >= MeshScanModel.maxFrames ? "Fotos completas (\(model.nFrames))" : "Fotos para la textura: \(model.nFrames) de \(MeshScanModel.maxFrames)")
