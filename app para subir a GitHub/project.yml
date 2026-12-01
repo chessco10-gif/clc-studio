@@ -9,6 +9,8 @@ targets:
     platform: iOS
     sources:
       - path: CLCStudio
+        excludes:
+          - "CLCStudio/*.swift"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: mx.clcconstructora.studio
