@@ -1,11 +1,34 @@
 import SwiftUI
 import ARKit
 import SceneKit
+import CoreImage
+import ImageIO
+
+/// Foto tomada durante el escaneo: imagen de la cámara + profundidad del LiDAR + posición exacta.
+/// Con esto la web pega las fotos sobre la malla (textura real del cuarto).
+struct KeyFrame {
+    let jpg: Data
+    let depth: Data?      // UInt16 en milímetros
+    let dw: Int, dh: Int
+    let t: simd_float4x4  // cámara -> mundo
+    let K: simd_float3x3  // intrínsecos a resolución completa
+    let w: Int, h: Int    // tamaño del JPG
+    let scale: Float
+}
 
 /// Escaneo detallado: malla completa del LiDAR (ARKit) con clasificación por cara
-/// (muro, piso, techo, puerta, ventana, mesa, asiento). Captura columnas, trabes y detalles.
-final class MeshScanModel: NSObject, ObservableObject {
+/// y fotos de la cámara para darle textura real. Captura columnas, trabes y detalles.
+final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
     let view = ARSCNView(frame: .zero)
+    @Published var nFrames = 0
+    private var frames: [KeyFrame] = []
+    private let q = DispatchQueue(label: "clc.frames", qos: .userInitiated)
+    private let ci = CIContext(options: [.cacheIntermediates: false])
+    private var busy = false
+    private var lastT: simd_float4x4?
+    private var lastTime: TimeInterval = 0
+    static let maxFrames = 40
+    static let scale: Float = 0.5
 
     override init() {
         super.init()
@@ -20,12 +43,60 @@ final class MeshScanModel: NSObject, ObservableObject {
         let cfg = ARWorldTrackingConfiguration()
         cfg.sceneReconstruction = .meshWithClassification
         cfg.environmentTexturing = .none
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) { cfg.frameSemantics.insert(.sceneDepth) }
+        frames = []; nFrames = 0; lastT = nil
+        view.session.delegate = self
         view.session.run(cfg, options: [.resetTracking, .removeExistingAnchors])
     }
 
     func stop() { view.session.pause() }
 
-    /// JSON con tres arreglos en base64: posiciones (Float32 x,y,z en metros, mundo), índices (UInt32) y clase por cara (UInt8).
+    // Toma una foto cada vez que la cámara se movió lo suficiente (25 cm o ~20°).
+    func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        guard !busy, frames.count < Self.maxFrames else { return }
+        if case .normal = frame.camera.trackingState {} else { return }
+        if frame.timestamp - lastTime < 0.4 { return }
+        let t = frame.camera.transform
+        if let l = lastT {
+            let dp = simd_distance(t.columns.3, l.columns.3)
+            let dz = simd_dot(simd_make_float3(t.columns.2), simd_make_float3(l.columns.2))
+            if dp < 0.25 && dz > 0.94 { return }
+        }
+        busy = true; lastT = t; lastTime = frame.timestamp
+        let img = frame.capturedImage, K = frame.camera.intrinsics, res = frame.camera.imageResolution
+        let depth = frame.sceneDepth?.depthMap
+        let s = Self.scale
+        q.async { [weak self] in
+            guard let self = self else { return }
+            let ciImg = CIImage(cvPixelBuffer: img).transformed(by: CGAffineTransform(scaleX: CGFloat(s), y: CGFloat(s)))
+            let opts = [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.74]
+            let jpg = self.ci.jpegRepresentation(of: ciImg, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, options: opts)
+            var dd: Data? = nil, dw = 0, dh = 0
+            if let d = depth { let r = Self.depthMM(d); dd = r.0; dw = r.1; dh = r.2 }
+            DispatchQueue.main.async {
+                if let jpg = jpg {
+                    self.frames.append(KeyFrame(jpg: jpg, depth: dd, dw: dw, dh: dh, t: t, K: K,
+                                                w: Int(Float(res.width) * s), h: Int(Float(res.height) * s), scale: s))
+                    self.nFrames = self.frames.count
+                }
+                self.busy = false
+            }
+        }
+    }
+
+    static func depthMM(_ pb: CVPixelBuffer) -> (Data, Int, Int) {
+        CVPixelBufferLockBaseAddress(pb, .readOnly); defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), rb = CVPixelBufferGetBytesPerRow(pb)
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return (Data(), 0, 0) }
+        var out = [UInt16](repeating: 0, count: w * h)
+        for y in 0..<h {
+            let row = base.advanced(by: y * rb).assumingMemoryBound(to: Float32.self)
+            for x in 0..<w { let v = row[x]; out[y * w + x] = v.isFinite ? UInt16(max(0, min(65535, v * 1000))) : 0 }
+        }
+        return (out.withUnsafeBytes { Data($0) }, w, h)
+    }
+
+    /// JSON: malla (posiciones, índices, clase por cara en base64) + fotos con su cámara.
     func exportJSON() -> String? {
         guard let frame = view.session.currentFrame else { return nil }
         var pos = [Float](), idx = [UInt32](), cls = [UInt8]()
@@ -52,7 +123,16 @@ final class MeshScanModel: NSObject, ObservableObject {
         }
         guard !cls.isEmpty else { return nil }
         func b64<T>(_ a: [T]) -> String { a.withUnsafeBytes { Data($0).base64EncodedString() } }
-        return "{\"format\":\"clcmesh\",\"version\":1,\"nv\":\(pos.count / 3),\"nf\":\(cls.count),\"pos\":\"\(b64(pos))\",\"idx\":\"\(b64(idx))\",\"cls\":\"\(b64(cls))\"}"
+        var fs = [String]()
+        for k in frames {
+            let c = k.t.columns
+            let tt = [c.0, c.1, c.2, c.3].flatMap { [$0.x, $0.y, $0.z, $0.w] }.map { String($0) }.joined(separator: ",")
+            let K = [k.K[0][0] * k.scale, k.K[1][1] * k.scale, k.K[2][0] * k.scale, k.K[2][1] * k.scale].map { String($0) }.joined(separator: ",")
+            var s = "{\"w\":\(k.w),\"h\":\(k.h),\"K\":[\(K)],\"t\":[\(tt)],\"jpg\":\"\(k.jpg.base64EncodedString())\""
+            if let d = k.depth { s += ",\"dw\":\(k.dw),\"dh\":\(k.dh),\"depth\":\"\(d.base64EncodedString())\"" }
+            fs.append(s + "}")
+        }
+        return "{\"format\":\"clcmesh\",\"version\":2,\"nv\":\(pos.count / 3),\"nf\":\(cls.count),\"pos\":\"\(b64(pos))\",\"idx\":\"\(b64(idx))\",\"cls\":\"\(b64(cls))\",\"frames\":[\(fs.joined(separator: ","))]}"
     }
 }
 
@@ -91,20 +171,27 @@ struct MeshARView: UIViewRepresentable {
 struct MeshScanScreen: View {
     let done: (String?) -> Void
     @StateObject private var model = MeshScanModel()
+    @State private var exporting = false
 
     var body: some View {
         ZStack {
             if MeshScanModel.supported {
                 MeshARView(model: model).ignoresSafeArea()
-                VStack {
+                VStack(spacing: 8) {
                     Text("Recorre el cuarto despacio. Apunta a muros, techo, piso, columnas y trabes hasta ver toda la malla.")
                         .font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
                         .padding(10).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal).padding(.top, 12)
+                    Text(model.nFrames >= MeshScanModel.maxFrames ? "Fotos completas (\(model.nFrames))" : "Fotos para la textura: \(model.nFrames) de \(MeshScanModel.maxFrames)")
+                        .font(.caption.weight(.bold)).padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
                     Spacer()
                     HStack(spacing: 12) {
                         Button("Cancelar") { model.stop(); done(nil) }.buttonStyle(.bordered).tint(.white)
-                        Button("Terminar") { let j = model.exportJSON(); model.stop(); done(j) }
-                            .buttonStyle(.borderedProminent).tint(.teal)
+                        Button(exporting ? "Guardando…" : "Terminar") {
+                            exporting = true
+                            DispatchQueue.main.async { let j = model.exportJSON(); model.stop(); done(j) }
+                        }
+                        .buttonStyle(.borderedProminent).tint(.teal).disabled(exporting)
                     }.padding(.bottom, 30)
                 }
             } else {
