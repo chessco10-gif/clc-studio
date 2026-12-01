@@ -22,6 +22,9 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
             try? data.write(to: url)
             DispatchQueue.main.async { Bridge.share(url) }
+        case "shareText":
+            guard let text = d["text"] as? String else { return }
+            DispatchQueue.main.async { Bridge.shareItems([text]) }
         default: break
         }
     }
@@ -46,11 +49,13 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
         }
     }
 
-    static func share(_ url: URL) {
+    static func share(_ url: URL) { shareItems([url]) }
+
+    static func shareItems(_ items: [Any]) {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let root = scene.windows.first?.rootViewController else { return }
         var top = root; while let p = top.presentedViewController { top = p }
-        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
         vc.popoverPresentationController?.sourceView = top.view
         top.present(vc, animated: true)
     }
