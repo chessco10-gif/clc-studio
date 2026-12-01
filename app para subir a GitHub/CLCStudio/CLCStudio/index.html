@@ -249,9 +249,13 @@ body.viewer #pname{pointer-events:none}
 .svprog{height:8px;border-radius:8px;background:var(--galv2);overflow:hidden;margin-top:10px}.svprog div{height:100%;background:var(--teal,#14a39a);transition:width .3s}
 .svitem{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--galv2)}.svitem:first-of-type{border-top:0}.svitem b{font-size:14px}.svitem p{margin:2px 0 0;font-size:12.5px;color:var(--mute)}
 .svchk{flex:none;width:30px;height:30px;border-radius:9px;border:2px solid var(--galv2);background:#fff;font-weight:900;font-size:16px;color:#fff;margin-top:2px}.svitem.ok .svchk{background:var(--teal,#14a39a);border-color:var(--teal,#14a39a)}
+.fins{display:grid;gap:8px}.fin{display:flex;gap:12px;align-items:center;text-align:left;border:2px solid var(--galv2);background:#fff;border-radius:14px;padding:8px;color:var(--ink)}.fin img{width:52px;height:52px;border-radius:10px;flex:none;object-fit:cover}.fin b{display:block;font-size:14px}.fin em{display:block;font-style:normal;font-size:12px;color:var(--mute);margin-top:2px}.fin.on{border-color:var(--teal,#14a39a);background:rgba(20,163,154,.07)}
+.fsums{display:grid;gap:6px}.fsum{display:grid;grid-template-columns:40px 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;border:1px solid var(--galv2);background:#fff;border-radius:12px;padding:7px 10px;color:var(--ink)}.fsum img{grid-row:1/3;width:40px;height:40px;border-radius:8px;object-fit:cover}.fsum span{font-size:13.5px}.fsum em{font-style:normal;font-size:12px;color:var(--mute)}
+details.more{border:1px dashed var(--galv);border-radius:12px;padding:10px 12px}details.more summary{font-weight:700;font-size:13.5px}details.more .sec{padding-left:0;padding-right:0}
+#busy{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:rgba(10,24,34,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}#busy.on{display:grid}#busy div{background:#fff;border-radius:18px;padding:22px 26px;display:grid;justify-items:center;gap:10px;min-width:220px}#busy i{width:34px;height:34px;border-radius:50%;border:4px solid var(--galv2);border-top-color:var(--teal,#14a39a);animation:spin .8s linear infinite}#busy b{font-size:15px}@keyframes spin{to{transform:rotate(360deg)}}
 .svinfo{font-size:12.5px;font-weight:700;color:var(--ink)}
 .svx{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.btn.sm{padding:6px 12px;font-size:12.5px;min-height:0}
-.svdone{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 18px 0;padding:10px 12px;border-radius:12px;background:rgba(20,163,154,.1);font-weight:700;font-size:13px}
+.svdone{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 18px 0;padding:10px 12px;border-radius:12px;background:rgba(20,163,154,.1);font-weight:700;font-size:13px}
 html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
 .stages{display:flex;align-items:center;gap:8px;padding:14px 18px 4px}
 .stages em{flex:1;height:2px;background:var(--galv2);border-radius:2px}
@@ -469,13 +473,13 @@ var LIB = [
   {id:'pared_terracota', n:'Terracota', cat:'muro', tex:'paint', color:'#b66d50'},
   {id:'pared_grafito', n:'Grafito', cat:'muro', tex:'paint', color:'#3d4147'},
   // revestimientos
-  {id:'lambrin_blanco', n:'Lambrín PVC blanco', cat:'muro', sys:'lambrin', tex:'slats', base:'#ebe9e3', wood:0.15, tile:1},
-  {id:'lambrin_roble', n:'Lambrín PVC roble', cat:'muro', sys:'lambrin', tex:'slats', base:'#b48a5a', wood:1, tile:1},
-  {id:'lambrin_nogal', n:'Lambrín PVC nogal', cat:'muro', sys:'lambrin', tex:'slats', base:'#6a4429', wood:1, tile:1},
-  {id:'lambrin_gris', n:'Lambrín PVC gris', cat:'muro', sys:'lambrin', tex:'slats', base:'#8e9091', wood:0.35, tile:1},
-  {id:'wpc_roble', n:'Panel ranurado roble', cat:'muro', sys:'wpc', tex:'fluted', base:'#b8915f', tile:0.6},
-  {id:'wpc_nogal', n:'Panel ranurado nogal', cat:'muro', sys:'wpc', tex:'fluted', base:'#6d462b', tile:0.6},
-  {id:'wpc_negro', n:'Panel ranurado negro', cat:'muro', sys:'wpc', tex:'fluted', base:'#2a2a2b', tile:0.6},
+  {id:'lambrin_blanco', n:'Panel PVC blanco', cat:'muro', sys:'lambrin', tex:'slats', base:'#ebe9e3', wood:0.15, tile:1},
+  {id:'lambrin_roble', n:'Panel PVC roble', cat:'muro', sys:'lambrin', tex:'slats', base:'#b48a5a', wood:1, tile:1},
+  {id:'lambrin_nogal', n:'Panel PVC nogal', cat:'muro', sys:'lambrin', tex:'slats', base:'#6a4429', wood:1, tile:1},
+  {id:'lambrin_gris', n:'Panel PVC gris', cat:'muro', sys:'lambrin', tex:'slats', base:'#8e9091', wood:0.35, tile:1},
+  {id:'wpc_roble', n:'Lambrín roble', cat:'muro', sys:'wpc', tex:'fluted', base:'#b8915f', tile:0.6},
+  {id:'wpc_nogal', n:'Lambrín nogal', cat:'muro', sys:'wpc', tex:'fluted', base:'#6d462b', tile:0.6},
+  {id:'wpc_negro', n:'Lambrín negro', cat:'muro', sys:'wpc', tex:'fluted', base:'#2a2a2b', tile:0.6},
   {id:'pvc_marmol', n:'Placa PVC mármol blanco', cat:'muro', sys:'placa', tex:'marble', base:'#eeedea', vein:'#8d8a86', gold:1, tw:1.22, th:2.44},
   {id:'pvc_negro', n:'Placa PVC mármol negro', cat:'muro', sys:'placa', tex:'marble', base:'#1f2022', vein:'#d9d7d2', tw:1.22, th:2.44},
   {id:'pvc_travertino', n:'Placa PVC travertino', cat:'muro', sys:'placa', tex:'travertine', base:'#d9c7a8', tw:1.22, th:2.44},
@@ -495,20 +499,21 @@ var LIB = [
   {id:'plafon_hueso', n:'Plafón hueso', cat:'plafon', tex:'paint', color:'#eee7d7'},
   {id:'plafon_gris', n:'Plafón gris claro', cat:'plafon', tex:'paint', color:'#d6d8d9'},
   {id:'plafon_grafito', n:'Plafón grafito', cat:'plafon', tex:'paint', color:'#4c5056'},
-  {id:'plafon_roble', n:'Lambrín roble', cat:'plafon', sys:'lambrin', tex:'slats', base:'#b48a5a', wood:1, tile:1},
-  {id:'plafon_nogal', n:'Lambrín nogal', cat:'plafon', sys:'lambrin', tex:'slats', base:'#6a4429', wood:1, tile:1},
-  {id:'plafon_ranurado', n:'Ranurado madera', cat:'plafon', sys:'wpc', tex:'fluted', base:'#a8804f', tile:0.6}
+  {id:'plafon_pvc_blanco', n:'Panel PVC blanco', cat:'plafon', sys:'lambrin', tex:'slats', base:'#f1efea', wood:0.12, tile:1},
+  {id:'plafon_roble', n:'Panel PVC roble', cat:'plafon', sys:'lambrin', tex:'slats', base:'#b48a5a', wood:1, tile:1},
+  {id:'plafon_nogal', n:'Panel PVC nogal', cat:'plafon', sys:'lambrin', tex:'slats', base:'#6a4429', wood:1, tile:1},
+  {id:'plafon_ranurado', n:'Lambrín madera', cat:'plafon', sys:'wpc', tex:'fluted', base:'#a8804f', tile:0.6}
 ];
 LIB.forEach(function(m){ if (!m.sys) m.sys = 'paint'; if (!m.tw){ m.tw = m.th = m.tile || 1; } });
 /* estilos curados: base, acento (un muro), piso, plafón */
 var STYLES = [
   {id:'costero', n:'Costero', d:'Luz, madera clara y travertino. Fresco para la costa.', base:'pared_blanco', acc:'wpc_roble', floor:'piso_travertino', ceil:'plafon_blanco', cs:{type:'cajillo', led:true, spots:true}},
-  {id:'calido', n:'Moderno cálido', d:'Greige, nogal ranurado y piso de roble.', base:'pared_greige', acc:'wpc_nogal', floor:'piso_madera', ceil:'plafon_hueso', cs:{type:'cajillo', led:true, spots:true}},
+  {id:'calido', n:'Moderno cálido', d:'Greige, lambrín nogal y piso de roble.', base:'pared_greige', acc:'wpc_nogal', floor:'piso_madera', ceil:'plafon_hueso', cs:{type:'cajillo', led:true, spots:true}},
   {id:'minimal', n:'Minimalista', d:'Blanco total con mármol en piso y muro.', base:'pared_blanco', acc:'pvc_marmol', floor:'piso_marmol', ceil:'plafon_blanco', cs:{type:'liso', led:false, spots:true}},
   {id:'nordico', n:'Nórdico', d:'Roble claro, blanco y un toque salvia.', base:'pared_blanco', acc:'pared_salvia', floor:'piso_roble_claro', ceil:'plafon_blanco', cs:{type:'liso', led:false, spots:true}},
   {id:'industrial', n:'Industrial', d:'Microcemento, concreto pulido y grafito.', base:'muro_micro', acc:'pared_grafito', floor:'piso_concreto', ceil:'plafon_grafito', cs:{type:'liso', led:false, spots:true}},
   {id:'lujo', n:'Lujo oscuro', d:'Mármol negro, nogal y luz indirecta.', base:'pared_greige', acc:'pvc_negro', floor:'piso_oscuro', ceil:'plafon_ranurado', cs:{type:'cajillo', led:true, spots:true}},
-  {id:'mexicano', n:'Mexicano contemporáneo', d:'Terracota, hueso y lambrín nogal en plafón.', base:'pared_hueso', acc:'pared_terracota', floor:'piso_beige', ceil:'plafon_nogal', cs:{type:'liso', led:false, spots:true}},
+  {id:'mexicano', n:'Mexicano contemporáneo', d:'Terracota, hueso y panel PVC nogal en plafón.', base:'pared_hueso', acc:'pared_terracota', floor:'piso_beige', ceil:'plafon_nogal', cs:{type:'liso', led:false, spots:true}},
   {id:'petroleo', n:'Azul petróleo', d:'Acento profundo con roble y blanco.', base:'pared_blanco', acc:'pared_petroleo', floor:'piso_madera', ceil:'plafon_blanco', cs:{type:'cajillo', led:true, spots:true}}
 ];
 function styleGet(id){ for (var i = 0; i < STYLES.length; i++) if (STYLES[i].id === id) return STYLES[i]; return null; }
@@ -769,8 +774,8 @@ function materials(P){
   q.walls.forEach(function(w){ var m = libGet(w.mat) || libGet('pared_blanco'); if (m.sys === 'paint') paintM2 += w.net; else if (m.sys === 'lambrin') slatM2 += w.net; else if (m.sys === 'wpc') wpcM2 += w.net; else if (m.sys === 'micro') microM2 += w.net; else plateM2 += w.net; });
   var cm = libGet(P.ceil) || libGet('plafon_blanco'); if (cm.sys === 'paint') paintM2 += plafArea; else if (cm.sys === 'wpc') wpcM2 += area; else slatM2 += area;
   if (paintM2 > 0.05){ var L = paintM2 * 2 / 10; row('Pintura', 'Pintura vinílica, 2 manos', Math.ceil(L), 'litros', paintM2.toFixed(1) + ' m² · ' + (L >= 19 ? Math.ceil(L / 19) + ' cubeta(s) de 19 L' : Math.ceil(L / 3.785) + ' galón(es)')); row('Pintura', 'Sellador vinílico', Math.ceil(paintM2 / 10 / 1), 'litros', 'una mano'); }
-  if (slatM2 > 0.05) row('Revestimiento', 'Lambrín PVC', +(slatM2 * 1.10).toFixed(1), 'm²', slatM2.toFixed(1) + ' m² + 10% de desperdicio');
-  if (wpcM2 > 0.05) row('Revestimiento', 'Panel ranurado WPC', +(wpcM2 * 1.10).toFixed(1), 'm²', wpcM2.toFixed(1) + ' m² + 10% de desperdicio');
+  if (slatM2 > 0.05) row('Revestimiento', 'Panel PVC', +(slatM2 * 1.10).toFixed(1), 'm²', slatM2.toFixed(1) + ' m² + 10% de desperdicio');
+  if (wpcM2 > 0.05) row('Revestimiento', 'Lambrín', +(wpcM2 * 1.10).toFixed(1), 'm²', wpcM2.toFixed(1) + ' m² + 10% de desperdicio');
   if (microM2 > 0.05) row('Revestimiento', 'Microcemento (sistema completo)', +(microM2 * 1.05).toFixed(1), 'm²', microM2.toFixed(1) + ' m² + 5%');
   if (plateM2 > 0.05) row('Revestimiento', 'Placa PVC 1.22 × 2.44', Math.ceil(plateM2 * 1.10 / SHEET), 'hojas', plateM2.toFixed(1) + ' m² + 10% de desperdicio');
   // piso y rodapié
@@ -1834,8 +1839,8 @@ function assignFaces(pos, idx, FM, onDone, onProg){
     return bi;
   }
   function step(){
-    var end = Math.min(nf, f + 5000);
-    for (; f < end; f++){ if (pass === 2 && best[f] >= 0) continue; var bi = score(f, pass === 2); best[f] = bi; if (bi >= 0) prevBest = bi; }
+    var t0 = performance.now();
+    while (f < nf){ var end = Math.min(nf, f + 400); for (; f < end; f++){ if (pass === 2 && best[f] >= 0) continue; var bi = score(f, pass === 2); best[f] = bi; if (bi >= 0) prevBest = bi; } if (performance.now() - t0 > 24) break; }
     if (onProg) onProg((f / nf + pass - 1) / 2);
     if (f < nf){ setTimeout(step, 0); return; }
     if (pass === 1){ pass = 2; f = 0; setTimeout(step, 0); return; }
@@ -1876,18 +1881,45 @@ function frameStats(imgs){
     return {px: new Uint8ClampedArray(d), w: W, h: H, mean: L / (W * H)};
   });
 }
+/* carga una foto a la vez (no todas juntas: en el iPhone eso se acaba la memoria y el 3D se pone azul) */
+function loadOneImg(f){ return new Promise(function(res){ var im = new Image(); im.onload = function(){ res(im); }; im.onerror = function(){ res(null); }; im.src = 'data:image/jpeg;base64,' + f.jpg; }); }
+var TEX_BUDGET = 14e6;   // píxeles de textura en total (~56 MB): cabe holgado en un iPhone
 function texturedMeshLayer(pos, idx, cls, info, F){
   if (!T.ok || !F || !F.length) return;
   var FM = prepFrames(F), token = T.meshTok = (T.meshTok || 0) + 1;
   T.meshTexturing = true; if (UI.tab === 'diseno') renderSide();
-  loadFrameImgs(F).then(function(imgs){
-    if (T.meshTok !== token) return;
-    var ST = frameStats(imgs), means = ST.filter(Boolean).map(function(s){ return s.mean; }).sort(function(x, y){ return x - y; }), mid = means[means.length >> 1] || 128;
-    var GAIN = ST.map(function(s){ return s ? Math.max(0.75, Math.min(1.35, mid / Math.max(20, s.mean))) : 1; }); // iguala el brillo entre fotos: menos parches
-    assignFaces(pos, idx, FM, function(best, uvp){
+  assignFaces(pos, idx, FM, function(best, uvp){
+    if (T.meshTok !== token || !T.meshG) return;
+    var nfr = F.length, BB = [], k, f0, nf0 = cls.length;
+    for (k = 0; k < nfr; k++) BB.push(null);
+    for (f0 = 0; f0 < nf0; f0++){ k = best[f0]; if (k < 0) continue; var B = BB[k] || (BB[k] = {x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, n: 0}); B.n++;
+      for (var j = 0; j < 3; j++){ var u = uvp[f0 * 6 + 2 * j], v = uvp[f0 * 6 + 2 * j + 1]; if (u < B.x0) B.x0 = u; if (u > B.x1) B.x1 = u; if (v < B.y0) B.y0 = v; if (v > B.y1) B.y1 = v; } }
+    var area = 0;
+    BB.forEach(function(B, k){ if (!B) return; B.x0 = Math.max(0, Math.floor(B.x0) - 2); B.y0 = Math.max(0, Math.floor(B.y0) - 2); B.x1 = Math.min(F[k].w, Math.ceil(B.x1) + 2); B.y1 = Math.min(F[k].h, Math.ceil(B.y1) + 2); B.cw = Math.max(4, B.x1 - B.x0); B.ch = Math.max(4, B.y1 - B.y0); area += B.cw * B.ch; });
+    var sc = Math.min(1, Math.sqrt(TEX_BUDGET / Math.max(1, area))), ST = [], CV = [], order = [];
+    BB.forEach(function(B, k){ if (B) order.push(k); });
+    var sm = document.createElement('canvas'); sm.width = 96; sm.height = 72; var sg = sm.getContext('2d', {willReadFrequently: true});
+    (function next(i){
       if (T.meshTok !== token || !T.meshG) return;
-      // color de cada cara con foto (para rellenar los huecos sin foto con el color de sus vecinas)
-      var nf0 = cls.length, FC = new Float32Array(nf0 * 3), has = new Uint8Array(nf0), adj = assignFaces.lastAdj.adj, it, f0;
+      if (i >= order.length){ finish(); return; }
+      var k = order[i], B = BB[k];
+      loadOneImg(F[k]).then(function(im){
+        if (im){
+          sg.drawImage(im, 0, 0, 96, 72); var d = sg.getImageData(0, 0, 96, 72).data, L = 0;
+          for (var q = 0; q < d.length; q += 4) L += 0.2126 * d[q] + 0.7152 * d[q + 1] + 0.0722 * d[q + 2];
+          ST[k] = {px: new Uint8ClampedArray(d), w: 96, h: 72, mean: L / (96 * 72)};
+          var W = Math.max(4, Math.min(2048, Math.round(B.cw * sc))), H = Math.max(4, Math.min(2048, Math.round(B.ch * sc))), c = document.createElement('canvas');
+          c.width = W; c.height = H; c.getContext('2d').drawImage(im, B.x0, B.y0, B.cw, B.ch, 0, 0, W, H); CV[k] = c;
+          im.src = '';   // suelta la foto completa
+        }
+        if (T.onTexProg) T.onTexProg(0.5 + 0.5 * (i + 1) / order.length);
+        setTimeout(function(){ next(i + 1); }, 0);
+      });
+    })(0);
+    function finish(){
+      var means = ST.filter(Boolean).map(function(s){ return s.mean; }).sort(function(x, y){ return x - y; }), mid = means[means.length >> 1] || 128;
+      var GAIN = []; for (k = 0; k < nfr; k++) GAIN.push(ST[k] ? Math.max(0.75, Math.min(1.35, mid / Math.max(20, ST[k].mean))) : 1);
+      var FC = new Float32Array(nf0 * 3), has = new Uint8Array(nf0), adj = assignFaces.lastAdj.adj, it;
       for (f0 = 0; f0 < nf0; f0++){ var k0 = best[f0]; if (k0 < 0 || !ST[k0]) continue; var s0 = ST[k0], u0 = (uvp[f0 * 6] + uvp[f0 * 6 + 2] + uvp[f0 * 6 + 4]) / 3 / F[k0].w, v0 = (uvp[f0 * 6 + 1] + uvp[f0 * 6 + 3] + uvp[f0 * 6 + 5]) / 3 / F[k0].h;
         var pi = (Math.min(s0.h - 1, Math.floor(v0 * s0.h)) * s0.w + Math.min(s0.w - 1, Math.floor(u0 * s0.w))) * 4, gn = GAIN[k0];
         FC[3 * f0] = Math.min(1, Math.pow(s0.px[pi] / 255 * gn, 2.2)); FC[3 * f0 + 1] = Math.min(1, Math.pow(s0.px[pi + 1] / 255 * gn, 2.2)); FC[3 * f0 + 2] = Math.min(1, Math.pow(s0.px[pi + 2] / 255 * gn, 2.2)); has[f0] = 1; }
@@ -1897,20 +1929,20 @@ function texturedMeshLayer(pos, idx, cls, info, F){
           if (n){ FC[3 * f0] = r / n; FC[3 * f0 + 1] = gg / n; FC[3 * f0 + 2] = bb / n; nh[f0] = 1; chg++; } }
         has = nh; if (!chg) break; }
       var HEX = ['#c9ced1', '#dde1e2', '#b5a48b', '#eef0f0', '#9b7650', '#6b7f95', '#8cc4e8', '#a9825a'], RGB = HEX.map(function(h){ var c = lin(h); return [c.r, c.g, c.b]; });
-      var an = Math.min(8, T.ren.capabilities.getMaxAnisotropy()), texs = {}, CEN = meshCenter(pos);
-      function tex(k){ if (texs[k]) return texs[k]; var t = new THREE.Texture(imgs[k]); t.encoding = THREE.sRGBEncoding; t.anisotropy = an; t.needsUpdate = true; return texs[k] = t; }
+      var an = Math.min(4, T.ren.capabilities.getMaxAnisotropy()), texs = {}, CEN = meshCenter(pos);
+      function tex(k){ if (texs[k]) return texs[k]; var t = new THREE.CanvasTexture(CV[k]); t.encoding = THREE.sRGBEncoding; t.anisotropy = an; t.needsUpdate = true; return texs[k] = t; }
       function make(wantCeil){
         var lists = {}, nf = cls.length, f, cnt = 0;
-        for (f = 0; f < nf; f++){ if ((cls[f] === 3) !== wantCeil) continue; var k = best[f] >= 0 && imgs[best[f]] ? best[f] : -1; (lists[k] = lists[k] || []).push(f); cnt++; }
+        for (f = 0; f < nf; f++){ if ((cls[f] === 3) !== wantCeil) continue; var k = best[f] >= 0 && CV[best[f]] ? best[f] : -1; (lists[k] = lists[k] || []).push(f); cnt++; }
         var P = new Float32Array(cnt * 9), UV = new Float32Array(cnt * 6), C = new Float32Array(cnt * 9), g = new THREE.BufferGeometry(), mats = [], o = 0, mi = 0;
         Object.keys(lists).forEach(function(key){
-          var k = +key, L = lists[key], start = o;
+          var k = +key, L = lists[key], start = o, B = k >= 0 ? BB[k] : null;
           L.forEach(function(f){
             var rgb = has[f] ? [FC[3 * f], FC[3 * f + 1], FC[3 * f + 2]] : (RGB[cls[f]] || RGB[0]), ord = faceOrder(pos, idx, f, CEN);
             for (var jj = 0; jj < 3; jj++){
               var j = ord[jj], v = idx[3 * f + j] * 3, q = o * 3, r = o * 2;
               P[q] = pos[v]; P[q + 1] = pos[v + 1]; P[q + 2] = pos[v + 2]; C[q] = rgb[0]; C[q + 1] = rgb[1]; C[q + 2] = rgb[2];
-              if (k >= 0){ UV[r] = uvp[f * 6 + j * 2] / F[k].w; UV[r + 1] = 1 - uvp[f * 6 + j * 2 + 1] / F[k].h; }
+              if (B){ UV[r] = (uvp[f * 6 + j * 2] - B.x0) / B.cw; UV[r + 1] = 1 - (uvp[f * 6 + j * 2 + 1] - B.y0) / B.ch; }
               o++;
             }
           });
@@ -1923,15 +1955,16 @@ function texturedMeshLayer(pos, idx, cls, info, F){
       }
       [[T.meshG, false], [T.meshCeil, true]].forEach(function(p){
         var grp = p[0]; if (!grp) return;
-        while (grp.children.length){ var o2 = grp.children.pop(); o2.geometry.dispose(); (Array.isArray(o2.material) ? o2.material : [o2.material]).forEach(function(m){ m.dispose(); }); }
+        while (grp.children.length){ var o2 = grp.children.pop(); o2.geometry.dispose(); disposeMat(o2.material, true); }
         grp.add(make(p[1]));
       });
       var covered = 0; for (var i = 0; i < best.length; i++) if (best[i] >= 0) covered++;
-      T.meshTextured = true; T.meshTexturing = false; T.dirty = true; applyMeshMode();
+      T.texPx = 0; CV.forEach(function(c){ if (c) T.texPx += c.width * c.height; });
+      T.meshTextured = true; T.meshTexturing = false; T.dirty = true; applyMeshMode(); nativePost({type: 'meshOK'});
       if (UI.tab === 'diseno') renderSide();
       toast('Textura real lista: ' + Math.round(covered / Math.max(1, best.length) * 100) + '% de la malla con foto');
-    });
-  });
+    }
+  }, function(p){ if (T.onTexProg) T.onTexProg(p * 0.5); });
 }
 /* libera materiales sueltos o en lista (la malla con fotos usa una lista de materiales) */
 function disposeMat(m, tex){ (Array.isArray(m) ? m : m ? [m] : []).forEach(function(x){ if (tex && x.map) x.map.dispose(); if (x.dispose) x.dispose(); }); }
@@ -1940,8 +1973,9 @@ function removeMeshLayer(){
   if (T.cmp && T.cmp.on){ T.cmp.on = false; $('cmpBar').classList.add('hide'); $('bCmp').classList.remove('on'); } $('bCmp').classList.add('hide');
   T.meshG = T.meshCeil = null; T.meshTok = (T.meshTok || 0) + 1; T.meshTextured = T.meshTexturing = false; if (T.grp) T.grp.visible = true; T.dirty = true;
 }
+function meshModeNow(){ return T.meshMode || (typeof stageOf === 'function' && stageOf(S) === 'diseno' ? 'model' : 'scan'); }
 function applyMeshMode(){
-  if (!T.meshG) return; var m = T.meshMode || 'scan';
+  if (!T.meshG) return; var m = meshModeNow();
   T.grp.visible = m !== 'scan'; T.meshG.visible = m !== 'model'; T.dirty = true;
   if (T.meshCeil) T.meshCeil.userData.hideAll = m === 'model';
 }
@@ -2190,7 +2224,7 @@ function pick(e){
   var hit = rc.intersectObjects(objs, false)[0], s = hit ? hit.object.userData.surf : null;
   if (s && s.t === 'furn'){ UI.sel = {k: 'furn', n: s.n}; UI.sel3 = null; }
   else { UI.sel3 = s; if (UI.sel && UI.sel.k === 'furn') UI.sel = null; }
-  applyHighlight(); renderSide();
+  applyHighlight(); renderSide(); if (s && isPhone() && SHEET.st === 'peek') setSheet('half');
 }
 /* ---------- render a cualquier resolución (miniaturas y 4K) ---------- */
 function renderShot(W, H, aerial){
@@ -2318,7 +2352,7 @@ function startSpace(src){
     DB.cur = uid(); S = newProject(src === 'manual' ? 'Cuarto nuevo' : 'Cuarto escaneado'); S.obra = ob; hist = []; $('bUndo').disabled = true;
   } else if (/^Proyecto nuevo$|^Cuarto nuevo$/.test(S.name)) S.name = 'Cuarto escaneado';
   if (!S.obra) S.obra = DB.lastObra || '';
-  S.src = src; UI.sel = null; UI.sel3 = null; UI.props = null;
+  S.src = src; UI.sel = null; UI.sel3 = null; UI.props = null; T.meshMode = null;
   if (T.meshG) removeMeshLayer();
 }
 function decodeMesh(J){ return {pos: new Float32Array(b64ToBuf(J.pos)), idx: new Uint32Array(b64ToBuf(J.idx)), cls: new Uint8Array(b64ToBuf(J.cls))}; }
@@ -2335,7 +2369,7 @@ function openRoom(id){
   if (!DB.list[id]) return;
   if (id !== DB.cur){ snapThumb(); dbSave(); }
   DB.cur = id; S = Object.assign(newProject(), JSON.parse(JSON.stringify(DB.list[id]))); clampOps(S);
-  hist = []; $('bUndo').disabled = true; UI.sel = null; UI.sel3 = null; UI.props = null; UI.chat = [];
+  hist = []; $('bUndo').disabled = true; UI.sel = null; UI.sel3 = null; UI.props = null; T.meshMode = null; UI.chat = [];
   if (T.meshG) removeMeshLayer(); if (T.ok){ measClear(); measToggle(false); }
   closeLib(); hideHome(); fitPlan(); setMode(S.closed ? 'edit' : 'draw'); changed();
   restoreMesh(id);
@@ -2345,7 +2379,7 @@ function newRoom(){
   snapThumb(); dbSave();
   var ob = S.obra || DB.lastObra || '';
   if (T.meshG) removeMeshLayer(); if (T.ok){ measClear(); measToggle(false); }
-  DB.cur = uid(); S = newProject('Cuarto nuevo'); S.obra = ob; hist = []; $('bUndo').disabled = true; UI.sel = null; UI.sel3 = null; UI.props = null; UI.chat = [];
+  DB.cur = uid(); S = newProject('Cuarto nuevo'); S.obra = ob; hist = []; $('bUndo').disabled = true; UI.sel = null; UI.sel3 = null; UI.props = null; T.meshMode = null; UI.chat = [];
   closeLib(); hideHome(); setMode('draw'); setTab('planta'); fitPlan(); changed();
 }
 function deleteRoom(id){
@@ -2608,7 +2642,7 @@ async function shareLink(){
   if (!ghToken()){ toast('Primero pega la llave de enlaces'); return; }
   UI.linkBusy = true; renderDocSafe(); toast('Creando el enlace…');
   try {
-    var J = T.meshG && T.meshJ ? T.meshJ : null, LF = J && J.frames ? await lightFrames(J.frames, 960, 0.7) : null;
+    var J = T.meshG && T.meshJ ? T.meshJ : null, LF = J && J.frames ? await lightFrames(J.frames, 800, 0.62) : null;
     var data = {S: JSON.parse(JSON.stringify(S)), mesh: J ? {format: 'clcmesh', version: J.version || 1, pos: J.pos, idx: J.idx, cls: J.cls, frames: LF} : null, date: Date.now()};
     if (NATIVE){ nativePost({type: 'link', payload: JSON.stringify(data), viewer: SRC_HTML, ver: simpleHash(SRC_HTML), token: ghToken()}); return; } // en el iPhone lo cifra y lo sube la app (más confiable)
     if (!window.crypto || !crypto.subtle) throw new Error('cifrado');
@@ -2704,14 +2738,14 @@ function surveyClosedCard(){
 
 /* ================= SERVICIOS CLC ================= */
 var SERVICES = [
-  {id:'lambrin', n:'Lambrín PVC en muro', d:'Duela de PVC en uno o varios muros. Resiste humedad.', kind:'wall', mats:['lambrin_blanco', 'lambrin_roble', 'lambrin_nogal', 'lambrin_gris']},
-  {id:'ranurado', n:'Panel ranurado', d:'Panel decorativo de varillas, ideal para muro de TV o cabecera.', kind:'wall', mats:['wpc_roble', 'wpc_nogal', 'wpc_negro']},
+  {id:'lambrin', n:'Panel PVC en muro', d:'Duela lisa de PVC en uno o varios muros. Resiste humedad.', kind:'wall', mats:['lambrin_blanco', 'lambrin_roble', 'lambrin_nogal', 'lambrin_gris']},
+  {id:'ranurado', n:'Lambrín', d:'Panel de varillas, ideal para muro de TV o cabecera.', kind:'wall', mats:['wpc_roble', 'wpc_nogal', 'wpc_negro']},
   {id:'placa', n:'Placa PVC tipo mármol', d:'Placas de 1.22 × 2.44 m con vetas de mármol o travertino.', kind:'wall', mats:['pvc_marmol', 'pvc_negro', 'pvc_travertino']},
   {id:'pintura', n:'Pintura', d:'Pintura vinílica en los muros que elijas.', kind:'wall', mats:['pared_blanco', 'pared_hueso', 'pared_greige', 'pared_arena', 'pared_gris', 'pared_salvia', 'pared_azul', 'pared_petroleo', 'pared_terracota', 'pared_grafito']},
   {id:'muro_tabla', n:'Muro o forro de tablaroca', d:'Muros nuevos, divisiones o forrar muros chuecos y columnas.', kind:'wall', mats:['pared_blanco', 'pared_hueso', 'pared_greige']},
   {id:'plafon_liso', n:'Plafón de tablaroca liso', d:'Plafón nuevo, liso y pintado.', kind:'ceil', ceil:'plafon_blanco', cs:'liso'},
   {id:'plafon_cajillo', n:'Plafón con cajillo y luz LED', d:'Ceja perimetral con tira LED indirecta y luces empotradas.', kind:'ceil', ceil:'plafon_blanco', cs:'cajillo'},
-  {id:'plafon_lambrin', n:'Plafón de lambrín PVC', d:'Techo en duela de PVC, ligero y sin mantenimiento.', kind:'ceilmat', mats:['plafon_roble', 'plafon_nogal', 'plafon_ranurado']},
+  {id:'plafon_lambrin', n:'Plafón de panel PVC', d:'En lugar de tablaroca: techo de panel PVC, ligero y sin mantenimiento.', kind:'ceilmat', mats:['plafon_pvc_blanco', 'plafon_roble', 'plafon_nogal']},
   {id:'piso', n:'Piso (remodelación)', d:'Laminado, vinílico o porcelanato 60 × 60 / 60 × 120.', kind:'floor', mats:['piso_madera', 'piso_roble_claro', 'piso_nogal', 'piso_gris', 'piso_beige', 'piso_oscuro', 'piso_marmol', 'piso_travertino']}
 ];
 function svcGet(id){ for (var i = 0; i < SERVICES.length; i++) if (SERVICES[i].id === id) return SERVICES[i]; return null; }
@@ -2811,8 +2845,9 @@ function briefFinish(){
 function onDesignClick(a, b){
   if (a === 'stage'){ var v = b.dataset.v; if (v === 'diseno' && stageOf(S) !== 'diseno'){ toast('Primero cierra el levantamiento'); return true; } if (v === 'levantamiento' && S.surveyOk){ toast('El levantamiento ya está cerrado. Toca Reabrir si necesitas corregirlo.'); return true; } if (UI.tab !== 'diseno') setTab('diseno'); else renderSide(); return true; }
   if (a === 'svchk'){ var C = S.chk = S.chk || {}; C[b.dataset.k] = !C[b.dataset.k]; dbSave(); renderSide(); return true; }
-  if (a === 'svclose'){ var C2 = S.chk || {}; if (!SURVEY.every(function(x){ return C2[x.k]; })) return true; checkpoint(); S.surveyOk = true; S.surveyAt = Date.now(); S.stage = 'diseno'; changed(); renderSide(); if (UI.tab === 'doc') renderDoc(); toast('Levantamiento cerrado. Ya puedes diseñar la remodelación.'); return true; }
-  if (a === 'svreopen'){ if (!confirm('¿Reabrir el levantamiento? La remodelación se queda guardada, pero no podrás seguir diseñando hasta volver a cerrarlo.')) return true; checkpoint(); S.surveyOk = false; S.stage = 'levantamiento'; changed(); renderSide(); return true; }
+  if (a === 'svclose'){ var C2 = S.chk || {}; if (!SURVEY.every(function(x){ return C2[x.k]; })) return true; checkpoint(); S.surveyOk = true; S.surveyAt = Date.now(); S.stage = 'diseno'; T.meshMode = null; changed(); applyMeshMode(); renderSide(); if (UI.tab === 'doc') renderDoc(); toast('Levantamiento cerrado. Ya puedes diseñar la remodelación.'); return true; }
+  if (a === 'svreopen'){ if (!confirm('¿Reabrir el levantamiento? La remodelación se queda guardada, pero no podrás seguir diseñando hasta volver a cerrarlo.')) return true; checkpoint(); S.surveyOk = false; S.stage = 'levantamiento'; T.meshMode = null; changed(); applyMeshMode(); renderSide(); return true; }
+  if (a === 'fin'){ finApply(b.dataset.cat, b.dataset.f); return true; }
   if (a === 'gotab'){ setTab(b.dataset.v); return true; }
   if (a === 'rescan'){ if (S.scanId) nativePost({type: 'mesh', resume: S.scanId}); else { UI.replaceScan = true; nativePost({type: 'mesh'}); } return true; }
   if (a === 'svc'){ UI.svc = {id: b.dataset.id, walls: [], mat: null}; var s = svcGet(b.dataset.id); if (s && s.kind !== 'wall' && s.mats) UI.svc.mat = s.mats[0]; if (s && s.kind === 'wall') UI.svc.walls = [accentWall(S)]; renderSide(); return true; }
@@ -2842,6 +2877,61 @@ function mergeMesh(Jo, Jn){
   for (i = 0; i < inn.length; i++) I[keep.length * 3 + i] = inn[i] + nvO;
   C.set(cn, keep.length);
   return {format: 'clcmesh', version: 2, scanId: Jn.scanId, pos: u8b64(new Uint8Array(P.buffer)), idx: u8b64(new Uint8Array(I.buffer)), cls: u8b64(C), frames: (Jo.frames || []).concat(Jn.frames || []).slice(-100)};
+}
+
+/* ================= ACABADOS POR SUPERFICIE: toca un muro → elige acabado CLC → elige color ================= */
+function libIds(re){ return LIB.filter(function(m){ return re.test(m.id); }).map(function(m){ return m.id; }); }
+var FINISH = {
+  muro: [
+    {id: 'pintura', n: 'Pintura', d: 'Vinílica, en el color que quieras.', ids: libIds(/^pared_/)},
+    {id: 'pvc', n: 'Panel PVC', d: 'Duela lisa de PVC. Resiste humedad y no se pinta.', ids: libIds(/^lambrin_/)},
+    {id: 'lambrin', n: 'Lambrín', d: 'Varillas tipo madera. Ideal para muro de TV o cabecera.', ids: libIds(/^wpc_/)},
+    {id: 'placa', n: 'Placa PVC 1.22 × 2.44', d: 'Hojas tipo mármol o travertino.', ids: libIds(/^pvc_/)},
+    {id: 'micro', n: 'Microcemento', d: 'Acabado continuo tipo cemento.', ids: ['muro_micro']}
+  ],
+  plafon: [
+    {id: 'liso', n: 'Tablaroca lisa', d: 'Plafón liso y pintado.', ids: ['plafon_blanco', 'plafon_hueso', 'plafon_gris', 'plafon_grafito'], cs: 'liso'},
+    {id: 'cajillo', n: 'Tablaroca con cajillo y LED', d: 'Ceja perimetral con luz indirecta.', ids: ['plafon_blanco', 'plafon_hueso', 'plafon_gris', 'plafon_grafito'], cs: 'cajillo'},
+    {id: 'pvc', n: 'Panel PVC', d: 'En lugar de tablaroca. Sin pintura ni mantenimiento.', ids: ['plafon_pvc_blanco', 'plafon_roble', 'plafon_nogal'], cs: 'liso'},
+    {id: 'lambrin', n: 'Lambrín', d: 'Varillas tipo madera en el techo.', ids: ['plafon_ranurado'], cs: 'liso'}
+  ],
+  piso: [
+    {id: 'madera', n: 'Laminado o vinílico', d: 'Duela tipo madera.', ids: ['piso_madera', 'piso_roble_claro', 'piso_nogal']},
+    {id: 'p60', n: 'Porcelanato 60 × 60', d: 'Piezas de 60 × 60 cm.', ids: ['piso_gris', 'piso_beige', 'piso_oscuro']},
+    {id: 'p120', n: 'Porcelanato 60 × 120', d: 'Gran formato tipo mármol o travertino.', ids: ['piso_marmol', 'piso_travertino']},
+    {id: 'concreto', n: 'Concreto pulido', d: 'Continuo, moderno.', ids: ['piso_concreto']}
+  ]
+};
+function famOf(cat, id){ var L = FINISH[cat], i; for (i = 0; i < L.length; i++) if (L[i].ids.indexOf(id) >= 0 && (cat !== 'plafon' || !L[i].cs || L[i].id === 'pvc' || L[i].id === 'lambrin' || L[i].cs === S.cs.type)) return L[i]; return L[0]; }
+function surfState(s3){
+  if (s3.t === 'wall') return {cat: 'muro', cur: S.walls[s3.i] || 'pared_blanco', act: 'matwall', title: 'Muro ' + (s3.i + 1) + '<small>' + fmt(edgeInfo(S.pts, s3.i).len) + ' m × ' + fmt(S.H) + ' m</small>'};
+  if (s3.t === 'floor') return {cat: 'piso', cur: S.floor, act: 'matfloor', title: 'Piso<small>' + fmt(quantities(S).area) + ' m²</small>'};
+  return {cat: 'plafon', cur: S.ceil || 'plafon_blanco', act: 'matceil', title: 'Plafón<small>' + fmt(quantities(S).area) + ' m²</small>'};
+}
+function finishPicker(s3){
+  var st = surfState(s3), fam = famOf(st.cat, st.cur);
+  var h = '<div class="fins">' + FINISH[st.cat].map(function(F){
+    var m = libGet(F.ids.indexOf(st.cur) >= 0 ? st.cur : F.ids[0]);
+    return '<button class="fin' + (F === fam ? ' on' : '') + '" data-act="fin" data-cat="' + st.cat + '" data-f="' + F.id + '">' + swImg(m) + '<span><b>' + F.n + '</b><em>' + F.d + '</em></span></button>';
+  }).join('') + '</div>';
+  if (fam.ids.length > 1) h += '<p class="lab gap12">Color</p><div class="sw-grid">' + fam.ids.map(function(id){ var m = libGet(id); return '<button class="sw' + (id === st.cur ? ' on' : '') + '" data-act="' + st.act + '" data-id="' + id + '">' + swImg(m) + esc(m.n.replace(/^(Panel PVC|Lambrín|Placa PVC|Plafón|Porcelanato) /, '').replace(/ \d+×\d+$/, '')) + '</button>'; }).join('') + '</div>';
+  if (s3.t === 'wall') h += '<div class="row gap12"><button class="btn" data-act="prevwall">← Anterior</button><button class="btn" data-act="nextwall">Siguiente →</button></div><div class="row gap8"><button class="btn" data-act="matallwalls">Poner esto en todos los muros</button></div>';
+  return sec(st.title, h);
+}
+function finishSummary(){
+  var rows = S.pts.map(function(p, i){ var id = S.walls[i] || 'pared_blanco', F = famOf('muro', id); return '<button class="fsum" data-act="sel" data-t="wall" data-i="' + i + '">' + swImg(libGet(id), 'mini') + '<span><b>Muro ' + (i + 1) + '</b> · ' + fmt(edgeInfo(S.pts, i).len) + ' m</span><em>' + F.n + (F.ids.length > 1 ? ' · ' + esc(libGet(id).n.replace(/^(Panel PVC|Lambrín|Placa PVC) /, '')) : '') + '</em></button>'; });
+  rows.push('<button class="fsum" data-act="sel" data-t="ceil">' + swImg(libGet(S.ceil || 'plafon_blanco'), 'mini') + '<span><b>Plafón</b></span><em>' + famOf('plafon', S.ceil || 'plafon_blanco').n + '</em></button>');
+  rows.push('<button class="fsum" data-act="sel" data-t="floor">' + swImg(libGet(S.floor), 'mini') + '<span><b>Piso</b></span><em>' + esc(libGet(S.floor).n) + '</em></button>');
+  return sec('¿Qué quieres cambiar?', '<p class="note">Toca un muro, el plafón o el piso en el 3D, o elígelo aquí.</p><div class="fsums gap8">' + rows.join('') + '</div>');
+}
+function finApply(cat, fid){
+  var F = FINISH[cat].filter(function(x){ return x.id === fid; })[0]; if (!F) return;
+  var st = surfState(UI.sel3 || {t: cat === 'muro' ? 'wall' : cat === 'piso' ? 'floor' : 'ceil', i: 0}), id = F.ids.indexOf(st.cur) >= 0 ? st.cur : F.ids[0];
+  checkpoint(); S.designed = true;
+  if (cat === 'muro' && UI.sel3 && UI.sel3.t === 'wall') S.walls[UI.sel3.i] = id;
+  else if (cat === 'piso') S.floor = id;
+  else if (cat === 'plafon'){ S.ceil = id; if (F.cs){ S.cs.type = F.cs; if (F.cs === 'cajillo'){ S.cs.led = true; if (!offsetPoly(S.pts, S.cs.width)) toast('El cuarto es muy chico para esa ceja'); } } }
+  changed();
 }
 
 /* ================= PLANO (SVG) Y DOCUMENTO ================= */
@@ -2980,7 +3070,7 @@ function furnCatalog(){
 }
 function meshCard(){
   if (!T.meshG) return '';
-  var md = T.meshMode || 'scan';
+  var md = meshModeNow();
   function b(id, t){ return '<button class="btn' + (md === id ? ' p' : '') + '" data-act="meshmode" data-id="' + id + '">' + t + '</button>'; }
   var st = T.meshTexturing ? '<p class="msg">Pegando las fotos del escaneo sobre la malla…</p>' : T.meshTextured ? '<p class="note gap8">Malla con textura real: las fotos de tu escaneo pegadas sobre la forma exacta del cuarto. El modelo es lo editable.</p>' : '<p class="note gap8">La malla muestra todo lo que vio el LiDAR: columnas, trabes y detalles. Para verla con fotos reales, escanea con la versión nueva de la app.</p>';
   return sec('Escaneo real', '<div class="row gap8">' + b('scan', 'Escaneo') + b('model', 'Modelo') + b('ambos', 'Ambos') + '</div><div class="row gap8">' + (T.meshTextured ? '' : '<button class="btn" data-act="meshflip">Voltear caras</button>') + '<button class="btn d" data-act="meshrm">Quitar</button></div>' + st);
@@ -3067,29 +3157,26 @@ function renderSide(){
   } else if (UI.tab === 'diseno'){
     if (S.closed) h += stageBar();
     if (S.closed && stageOf(S) === 'levantamiento') h += surveyCard();
-    h += meshCard();
+    if (!S.closed || stageOf(S) !== 'diseno') h += meshCard();
     if (!S.closed) h += sec('Diseño', '<p class="note">Primero crea el cuarto en Planta; aquí lo vas a ver en 3D y le cambias los acabados.</p>');
     else if (stageOf(S) === 'levantamiento') {}
     else {
-      h += surveyClosedCard(); h += briefCard(); h += aiCard(); h += servicesCard();
+      h += surveyClosedCard();
       var s3 = UI.sel3;
       if (sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor();
-      if (!s3){ h += sec('Acabados', '<p class="note">Toca en el visor un muro, el piso o el plafón para cambiarlo, o elige aquí.</p>' + surfChooser(null)); }
+      if (!s3) h += finishSummary();
       else {
-        var title, cur, cat, act;
-        if (s3.t === 'wall'){ title = 'Muro ' + (s3.i + 1) + '<small>' + fmt(edgeInfo(S.pts, s3.i).len) + ' m</small>'; cur = S.walls[s3.i] || 'pared_blanco'; cat = 'muro'; act = 'matwall'; }
-        else if (s3.t === 'floor'){ title = 'Piso'; cur = S.floor; cat = 'piso'; act = 'matfloor'; }
-        else { title = 'Plafón'; cur = S.ceil; cat = 'plafon'; act = 'matceil'; }
-        var body = swGrid(cat, cur, act);
-        if (s3.t === 'wall') body += '<div class="row gap12"><button class="btn" data-act="matallwalls">Aplicar a todos los muros</button></div><div class="row gap8"><button class="btn" data-act="prevwall">← Muro anterior</button><button class="btn" data-act="nextwall">Muro siguiente →</button></div>';
-        h += sec(title, surfChooser(s3).replace('gap12', 'gap0') + '<div class="gap12"></div>' + body);
-        if (s3.t === 'ceil'){
-          var cb = '<div class="row"><button class="btn' + (S.cs.type === 'liso' ? ' p' : '') + '" data-act="cs" data-v="liso">Liso</button><button class="btn' + (S.cs.type === 'cajillo' ? ' p' : '') + '" data-act="cs" data-v="cajillo">Con cajillo</button></div>';
-          if (S.cs.type === 'cajillo') cb += '<div class="row gap12"><label class="f">Caída (cm)<input data-fld="cs.drop" type="number" step="1" inputmode="numeric" value="' + Math.round(S.cs.drop * 100) + '"></label><label class="f">Ceja (cm)<input data-fld="cs.width" type="number" step="5" inputmode="numeric" value="' + Math.round(S.cs.width * 100) + '"></label></div><label class="gap12" style="display:block"><input type="checkbox" data-fld="cs.led"' + (S.cs.led ? ' checked' : '') + '> Tira LED indirecta</label>';
+        h += sec('', surfChooser(s3).replace('gap12', 'gap0'));
+        h += finishPicker(s3);
+        if (s3.t === 'ceil' && S.cs.type === 'cajillo'){
+          var cb = '<div class="row"><label class="f">Caída (cm)<input data-fld="cs.drop" type="number" step="1" inputmode="numeric" value="' + Math.round(S.cs.drop * 100) + '"></label><label class="f">Ceja (cm)<input data-fld="cs.width" type="number" step="5" inputmode="numeric" value="' + Math.round(S.cs.width * 100) + '"></label></div><label class="gap12" style="display:block"><input type="checkbox" data-fld="cs.led"' + (S.cs.led ? ' checked' : '') + '> Tira LED indirecta</label>';
           cb += '<label class="gap8" style="display:block"><input type="checkbox" data-fld="cs.spots"' + (S.cs.spots ? ' checked' : '') + '> Luces empotradas</label>';
-          h += sec('Estilo del plafón', cb);
+          h += sec('Medidas del cajillo', cb);
         }
+        h += '<div class="row" style="padding:0 18px"><button class="btn" data-act="sel0">← Ver todos</button></div>';
       }
+      if (T.meshG) h += meshCard();
+      h += sec('', '<details class="more"><summary>Ideas automáticas: entrevista al cliente, estilos y servicios</summary><div>' + briefCard() + aiCard() + servicesCard() + '</div></details>');
       h += furnCatalog();
     }
   } else {
@@ -3213,7 +3300,19 @@ function applyMeshJSON(J){
   toast((resumed ? 'Escaneo completado y unido: ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + (nc ? ', ' + nc + ' columna' + (nc > 1 ? 's' : '') : '') + (nt ? ', ' + nt + ' trabe' + (nt > 1 ? 's' : '') : '')); if (!resumed && !repl) openNameSheet(true);
   try { if (window.innerWidth < 900) setSheet('half'); } catch (e) {}
 }
-window.clcImportMesh = applyMeshJSON;
+/* La app nativa entrega el escaneo aquí. Primero se muestra "Armando tu cuarto…" y luego se procesa,
+   para que la pantalla nunca se vea congelada. opt.lite = reintento con menos memoria. */
+function busyOn(t){ var b = $('busy'); if (!b){ b = document.createElement('div'); b.id = 'busy'; b.innerHTML = '<div><i></i><b></b><span></span></div>'; document.body.appendChild(b); } b.querySelector('b').textContent = t; b.querySelector('span').textContent = ''; b.classList.add('on'); }
+function busyOff(){ var b = $('busy'); if (b) b.classList.remove('on'); }
+window.clcImportMesh = function(J, opt){
+  TEX_BUDGET = opt && opt.lite ? 5e6 : 14e6;
+  busyOn(opt && opt.lite ? 'Recuperando tu escaneo…' : 'Armando tu cuarto…');
+  setTimeout(function(){
+    try { applyMeshJSON(J); } catch (e) { toast('No se pudo abrir el escaneo: ' + (e && e.message || e)); nativePost({type: 'meshOK'}); }
+    busyOff();
+    if (!T.meshTexturing) nativePost({type: 'meshOK'});
+  }, 60);
+};
 var NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.clc);
 function nativePost(m){ try { window.webkit.messageHandlers.clc.postMessage(m); } catch (e) {} }
 function applyScanJSON(J){
@@ -3292,7 +3391,8 @@ function onSideClick(e){
   else if (a === 'matfloor'){ checkpoint(); S.floor = id; changed(); }
   else if (a === 'matceil'){ checkpoint(); S.ceil = id; changed(); }
   else if (a === 'matallwalls'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); var cur = S.walls[UI.sel3.i] || 'pared_blanco'; S.walls = S.pts.map(function(){ return cur; }); changed(); toast('Aplicado a todos los muros'); } }
-  else if (a === 'sel'){ UI.sel = null; UI.sel3 = b.dataset.t === 'wall' ? {t: 'wall', i: parseInt(b.dataset.i, 10) || 0} : {t: b.dataset.t}; applyHighlight(); renderSide(); }
+  else if (a === 'sel0'){ UI.sel3 = null; applyHighlight(); renderSide(); }
+  else if (a === 'sel'){ if (T.meshG && meshModeNow() === 'scan'){ T.meshMode = 'model'; applyMeshMode(); } UI.sel = null; UI.sel3 = b.dataset.t === 'wall' ? {t: 'wall', i: parseInt(b.dataset.i, 10) || 0} : {t: b.dataset.t}; applyHighlight(); renderSide(); }
   else if (a === 'prevwall' || a === 'nextwall'){ var n = S.pts.length, i2 = UI.sel3.i + (a === 'nextwall' ? 1 : n - 1); UI.sel3 = {t: 'wall', i: i2 % n}; applyHighlight(); renderSide(); }
   else if (a === 'cs'){ checkpoint(); S.cs.type = b.dataset.v; if (S.cs.type === 'cajillo' && !offsetPoly(S.pts, S.cs.width)) toast('El cuarto es muy chico para esa ceja'); changed(); }
   else if (a === 'addfurn') addFurn(b.dataset.k);
