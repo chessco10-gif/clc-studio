@@ -27,7 +27,8 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
     }
 
     func deliverMesh(json: String) {
-        web?.evaluateJavaScript("window.clcImportMesh(\(Bridge.literal(json)));", completionHandler: nil)
+        // el JSON ya es JavaScript válido: se pasa directo (son varios MB con las fotos)
+        web?.evaluateJavaScript("window.clcImportMesh(" + json + ");", completionHandler: nil)
     }
 
     static func literal(_ s: String) -> String {
