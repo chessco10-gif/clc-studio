@@ -115,6 +115,7 @@ input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid v
 .chips button{border:1px solid var(--galv);background:var(--paper);border-radius:999px;padding:6px 11px;font-size:12.5px;font-weight:600;color:var(--ink3)}
 .chips button:hover{border-color:var(--mare);color:var(--mare-d)}
 .chips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.ledc i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
 .msg{background:var(--mare-l);border-radius:9px;padding:10px 12px;font-size:13px;margin-top:10px;white-space:pre-wrap}
 .msg.err{background:#fbe6e1;color:#7d2615}
 .ai{background:linear-gradient(180deg,#f4fbfb,#fff)}
@@ -646,7 +647,52 @@ function isConvex(pts, i){
 function perim(p){ var s = 0; for (var i = 0; i < p.length; i++){ var q = p[(i + 1) % p.length]; s += Math.hypot(q.x - p[i].x, q.y - p[i].y); } return s; }
 function bbox(p){ var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; p.forEach(function(q){ x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }); return {x0: x0, y0: y0, x1: x1, y1: y1}; }
 /* ---------- lámparas empotradas del plafón ---------- */
-function lampZone(P){ var ip = P.cs.type === 'cajillo' ? offsetPoly(P.pts, P.cs.width) : null; return ip || offsetPoly(P.pts, 0.3) || P.pts; }
+/* ---------- plafón parcial: de un muro hasta cierta distancia; el resto es losa a la vista ---------- */
+function clipHalf(poly, a, n, d, keepLess){ // Sutherland-Hodgman contra la línea (p-a)·n = d
+  var out = [], s = function(p){ var v = (p.x - a.x) * n.x + (p.y - a.y) * n.y - d; return keepLess ? -v : v; };
+  for (var i = 0; i < poly.length; i++){
+    var p = poly[i], q = poly[(i + 1) % poly.length], sp = s(p), sq = s(q);
+    if (sp >= 0) out.push({x: p.x, y: p.y});
+    if ((sp >= 0) !== (sq >= 0)){ var t = sp / (sp - sq); out.push({x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t}); }
+  }
+  return out.length >= 3 ? out : null;
+}
+function partInfo(P){ // {A: plafón, B: losa, cut:[segmentos], drop}
+  var pt = P.cs.part; if (!pt || !P.closed || P.pts.length < 3) return null;
+  var wi = Math.min(P.pts.length - 1, Math.max(0, pt.w | 0)), e = edgeInfo(P.pts, wi), n = {x: e.nx, y: e.ny};
+  var A = clipHalf(P.pts, e.a, n, pt.d, true), B = clipHalf(P.pts, e.a, n, pt.d, false); if (!A || !B) return null;
+  var cut = [];
+  for (var i = 0; i < A.length; i++){ var p = A[i], q = A[(i + 1) % A.length], dp = (p.x - e.a.x) * n.x + (p.y - e.a.y) * n.y, dq = (q.x - e.a.x) * n.x + (q.y - e.a.y) * n.y; if (Math.abs(dp - pt.d) < 1e-6 && Math.abs(dq - pt.d) < 1e-6) cut.push([p, q]); }
+  return {A: A, B: B, cut: cut, drop: pt.h || 0.3, wall: wi};
+}
+function ceilZone(P){ var pi = partInfo(P); if (pi) return pi.A; var ip = P.cs.type === 'cajillo' ? offsetPoly(P.pts, P.cs.width) : null; return ip || P.pts; }
+function lampZone(P){ var pi = partInfo(P); if (pi) return offsetPoly(pi.A, 0.25) || pi.A; var ip = P.cs.type === 'cajillo' ? offsetPoly(P.pts, P.cs.width) : null; return ip || offsetPoly(P.pts, 0.3) || P.pts; }
+/* ---------- perfiles LED empotrados en el plafón ---------- */
+function clipLine(poly, p, d, L){ // tramos de la recta p + t·d (t en ±L) que quedan dentro
+  var out = [], st = 0.02, inn = false, t0 = 0;
+  for (var t = -L; t <= L + 1e-9; t += st){ var q = {x: p.x + d.x * t, y: p.y + d.y * t}, k = pip(q, poly); if (k && !inn){ inn = true; t0 = t; } else if (!k && inn){ inn = false; if (t - st - t0 > 0.3) out.push([{x: p.x + d.x * t0, y: p.y + d.y * t0}, {x: p.x + d.x * (t - st), y: p.y + d.y * (t - st)}]); } }
+  if (inn && L - t0 > 0.3) out.push([{x: p.x + d.x * t0, y: p.y + d.y * t0}, {x: p.x + d.x * L, y: p.y + d.y * L}]);
+  return out;
+}
+function polySegs(p){ var r = []; if (!p) return r; for (var i = 0; i < p.length; i++) r.push([p[i], p[(i + 1) % p.length]]); return r; }
+function profSegs(P){
+  var ty = P.cs.prof; if (!ty || ty === 'none') return [];
+  var Z = ceilZone(P), b = bbox(Z), W = b.x1 - b.x0, D = b.y1 - b.y0, c = {x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2}, inner = offsetPoly(Z, 0.35) || Z, L = Math.max(W, D);
+  if (!pip(c, Z)) c = findInside(Z);
+  var along = W >= D ? {x: 1, y: 0} : {x: 0, y: 1}, across = W >= D ? {x: 0, y: 1} : {x: 1, y: 0}, S0 = W >= D ? D : W, segs = [];
+  if (ty === 'lineas'){ var n = Math.max(1, Math.min(8, P.cs.profN || 3)), bi = bbox(inner), Si = W >= D ? bi.y1 - bi.y0 : bi.x1 - bi.x0, ci = W >= D ? (bi.y0 + bi.y1) / 2 - c.y : (bi.x0 + bi.x1) / 2 - c.x; for (var i = 0; i < n; i++){ var o = ci - Si / 2 + Si * (i + 0.5) / n; segs = segs.concat(clipLine(inner, {x: c.x + across.x * o, y: c.y + across.y * o}, along, L)); } }
+  else if (ty === 'cuadro') segs = polySegs(offsetPoly(Z, 0.6));
+  else if (ty === 'doble') segs = polySegs(offsetPoly(Z, 0.5)).concat(polySegs(offsetPoly(Z, 1.0)));
+  else if (ty === 'centro'){ var hw = W * 0.22, hd = D * 0.22; segs = polySegs([{x: c.x - hw, y: c.y - hd}, {x: c.x + hw, y: c.y - hd}, {x: c.x + hw, y: c.y + hd}, {x: c.x - hw, y: c.y + hd}]); }
+  else if (ty === 'cruz') segs = clipLine(inner, c, along, L).concat(clipLine(inner, c, across, L));
+  return segs.filter(function(s){ return Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y) > 0.2; });
+}
+function profLen(P){ return profSegs(P).reduce(function(a, s){ return a + Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y); }, 0); }
+/* bocinas empotradas: repartidas, sin encimarse con las lámparas */
+function spkPos(P){
+  var n = P.cs.spk | 0; if (!n) return []; var Z = offsetPoly(lampZone(P), 0.3) || lampZone(P), pts = lampLayout(Z, n), LP = P.cs.spots ? lampsOf(P) : [];
+  return pts.map(function(p){ var q = {x: p.x, y: p.y}; for (var k = 0; k < 6 && LP.some(function(l){ return Math.hypot(l.x - q.x, l.y - q.y) < 0.3; }); k++) q.x += 0.15; return q; });
+}
 function lampAuto(P){ return Math.max(2, Math.min(30, Math.round(polyArea(lampZone(P)) / 1.8))); }
 function lampLayout(poly, n){ // cuadrícula pareja con n lámparas dentro de la zona (o lo más cercano)
   var b = bbox(poly), W = b.x1 - b.x0, D = b.y1 - b.y0, best = null;
@@ -664,6 +710,7 @@ function lampsOf(P){
   return lampLayout(lampZone(P), P.cs.nLamps || lampAuto(P));
 }
 function lampY(P, p){ // altura del plafón donde va la lámpara (en la ceja del cajillo va más abajo)
+  var pi = partInfo(P); if (pi) return pip(p, pi.A) ? P.H - pi.drop : P.H;
   if (P.cs.type !== 'cajillo') return P.H; var ip = offsetPoly(P.pts, P.cs.width);
   return ip && !pip(p, ip) ? P.H - P.cs.drop : P.H;
 }
@@ -2176,13 +2223,20 @@ function initThree(){
     if (UI.tab !== 'diseno') return;
     var V = T.v, G = T.g, moving = false, tnow = performance.now(), dt = Math.min(0.1, (tnow - (T.lastT || tnow)) / 1000); T.lastT = tnow;
     if (T.inside && T.walkDir && dt > 0) walkStep(T.walkDir, dt);
+    var anim = false, animOn = !!(((T.rgbMats && T.rgbMats.length) || T.stars) && T.grp && T.grp.visible); // LED RGB que cambia de color y estrellas que titilan (sin bajar la calidad)
+    if (((T.rgbMats && T.rgbMats.length) || T.stars) && T.grp && T.grp.visible && tnow - (T.lastAnim || 0) > 60){
+      T.lastAnim = tnow; anim = true;
+      if (T.rgbMats && T.rgbMats.length){ var hc = new THREE.Color().setHSL((tnow / 9000) % 1, 1, 0.55); T.rgbMats.forEach(function(m){ m.color.copy(hc); }); }
+      if (T.stars){ T.stars[0].opacity = 0.8 + 0.2 * Math.sin(tnow / 700); T.stars[1].opacity = 0.35 + 0.35 * Math.sin(tnow / 430 + 1); }
+    }
     ['az', 'el', 'r', 'tx', 'ty', 'tz'].forEach(function(k){ var d = G[k] - V[k]; if (k === 'az'){ d = ((d + 540) % 360) - 180; } if (Math.abs(d) > 0.002){ V[k] += d * 0.16; moving = true; } else if (G[k] !== V[k]) V[k] = G[k]; });
     if (moving) T.dirty = true;
     var now = performance.now();
     if (T.dirty && !T.hqPass){ T.lastMove = now; if (T.hq) hqMode(false); }
-    else if (!T.dirty && !T.hq && now - (T.lastMove || 0) > 350){ hqMode(true); T.dirty = true; T.hqPass = true; }
+    else if (animOn && T.hq) hqMode(false); // con luz animada se queda en calidad normal (no calienta el teléfono)
+    else if (!T.dirty && !T.hq && !animOn && now - (T.lastMove || 0) > 350){ hqMode(true); T.dirty = true; T.hqPass = true; }
     else T.hqPass = false;
-    if (T.dirty){ T.dirty = false; try { place3D(); if (T.meshCeil && T.meshCeil.userData.hideAll) T.meshCeil.visible = false; renderMain(); } catch (err) { $('err').style.display = 'block'; $('err').textContent = '3D: ' + err.message; } }
+    if (T.dirty || anim){ T.dirty = false; try { place3D(); if (T.meshCeil && T.meshCeil.userData.hideAll) T.meshCeil.visible = false; renderMain(); } catch (err) { $('err').style.display = 'block'; $('err').textContent = '3D: ' + err.message; } }
   })();
   resize3D();
 }
@@ -2215,7 +2269,10 @@ function place3D(){
     var cp = T.cam.position; if (T.ceilG) T.ceilG.visible = cp.y < S.H; if (T.meshCeil) T.meshCeil.visible = cp.y < S.H;
     T.walls.forEach(function(w){ setWallHidden(w, ((cp.x - w.mx) * w.nx + (cp.z - w.my) * w.ny) < -0.05); });
   }
+  if (T.ceilG) T.ceilG.position.y = T.ceilG.userData.scanHide ? 0.06 : 0; // techo fiel: el techo del escaneo va al frente; el plano liso queda detrás tapando huecos
 }
+/* techo fiel: en la vista Fiel se ve el techo escaneado (trabes, contactos, textura y color reales) */
+function scanCeilOn(){ return !!T.meshCeil && !!T.real && S.ceilScan !== false; }
 /* recorrido en primera persona: avanzar, retroceder y caminar de lado sin salirse del cuarto */
 function walkStep(dir, dt){
   var az = T.v.az * Math.PI / 180, fx = Math.sin(az), fz = Math.cos(az), sp = 1.1 * dt, mx = 0, mz = 0;
@@ -2345,6 +2402,7 @@ function setLook(real, before){
     if (u.dsgOnly) o.visible = !real; if (u.realOnly) o.visible = real;
   });
   if (T.objG){ T.objG.visible = T.grp.visible && meshModeNow() !== 'ambos'; T.objG.children.forEach(function(c){ c.visible = !!before || !objOff(c.userData.oid); }); } // quitado = se borra en todas las vistas; solo el "antes" lo muestra
+  if (T.ceilG) T.ceilG.userData.scanHide = real && scanCeilOn();
   T.look = real; T.dirty = true;
 }
 function applyLook(){ setLook(!!T.meshG && meshModeNow() === 'real'); objHighlight(); }
@@ -2562,7 +2620,7 @@ function meshModeNow(){ var m = T.meshMode || (typeof stageOf === 'function' && 
 function applyMeshMode(){
   if (!T.meshG) return; var m = meshModeNow();
   T.grp.visible = m !== 'scan'; T.meshG.visible = m === 'scan' || m === 'ambos'; T.dirty = true;
-  if (T.meshCeil) T.meshCeil.userData.hideAll = m === 'model' || m === 'real';
+  if (T.meshCeil) T.meshCeil.userData.hideAll = m === 'model' || (m === 'real' && !scanCeilOn());
   applyLook();
 }
 function flipMesh(){
@@ -2576,6 +2634,9 @@ function flatGeo(pts, holePts, down){
   var g = new THREE.ShapeGeometry(s); g.rotateX(down ? Math.PI / 2 : -Math.PI / 2); return g;
 }
 function tag(mesh, surf){ mesh.userData.surf = surf; return mesh; }
+/* color de las tiras y perfiles LED; 'rgb' = cambia de color solo */
+function ledHex(c){ return ({calido: 0xffc27a, neutro: 0xfff0d8, frio: 0xdce9ff, azul: 0x3d7bff, morado: 0xa64dff, rojo: 0xff3b3b, verde: 0x2ee87a, rosa: 0xff5fb0, rgb: 0xff3b3b})[c || 'calido'] || 0xffc27a; }
+var LED_COLS = [['calido', 'Cálida', '#ffc27a'], ['neutro', 'Neutra', '#fff0d8'], ['frio', 'Fría', '#dce9ff'], ['azul', 'Azul', '#3d7bff'], ['morado', 'Morado', '#a64dff'], ['rosa', 'Rosa', '#ff5fb0'], ['rojo', 'Rojo', '#ff3b3b'], ['verde', 'Verde', '#2ee87a'], ['rgb', 'RGB que cambia', 'linear-gradient(90deg,#f33,#fd3,#3e7,#38f,#a4f)']];
 /* color de la luz: fría 6500 K, neutra 4000 K, cálida 3000 K */
 function lampColor(t){
   if (t === 'frio') return {light: 0xe4eeff, disc: 0xf3f8ff, glow: 0xb9d2ff};
@@ -2753,9 +2814,26 @@ function rebuild3D(){
   }
   // plafón
   var ceilG = new THREE.Group(); T.ceilG = ceilG; T.grp.add(ceilG);
-  var cm = threeMat(S.ceil, 'ceil'), cs = S.cs, ip = cs.type === 'cajillo' ? offsetPoly(S.pts, cs.width) : null, topY = H, k;
+  var cm = threeMat(S.ceil, 'ceil'), cs = S.cs, PI0 = partInfo(S), ip = cs.type === 'cajillo' && !PI0 ? offsetPoly(S.pts, cs.width) : null, topY = H, k;
   function ceilMesh(geo, mat, y){ var mm = new THREE.Mesh(geo, mat); mm.position.y = y; mm.receiveShadow = false; tag(mm, {t: 'ceil'}); if (RL) mm.userData.realMat = realM(RL.ceil, '#eceae4'); ceilG.add(mm); return mm; }
-  if (ip){
+  var LC = ledHex(cs.ledCol), glowM = function(col, op, rgb){ var g = new THREE.MeshBasicMaterial({color: col, alphaMap: gradTex('lin'), transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}); if (rgb === undefined ? cs.ledCol === 'rgb' : rgb) T.rgbMats.push(g); return g; };
+  T.rgbMats = []; T.stars = null;
+  function glowQ(P, mat){ var q = new THREE.Mesh(quadGeo(P), mat); q.renderOrder = 5; q.userData.dsgOnly = true; ceilG.add(q); return q; }
+  function wallWash(top, mat, depth){ // luz rozando los muros desde arriba (LED hacia el muro)
+    for (var wi = 0; wi < S.pts.length; wi++){ var we = edgeInfo(S.pts, wi), o = 0.006, A0 = we.a, B0 = we.b;
+      glowQ([[A0.x + we.nx * o, top, A0.y + we.ny * o], [B0.x + we.nx * o, top, B0.y + we.ny * o], [B0.x + we.nx * o, top - depth, B0.y + we.ny * o], [A0.x + we.nx * o, top - depth, A0.y + we.ny * o]], mat); }
+  }
+  if (PI0){ // plafón parcial: plafón bajo en una parte, cierre vertical y losa a la vista en el resto
+    var pY = H - PI0.drop;
+    ceilMesh(flatGeo(PI0.A, null, true), cm, pY).userData.dsgOnly = true;
+    var slab = ceilMesh(flatGeo(PI0.B, null, true), sm('#bdb8ae', {roughness: 0.95}), H); slab.userData.dsgOnly = true; delete slab.userData.realMat; slab.userData.surf = {t: 'ceil'};
+    if (RL){ var flatP = ceilMesh(flatGeo(S.pts, null, true), realM(RL.ceil, '#eceae4'), H); flatP.userData.realOnly = true; flatP.visible = false; delete flatP.userData.realMat; }
+    PI0.cut.forEach(function(sg){ var a = sg[0], b = sg[1], gg = new THREE.BufferGeometry();
+      gg.setAttribute('position', new THREE.Float32BufferAttribute([a.x, pY, a.y, b.x, pY, b.y, b.x, H, b.y, a.x, pY, a.y, b.x, H, b.y, a.x, H, a.y], 3)); gg.computeVertexNormals();
+      var mc = cm.clone(); mc.side = THREE.DoubleSide; var cl = new THREE.Mesh(gg, mc); tag(cl, {t: 'ceil'}); cl.userData.dsgOnly = true; ceilG.add(cl); });
+    topY = pY;
+    if (cs.ledLiso) wallWash(pY, glowM(LC, 0.5), 1.0);
+  } else if (ip){
     var dropY = H - cs.drop;
     ceilMesh(flatGeo(S.pts, ip, true), cm, dropY).userData.dsgOnly = true; ceilMesh(flatGeo(ip, null, true), cm.clone(), H).userData.dsgOnly = true;
     if (RL){ var flatC = ceilMesh(flatGeo(S.pts, null, true), realM(RL.ceil, '#eceae4'), H); flatC.userData.realOnly = true; flatC.visible = false; delete flatC.userData.realMat; }
@@ -2763,12 +2841,21 @@ function rebuild3D(){
       var a = ip[k], b = ip[(k + 1) % ip.length], gg = new THREE.BufferGeometry();
       gg.setAttribute('position', new THREE.Float32BufferAttribute([a.x, dropY, a.y, b.x, dropY, b.y, b.x, H, b.y, a.x, dropY, a.y, b.x, H, b.y, a.x, H, a.y], 3)); gg.computeVertexNormals();
       var ml = cm.clone(); ml.side = THREE.DoubleSide; var sidem = new THREE.Mesh(gg, ml); tag(sidem, {t: 'ceil'}); sidem.userData.dsgOnly = true; ceilG.add(sidem);
-      if (cs.led){
-        var ie = edgeInfo(ip, k), led = new THREE.Mesh(new THREE.BoxGeometry(ie.len - 0.02, 0.016, 0.035), new THREE.MeshBasicMaterial({color: lampColor(cs.temp).disc}));
-        led.position.set((a.x + b.x) / 2 + ie.nx * 0.03, H - 0.014, (a.y + b.y) / 2 + ie.ny * 0.03); led.rotation.y = Math.atan2(-ie.uy, ie.ux); led.userData.dsgOnly = true; ceilG.add(led);
+      var lp = cs.ledPos || 'ceja';
+      if (cs.led && lp !== 'muro'){ // LED escondido sobre la ceja: baña el plafón alto y se refleja en él
+        var ie = edgeInfo(ip, k), stM = new THREE.MeshBasicMaterial({color: LC}); if (cs.ledCol === 'rgb') T.rgbMats.push(stM);
+        var led = new THREE.Mesh(new THREE.BoxGeometry(ie.len - 0.02, 0.012, 0.02), stM);
+        led.position.set((a.x + b.x) / 2 - ie.nx * 0.06, dropY + 0.008, (a.y + b.y) / 2 - ie.ny * 0.06); led.rotation.y = Math.atan2(-ie.uy, ie.ux); led.userData.dsgOnly = true; ceilG.add(led);
+        var gw = glowM(LC, 0.75), D0 = Math.min(0.9, cs.width * 2.2 + 0.2), o2 = 0.004;
+        glowQ([[a.x, H - o2, a.y], [b.x, H - o2, b.y], [b.x + ie.nx * D0, H - o2, b.y + ie.ny * D0], [a.x + ie.nx * D0, H - o2, a.y + ie.ny * D0]], gw); // reflejo en el plafón
+        glowQ([[a.x + ie.nx * o2, H, a.y + ie.ny * o2], [b.x + ie.nx * o2, H, b.y + ie.ny * o2], [b.x + ie.nx * o2, dropY, b.y + ie.ny * o2], [a.x + ie.nx * o2, dropY, a.y + ie.ny * o2]], glowM(LC, 0.12)); // ranura de luz del cajillo
       }
     }
-  } else { ceilMesh(flatGeo(S.pts, null, true), cm, H); }
+    if (cs.led && (cs.ledPos === 'muro' || cs.ledPos === 'ambos')) wallWash(dropY, glowM(LC, 0.6), 1.1); // LED pegado al muro: la luz baja por la pared
+  } else {
+    ceilMesh(flatGeo(S.pts, null, true), cm, H);
+    if (cs.ledLiso) wallWash(H, glowM(LC, 0.55), 1.0); // tira perimetral en plafón liso
+  }
   (T.aoCeil || []).forEach(function(P){ var q = new THREE.Mesh(quadGeo(P), aoMat(0.22)); q.renderOrder = 2; ceilG.add(q); }); T.aoCeil = [];
   var spotPos = [];
   T.spots.forEach(function(l){ l.intensity = 0; l.userData.on = false; l.position.set(0, -50, 0); }); // siempre visibles: cambiar el número de luces recompila todos los shaders
@@ -2786,6 +2873,52 @@ function rebuild3D(){
   }
   if (spotPos.length){ var stp = Math.max(1, Math.floor(spotPos.length / 4)), pw = Math.min(0.5, 0.2 + spotPos.length * 0.02); for (var q = 0, li = 0; q < spotPos.length && li < 4; q += stp, li++){ var L0 = T.spots[li]; L0.position.set(spotPos[q][0], spotPos[q][2] - 0.08, spotPos[q][1]); L0.intensity = pw; L0.distance = Math.max(3.5, H * 1.7); L0.userData.on = true; } }
   if (cs.type === 'cajillo' && cs.led && ip){ var L1 = T.spots[3]; if (!L1.userData.on){ var ci = findInside(ip); L1.position.set(ci.x, H - 0.1, ci.y); L1.intensity = 0.25; L1.userData.on = true; } }
+  // perfiles LED empotrados en el plafón (líneas, cuadros, centro)
+  var PS = profSegs(S);
+  if (PS.length){
+    var PK = (cs.profCol || cs.ledCol) === 'rgb', PC = ledHex(cs.profCol || cs.ledCol), pm = new THREE.MeshBasicMaterial({color: PC}), pg = glowM(PC, 0.6, PK); if (PK) T.rgbMats.push(pm);
+    PS.forEach(function(sg){
+      var a = sg[0], b = sg[1], len = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, nx = -uy, ny = ux, my = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}, y = lampY(S, my) - 0.004, gw = 0.22;
+      var bar = new THREE.Mesh(new THREE.BoxGeometry(len, 0.008, 0.03), pm); bar.position.set(my.x, y - 0.002, my.y); bar.rotation.y = Math.atan2(-uy, ux); bar.userData.dsgOnly = true; ceilG.add(bar);
+      [1, -1].forEach(function(sd){ glowQ([[a.x, y, a.y], [b.x, y, b.y], [b.x + nx * gw * sd, y, b.y + ny * gw * sd], [a.x + nx * gw * sd, y, a.y + ny * gw * sd]], pg); });
+    });
+  }
+  // cielo estrellado (fibra óptica tipo "Rolls Royce")
+  if (cs.stars){
+    var SZ = ceilZone(S), sb = bbox(SZ), nS = Math.min(2500, Math.round(polyArea(SZ) * 110)), sp = [], seed = 7;
+    function rnd(){ seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    for (var si2 = 0, tries = 0; si2 < nS && tries < nS * 4; tries++){ var sx = sb.x0 + rnd() * (sb.x1 - sb.x0), sz = sb.y0 + rnd() * (sb.y1 - sb.y0); if (!pip({x: sx, y: sz}, SZ)) continue; sp.push(sx, lampY(S, {x: sx, y: sz}) - 0.006, sz); si2++; }
+    var sgeo = new THREE.BufferGeometry(); sgeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    var stm = new THREE.PointsMaterial({color: 0xf4f7ff, size: 0.012, map: gradTex('rad'), sizeAttenuation: true, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending});
+    var st1 = new THREE.Points(sgeo, stm); st1.userData.dsgOnly = true; ceilG.add(st1);
+    var sp2 = sp.filter(function(v, ix){ return Math.floor(ix / 3) % 6 === 0; }), sg2 = new THREE.BufferGeometry(); sg2.setAttribute('position', new THREE.Float32BufferAttribute(sp2, 3));
+    var st2m = new THREE.PointsMaterial({color: 0xffffff, size: 0.03, map: gradTex('rad'), sizeAttenuation: true, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending}), st2 = new THREE.Points(sg2, st2m); st2.userData.dsgOnly = true; ceilG.add(st2);
+    T.stars = [stm, st2m];
+  }
+  // bocinas empotradas en el plafón
+  spkPos(S).forEach(function(p){
+    var y = lampY(S, p), r1 = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.008, 32), sm('#f2f2ef', {roughness: 0.5})); r1.position.set(p.x, y - 0.004, p.y); r1.userData.dsgOnly = true; ceilG.add(r1);
+    var gr2 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.01, 32), sm('#d4d6d6', {roughness: 0.9, metalness: 0.2})); gr2.position.set(p.x, y - 0.006, p.y); gr2.userData.dsgOnly = true; ceilG.add(gr2);
+    var dot = new THREE.Mesh(new THREE.CircleGeometry(0.035, 24), sm('#a9adae', {roughness: 0.8})); dot.rotation.x = Math.PI / 2; dot.position.set(p.x, y - 0.0115, p.y); dot.userData.dsgOnly = true; ceilG.add(dot);
+  });
+  // perfiles LED en muros (sobre cualquier acabado: lambrín, panel, pintura)
+  (S.wled || []).forEach(function(kind, wi){
+    if (!kind || wi >= S.pts.length || !T.walls[wi]) return;
+    var WK = (cs.profCol || cs.ledCol) === 'rgb', we = edgeInfo(S.pts, wi), C = ledHex(cs.profCol || cs.ledCol), mm = new THREE.MeshBasicMaterial({color: C}), gm2 = glowM(C, 0.5, WK), o = 0.01, top = (ip ? H - cs.drop : topY) - 0.05;
+    if (WK) T.rgbMats.push(mm);
+    function addW(o3){ o3.userData.noPick = true; T.grp.add(o3); T.walls[wi].extras.push(o3); }
+    function freeAt(u){ return !S.ops.some(function(op){ return op.wall === wi && Math.abs(op.pos - u) < op.w / 2 + 0.08; }); }
+    if (kind === 'v'){
+      var nL = Math.max(1, Math.floor(we.len / 0.8));
+      for (var li2 = 0; li2 < nL; li2++){ var u = we.len * (li2 + 0.5) / nL; if (!freeAt(u)) continue; var px = we.a.x + we.ux * u + we.nx * o, pz = we.a.y + we.uy * u + we.ny * o;
+        var vb = new THREE.Mesh(new THREE.BoxGeometry(0.02, top - 0.1, 0.008), mm); vb.position.set(px, (top + 0.1) / 2, pz); vb.rotation.y = Math.atan2(-we.uy, we.ux); addW(vb);
+        [1, -1].forEach(function(sd){ var gx = we.ux * 0.18 * sd, gz = we.uy * 0.18 * sd; var q = new THREE.Mesh(quadGeo([[px, 0.1, pz], [px, top, pz], [px + gx, top, pz + gz], [px + gx, 0.1, pz + gz]]), gm2); q.renderOrder = 5; addW(q); }); }
+    } else if (kind === 'h'){
+      var hy = top - 0.25, A1 = {x: we.a.x + we.nx * o, y: we.a.y + we.ny * o}, B1 = {x: we.b.x + we.nx * o, y: we.b.y + we.ny * o};
+      var hb = new THREE.Mesh(new THREE.BoxGeometry(we.len - 0.1, 0.02, 0.008), mm); hb.position.set(we.mx + we.nx * o, hy, we.my + we.ny * o); hb.rotation.y = Math.atan2(-we.uy, we.ux); addW(hb);
+      [1, -1].forEach(function(sd){ var q = new THREE.Mesh(quadGeo([[A1.x, hy, A1.y], [B1.x, hy, B1.y], [B1.x, hy + 0.3 * sd, B1.y], [A1.x, hy + 0.3 * sd, A1.y]]), gm2); q.renderOrder = 5; addW(q); });
+    }
+  });
   // muebles
   var NOSHADOW = {cuadro: 1, cortina: 1, trabe: 1, tapete: 1, muro: 1, ceja: 1};
   S.furn.forEach(function(f, idx){
@@ -2939,9 +3072,11 @@ function renderMain(){
     if (T.real){ // antes = modelo fiel (colores reales y todos los objetos); después = acabados nuevos sin los objetos quitados
       if (T.objBox) T.objBox.visible = false;
       T.grp.visible = true; T.meshG.visible = false; if (T.meshCeil) T.meshCeil.visible = false;
-      r.setScissor(0, 0, x, h); setLook(true, true); if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
+      var cb = T.inside || T.cam.position.y < S.H, gcv = T.ceilG ? T.ceilG.visible : false, sco = scanCeilOn();
+      r.setScissor(0, 0, x, h); setLook(true, true); if (T.objG) T.objG.visible = true; if (sco){ if (T.ceilG) T.ceilG.position.y = 0.06; T.meshCeil.visible = cb; } r.render(T.scene, T.cam);
+      if (T.meshCeil) T.meshCeil.visible = false; if (T.ceilG){ T.ceilG.visible = cb; T.ceilG.position.y = 0; }
       r.setScissor(x, 0, w - x, h); setLook(false); if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
-      setLook(look); if (T.objBox) T.objBox.visible = bx0;
+      setLook(look); if (T.objBox) T.objBox.visible = bx0; if (T.ceilG) T.ceilG.visible = gcv;
     } else {
       r.setScissor(0, 0, x, h); T.grp.visible = false; T.meshG.visible = true; if (T.objG) T.objG.visible = false; r.render(T.scene, T.cam);
       r.setScissor(x, 0, w - x, h); T.grp.visible = true; T.meshG.visible = false; if (T.meshCeil) T.meshCeil.visible = false; if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
@@ -3746,6 +3881,35 @@ function opEditor(){
     '<p class="note gap8">Izquierda y derecha como la ves desde dentro del cuarto. Muro de ' + fmt(e.len) + ' m.</p>' +
     '<div class="row gap12"><button class="btn d" data-act="delop">Quitar</button>' + (UI.tab === 'diseno' ? '<button class="btn" data-act="opdone">Listo</button>' : '') + '</div>');
 }
+/* colores de LED (botones con muestra) */
+function ledChips(act, cur){ return '<div class="chips gap8 ledc">' + LED_COLS.map(function(c){ return '<button class="' + (cur === c[0] ? 'on' : '') + '" data-act="' + act + '" data-v="' + c[0] + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; }).join('') + '</div>'; }
+function chipRow(act, cur, list){ return '<div class="chips gap8">' + list.map(function(c){ return '<button class="' + (String(cur) === String(c[0]) ? 'on' : '') + '" data-act="' + act + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>'; }
+/* LED, perfiles, cielo estrellado, bocinas y plafón parcial */
+function ceilExtrasCard(){
+  var cs = S.cs, h = '', caj = cs.type === 'cajillo' && !cs.part;
+  if (caj){
+    h += '<label style="display:block"><input type="checkbox" data-fld="cs.led"' + (cs.led ? ' checked' : '') + '> Tira LED en el cajillo</label>';
+    if (cs.led) h += '<p class="sub gap12">Hacia dónde alumbra</p>' + chipRow('ledpos', cs.ledPos || 'ceja', [['ceja', 'Sacado: refleja en el plafón'], ['muro', 'Pegado al muro: baja por la pared'], ['ambos', 'Los dos']]) + '<p class="sub gap12">Color</p>' + ledChips('ledcol', cs.ledCol || 'calido');
+  } else {
+    h += '<label style="display:block"><input type="checkbox" data-fld="cs.ledLiso"' + (cs.ledLiso ? ' checked' : '') + '> Tira LED perimetral (luz que baña los muros)</label>';
+    if (cs.ledLiso) h += '<p class="sub gap12">Color</p>' + ledChips('ledcol', cs.ledCol || 'calido');
+  }
+  var ps = cs.prof || 'none';
+  h += '<p class="sub gap12">Perfiles LED empotrados</p>' + chipRow('prof', ps, [['none', 'Ninguno'], ['lineas', 'Líneas'], ['cuadro', 'Cuadro'], ['doble', 'Doble cuadro'], ['centro', 'Al centro'], ['cruz', 'Cruz']]);
+  if (ps === 'lineas') h += '<p class="sub gap8">Cuántas líneas</p>' + chipRow('profn', cs.profN || 3, [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']]);
+  if (ps !== 'none') h += '<p class="sub gap8">Color de los perfiles</p>' + ledChips('profcol', cs.profCol || cs.ledCol || 'calido') + '<p class="note gap8">' + fmt(profLen(S), 1) + ' m de perfil LED.</p>';
+  h += '<p class="sub gap12">Servicios especiales CLC</p><label style="display:block"><input type="checkbox" data-fld="cs.stars"' + (cs.stars ? ' checked' : '') + '> Cielo estrellado (fibra óptica)</label>';
+  h += '<p class="sub gap8">Plafón con sonido: bocinas empotradas</p>' + chipRow('spk', cs.spk || 0, [[0, 'Sin bocinas'], [2, '2'], [4, '4'], [6, '6']]);
+  var pt = cs.part;
+  h += '<p class="sub gap12">Plafón parcial</p><label style="display:block"><input type="checkbox" data-fld="cs.part"' + (pt ? ' checked' : '') + '> Plafón solo en una parte; el resto, losa a la vista</label>';
+  if (pt){
+    var pi = partInfo(S);
+    h += '<div class="row gap8"><button class="btn sm" data-act="partwall" data-v="-1">←</button><span class="sub" style="margin:0;flex:1;text-align:center">Desde el muro ' + (pt.w + 1) + '</span><button class="btn sm" data-act="partwall" data-v="1">→</button></div>';
+    h += '<div class="row gap8"><label class="f">Hasta (m del muro)<input data-fld="part.d" type="number" step="0.05" inputmode="decimal" value="' + fmt(pt.d) + '"></label><label class="f">Bajada del plafón (cm)<input data-fld="part.h" type="number" step="1" inputmode="numeric" value="' + Math.round((pt.h || 0.3) * 100) + '"></label></div>';
+    h += '<p class="note gap8">' + (pi ? 'Plafón ' + fmt(polyArea(pi.A)) + ' m² · losa a la vista ' + fmt(polyArea(pi.B)) + ' m² · cierre de ' + fmt(pi.cut.reduce(function(a, s){ return a + Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y); }, 0)) + ' m.' : 'Esa distancia no corta el cuarto: ajústala.') + '</p>';
+  }
+  return sec('LED y extras del plafón', h);
+}
 /* lámparas empotradas: cuántas, dónde y color de luz */
 function lampCard(){
   var cs = S.cs, h = '<label style="display:block"><input type="checkbox" data-fld="cs.spots"' + (cs.spots ? ' checked' : '') + '> Lámparas empotradas</label>';
@@ -3770,7 +3934,7 @@ function meshCard(){
   var md = meshModeNow();
   function b(id, t){ return '<button class="btn' + (md === id ? ' p' : '') + '" data-act="meshmode" data-id="' + id + '">' + t + '</button>'; }
   var st = T.meshTexturing ? '<p class="msg">Pegando las fotos del escaneo sobre la malla…</p>' : T.meshTextured ? '<p class="note gap8">Malla con textura real: las fotos de tu escaneo pegadas sobre la forma exacta del cuarto. El modelo es lo editable.</p>' : '<p class="note gap8">La malla muestra todo lo que vio el LiDAR: columnas, trabes y detalles. Para verla con fotos reales, escanea con la versión nueva de la app.</p>';
-  return sec('Escaneo real', '<div class="row gap8">' + b('scan', 'Escaneo') + (T.real ? b('real', 'Fiel') : '') + b('model', 'Modelo') + b('ambos', 'Ambos') + '</div><div class="row gap8">' + (T.meshTextured ? '' : '<button class="btn" data-act="meshflip">Voltear caras</button>') + '<button class="btn d" data-act="meshrm">Quitar</button></div>' + st + (T.real ? '<p class="note gap8"><b>Fiel</b>: el cuarto como está hoy, con el color real de muros, piso, plafón y puertas sacado de las fotos, y con sus objetos.</p>' : ''));
+  return sec('Escaneo real', '<div class="row gap8">' + b('scan', 'Escaneo') + (T.real ? b('real', 'Fiel') : '') + b('model', 'Modelo') + b('ambos', 'Ambos') + '</div><div class="row gap8">' + (T.meshTextured ? '' : '<button class="btn" data-act="meshflip">Voltear caras</button>') + '<button class="btn d" data-act="meshrm">Quitar</button></div>' + st + (T.real ? '<p class="note gap8"><b>Fiel</b>: el cuarto como está hoy, con el color real de muros, piso, plafón y puertas sacado de las fotos, y con sus objetos.</p><label class="gap8" style="display:block"><input type="checkbox" data-fld="ceilScan"' + (S.ceilScan !== false ? ' checked' : '') + '> Techo tal cual del escaneo (trabes, contactos, textura y color reales)</label>' : ''));
 }
 /* objetos reales del escaneo: se quedan o se quitan en la remodelación */
 function objCard(){
@@ -3874,10 +4038,11 @@ function renderSide(){
         h += sec('', surfChooser(s3).replace('gap12', 'gap0'));
         h += finishPicker(s3);
         if (s3.t === 'ceil' && S.cs.type === 'cajillo'){
-          var cb = '<div class="row"><label class="f">Caída (cm)<input data-fld="cs.drop" type="number" step="1" inputmode="numeric" value="' + Math.round(S.cs.drop * 100) + '"></label><label class="f">Ceja (cm)<input data-fld="cs.width" type="number" step="5" inputmode="numeric" value="' + Math.round(S.cs.width * 100) + '"></label></div><label class="gap12" style="display:block"><input type="checkbox" data-fld="cs.led"' + (S.cs.led ? ' checked' : '') + '> Tira LED indirecta</label>';
+          var cb = '<div class="row"><label class="f">Caída (cm)<input data-fld="cs.drop" type="number" step="1" inputmode="numeric" value="' + Math.round(S.cs.drop * 100) + '"></label><label class="f">Ceja (cm)<input data-fld="cs.width" type="number" step="5" inputmode="numeric" value="' + Math.round(S.cs.width * 100) + '"></label></div>';
           h += sec('Medidas del cajillo', cb);
         }
-        if (s3.t === 'ceil') h += lampCard();
+        if (s3.t === 'ceil') h += lampCard() + ceilExtrasCard();
+        if (s3.t === 'wall') h += sec('Perfiles LED en este muro', chipRow('wled', (S.wled || [])[s3.i] || '', [['', 'Ninguno'], ['v', 'Líneas verticales'], ['h', 'Línea arriba']]) + '<p class="note gap8">Van sobre cualquier acabado: lambrín, panel PVC, mármol o pintura. El color se elige en Plafón → LED.</p>');
         h += '<div class="row" style="padding:0 18px"><button class="btn" data-act="sel0">← Ver todos</button></div>';
       }
       if (T.meshG) h += meshCard() + objCard();
@@ -4141,6 +4306,14 @@ function onSideClick(e){
   else if (a === 'opmove'){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); var om = S.ops[UI.sel.n], st = mstep(); if (b.dataset.dx) om.pos = Math.round((om.pos + parseFloat(b.dataset.dx) * st) * 1000) / 1000; if (b.dataset.dy) om.sill = Math.max(0, Math.round((om.sill + parseFloat(b.dataset.dy) * st) * 1000) / 1000); changed(); } }
   else if (a === 'opdone'){ UI.sel = null; renderSide(); }
   else if (a === 'lampn'){ checkpoint(); S.designed = true; S.cs.spots = true; S.cs.lamps = null; S.cs.nLamps = parseInt(b.dataset.v, 10) || 0; UI.lampSel = null; changed(); toast(lampsOf(S).length + ' lámparas'); }
+  else if (a === 'ledpos'){ checkpoint(); S.designed = true; S.cs.ledPos = b.dataset.v; changed(); }
+  else if (a === 'ledcol'){ checkpoint(); S.designed = true; S.cs.ledCol = b.dataset.v; changed(); }
+  else if (a === 'profcol'){ checkpoint(); S.designed = true; S.cs.profCol = b.dataset.v; changed(); }
+  else if (a === 'prof'){ checkpoint(); S.designed = true; S.cs.prof = b.dataset.v; changed(); var pl = profLen(S); if (b.dataset.v !== 'none') toast(pl ? fmt(pl, 1) + ' m de perfil LED' : 'Ese diseño no cabe en este plafón'); }
+  else if (a === 'profn'){ checkpoint(); S.cs.profN = parseInt(b.dataset.v, 10) || 3; changed(); }
+  else if (a === 'spk'){ checkpoint(); S.designed = true; S.cs.spk = parseInt(b.dataset.v, 10) || 0; changed(); }
+  else if (a === 'partwall'){ if (S.cs.part){ checkpoint(); var nw = S.pts.length; S.cs.part.w = (S.cs.part.w + parseInt(b.dataset.v, 10) + nw) % nw; changed(); } }
+  else if (a === 'wled'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); S.designed = true; S.wled = (S.wled || []).slice(); while (S.wled.length < S.pts.length) S.wled.push(''); S.wled[UI.sel3.i] = b.dataset.v; changed(); } }
   else if (a === 'lampk'){ checkpoint(); S.designed = true; S.cs.temp = b.dataset.v; changed(); toast('Luz ' + ({frio: 'fría', neutro: 'neutra', calido: 'cálida'})[b.dataset.v]); }
   else if (a === 'lampsel'){ UI.lampSel = b.dataset.v === '' ? null : parseInt(b.dataset.v, 10); rebuild3D(); renderSide(); }
   else if (a === 'lampadd'){ checkpoint(); S.designed = true; var LA = lampsOf(S).slice(), cz = findInside(lampZone(S)); LA.push({x: Math.round(cz.x * 100) / 100, y: Math.round(cz.y * 100) / 100}); S.cs.lamps = LA; UI.lampSel = LA.length - 1; changed(); toast('Lámpara agregada: muévela con las flechas'); }
@@ -4208,11 +4381,17 @@ function onSideInput(e){
   else if (f === 'fw' || f === 'fd' || f === 'fh'){ if (UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]){ if (v >= 0.03 && v <= 12){ checkpoint(); S.furn[UI.sel.n][f === 'fw' ? 'w' : f === 'fd' ? 'd' : 'h'] = Math.round(v * 100) / 100; changed(); } else toast('Medida entre 0.03 y 12 m'); } }
   else if (f === 'wlen'){ if (UI.sel && UI.sel.k === 'wall'){ if (v >= 0.3 && v <= 40) setWallLen(UI.sel.i, v); else toast('Medida no válida'); } }
   else if (f.indexOf('op.') === 0){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); S.ops[UI.sel.n][f.slice(3)] = Math.max(0, v); changed(); } }
+  if (f === 'ceilScan'){ S.ceilScan = !!v; dbSave(); applyMeshMode(); return; }
   if (/^cs\./.test(f)) S.designed = true;
   if (f === 'cs.drop'){ checkpoint(); S.cs.drop = Math.max(0.05, Math.min(0.5, v / 100)); changed(); }
   else if (f === 'cs.width'){ checkpoint(); S.cs.width = Math.max(0.15, Math.min(1.2, v / 100)); changed(); }
   else if (f === 'cs.led'){ checkpoint(); S.cs.led = v; changed(); }
   else if (f === 'cs.spots'){ checkpoint(); S.cs.spots = v; changed(); }
+  else if (f === 'cs.ledLiso'){ checkpoint(); S.cs.ledLiso = v; changed(); }
+  else if (f === 'cs.stars'){ checkpoint(); S.cs.stars = v; var cl = libGet(S.ceil); if (v && cl && cl.tex === 'paint' && S.ceil !== 'plafon_grafito' && libGet('plafon_grafito')){ S.ceil = 'plafon_grafito'; toast('Plafón en grafito para que luzca el cielo estrellado'); } changed(); }
+  else if (f === 'cs.part'){ checkpoint(); if (v){ var lw = wallsByLen(S, false)[0], le = lw ? lw.i : 0, bb2 = bbox(S.pts), dd = Math.round(Math.min(bb2.x1 - bb2.x0, bb2.y1 - bb2.y0) * 0.5 * 20) / 20; S.cs.part = {w: le, d: Math.max(0.6, dd), h: 0.3}; } else S.cs.part = null; changed(); }
+  else if (f === 'part.d'){ if (S.cs.part && v > 0.2 && v < 40){ checkpoint(); S.cs.part.d = v; changed(); } }
+  else if (f === 'part.h'){ if (S.cs.part && v >= 5 && v <= 120){ checkpoint(); S.cs.part.h = v / 100; changed(); } }
 }
 function toggleMic(btn){ if (!dict) return; if (btn.classList.contains('on')){ dict.stop(); return; } dict.start().catch(function(){ toast('No se pudo activar el micrófono'); }); }
 
