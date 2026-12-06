@@ -114,6 +114,7 @@ input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid v
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .chips button{border:1px solid var(--galv);background:var(--paper);border-radius:999px;padding:6px 11px;font-size:12.5px;font-weight:600;color:var(--ink3)}
 .chips button:hover{border-color:var(--mare);color:var(--mare-d)}
+.chips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .msg{background:var(--mare-l);border-radius:9px;padding:10px 12px;font-size:13px;margin-top:10px;white-space:pre-wrap}
 .msg.err{background:#fbe6e1;color:#7d2615}
 .ai{background:linear-gradient(180deg,#f4fbfb,#fff)}
@@ -231,6 +232,18 @@ td.l{text-align:left}
 .mlab:after{content:"";position:absolute;left:50%;bottom:-4px;width:8px;height:8px;background:#0c1f2a;transform:translateX(-50%) rotate(45deg)}
 body.measuring #c3d{cursor:crosshair}
 .views button.on#bMeas,.views button.on#bCmp{background:var(--sol);color:#1b1205}
+.walk{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:flex-end;gap:12px;z-index:4;pointer-events:none}
+.walk.hide{display:none}
+.view.walking #stats{display:none!important}
+.wpad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:6px;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.wpad button{border:0;border-radius:14px;background:rgba(12,43,55,.72);color:#fff;font-size:18px;box-shadow:0 4px 14px rgba(0,0,0,.18);-webkit-tap-highlight-color:transparent}
+.wpad button:active{background:rgba(14,138,140,.9)}
+.weye{pointer-events:auto;background:rgba(255,255,255,.94);border:1px solid var(--galv);border-radius:12px;padding:8px 12px;font-size:12px;color:var(--ink3);display:flex;flex-direction:column;gap:4px;min-width:150px}
+.weye b{color:var(--ink)}.weye input{width:100%}
+.wtip{margin:0 0 0 auto;font-size:11.5px;color:#fff;background:rgba(12,43,55,.6);padding:6px 10px;border-radius:10px;max-width:170px}
+.stp{align-items:center}.stp .sub{margin:0}
+.opmv .btn{flex:1}
+@media(max-width:880px){.wtip{display:none}.wpad{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px)}.walk{left:10px;right:10px;bottom:10px}}
 .cmpbar{position:absolute;top:0;bottom:0;width:0;z-index:5;touch-action:none}
 .cmpbar:before{content:"";position:absolute;top:0;bottom:0;left:-1.5px;width:3px;background:#fff;box-shadow:0 0 12px rgba(0,0,0,.35)}
 .cb-k{position:absolute;top:50%;left:-22px;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.3);cursor:ew-resize}
@@ -406,6 +419,11 @@ html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}i
           <button id="bMeas" title="Medir">Medir</button>
           <button id="bCmp" class="hide" title="Comparar antes y después">Antes / Después</button>
           <button data-act="png" id="bPng" title="Guardar imagen en 4K">Foto 4K</button>
+        </div>
+        <div id="walk" class="walk hide" aria-label="Caminar dentro del cuarto">
+          <div class="wpad"><span></span><button data-walk="f" aria-label="Avanzar">▲</button><span></span><button data-walk="l" aria-label="Paso a la izquierda">◀</button><button data-walk="b" aria-label="Retroceder">▼</button><button data-walk="r" aria-label="Paso a la derecha">▶</button></div>
+          <label class="weye"><span>Altura de los ojos <b id="eyeV">1.60 m</b></span><input id="eyeR" type="range" min="0.9" max="2.1" step="0.05" value="1.6"></label>
+          <p class="wtip">Arrastra la pantalla para voltear y ver arriba o abajo</p>
         </div>
       </div>
       <div class="pane hide" id="pane-doc"></div>
@@ -627,6 +645,28 @@ function isConvex(pts, i){
 }
 function perim(p){ var s = 0; for (var i = 0; i < p.length; i++){ var q = p[(i + 1) % p.length]; s += Math.hypot(q.x - p[i].x, q.y - p[i].y); } return s; }
 function bbox(p){ var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; p.forEach(function(q){ x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }); return {x0: x0, y0: y0, x1: x1, y1: y1}; }
+/* ---------- lámparas empotradas del plafón ---------- */
+function lampZone(P){ var ip = P.cs.type === 'cajillo' ? offsetPoly(P.pts, P.cs.width) : null; return ip || offsetPoly(P.pts, 0.3) || P.pts; }
+function lampAuto(P){ return Math.max(2, Math.min(30, Math.round(polyArea(lampZone(P)) / 1.8))); }
+function lampLayout(poly, n){ // cuadrícula pareja con n lámparas dentro de la zona (o lo más cercano)
+  var b = bbox(poly), W = b.x1 - b.x0, D = b.y1 - b.y0, best = null;
+  for (var c = 1; c <= 12; c++) for (var r = 1; r <= 12; r++){
+    if (c * r < n || c * r > n * 2 + 2) continue;
+    var sx = W / c, sy = D / r, pts = [];
+    for (var i = 0; i < c; i++) for (var j = 0; j < r; j++){ var p = {x: b.x0 + sx * (i + 0.5), y: b.y0 + sy * (j + 0.5)}; if (pip(p, poly)) pts.push(p); }
+    var sc = Math.abs(pts.length - n) * 10 + Math.abs(Math.log(sx / sy)) * 2 + (pts.length < n ? 5 : 0);
+    if (!best || sc < best.sc) best = {sc: sc, pts: pts};
+  }
+  return best ? best.pts.map(function(p){ return {x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100}; }) : [];
+}
+function lampsOf(P){
+  if (P.cs.lamps && P.cs.lamps.length) return P.cs.lamps.filter(function(p){ return pip(p, P.pts); });
+  return lampLayout(lampZone(P), P.cs.nLamps || lampAuto(P));
+}
+function lampY(P, p){ // altura del plafón donde va la lámpara (en la ceja del cajillo va más abajo)
+  if (P.cs.type !== 'cajillo') return P.H; var ip = offsetPoly(P.pts, P.cs.width);
+  return ip && !pip(p, ip) ? P.H - P.cs.drop : P.H;
+}
 function findInside(pts){
   if (!pts.length) return {x: 0, y: 0};
   var b = bbox(pts), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
@@ -1999,6 +2039,7 @@ function texUpgrade(){ // genera las texturas en alta una por una, sin congelar 
 function threeMat(id, kind){
   var m = libGet(id) || libGet(kind === 'floor' ? 'piso_madera' : kind === 'ceil' ? 'plafon_blanco' : 'pared_blanco');
   var o = {roughness: 1, metalness: 0, envMapIntensity: 0.55};
+  if (m.tex === 'paint' && kind === 'ceil') return new THREE.MeshStandardMaterial({color: lin(m.color), roughness: 0.94, metalness: 0, envMapIntensity: 0.2}); // plafón liso: tablaroca pintada, completamente lisa
   if (m.tex === 'paint'){
     var P0 = texSet({id: 'paint', tex: 'paint', color: '#ffffff'}, 512);
     o.color = lin(m.color); o.normalMap = P0.normal; o.roughnessMap = P0.rough; o.normalScale = new THREE.Vector2(0.35, 0.35); o.envMapIntensity = 0.25;
@@ -2129,11 +2170,12 @@ function initThree(){
   function up(e){ delete ptrs[e.pointerId]; last = 0; var fd = fdrag; fdrag = null; if (fd && fd.cp){ changed(); down = null; return; } if (down && !down.moved && e.type === 'pointerup') pick(e); down = null; }
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', function(e){ e.preventDefault(); T.g.r = T.v.r = Math.max(1.5, Math.min(60, T.v.r * (1 + e.deltaY * 0.001))); T.dirty = true; }, {passive: false});
-  new ResizeObserver(resize3D).observe($('view'));
+  new ResizeObserver(resize3D).observe($('view')); initWalk();
   (function loop(){
     requestAnimationFrame(loop);
     if (UI.tab !== 'diseno') return;
-    var V = T.v, G = T.g, moving = false;
+    var V = T.v, G = T.g, moving = false, tnow = performance.now(), dt = Math.min(0.1, (tnow - (T.lastT || tnow)) / 1000); T.lastT = tnow;
+    if (T.inside && T.walkDir && dt > 0) walkStep(T.walkDir, dt);
     ['az', 'el', 'r', 'tx', 'ty', 'tz'].forEach(function(k){ var d = G[k] - V[k]; if (k === 'az'){ d = ((d + 540) % 360) - 180; } if (Math.abs(d) > 0.002){ V[k] += d * 0.16; moving = true; } else if (G[k] !== V[k]) V[k] = G[k]; });
     if (moving) T.dirty = true;
     var now = performance.now();
@@ -2162,7 +2204,7 @@ function fitIfNeeded(){ var z = planSize(); if (z.w && !lastPlanW){ fitPlan(); }
 function place3D(){
   var V = T.v, az = V.az * Math.PI / 180, el = V.el * Math.PI / 180;
   if (T.inside){
-    var ey = 1.55;
+    var ey = Math.min(T.eye || 1.6, S.H - 0.1);
     T.cam.position.set(V.tx, ey, V.tz);
     T.cam.lookAt(V.tx + Math.sin(az) * Math.cos(el), ey + Math.sin(el), V.tz + Math.cos(az) * Math.cos(el));
     if (T.ceilG) T.ceilG.visible = true; if (T.meshCeil) T.meshCeil.visible = true;
@@ -2173,6 +2215,28 @@ function place3D(){
     var cp = T.cam.position; if (T.ceilG) T.ceilG.visible = cp.y < S.H; if (T.meshCeil) T.meshCeil.visible = cp.y < S.H;
     T.walls.forEach(function(w){ setWallHidden(w, ((cp.x - w.mx) * w.nx + (cp.z - w.my) * w.ny) < -0.05); });
   }
+}
+/* recorrido en primera persona: avanzar, retroceder y caminar de lado sin salirse del cuarto */
+function walkStep(dir, dt){
+  var az = T.v.az * Math.PI / 180, fx = Math.sin(az), fz = Math.cos(az), sp = 1.1 * dt, mx = 0, mz = 0;
+  if (dir === 'f'){ mx = fx; mz = fz; } else if (dir === 'b'){ mx = -fx; mz = -fz; } else if (dir === 'r'){ mx = -fz; mz = fx; } else if (dir === 'l'){ mx = fz; mz = -fx; }
+  if (!T.walkPoly || T.walkPoly.src !== S.pts){ var wp = offsetPoly(S.pts, 0.22) || S.pts; T.walkPoly = {src: S.pts, p: wp}; }
+  var P = T.walkPoly.p, nx = T.v.tx + mx * sp, nz = T.v.tz + mz * sp;
+  if (pip({x: nx, y: nz}, P)){ T.v.tx = T.g.tx = nx; T.v.tz = T.g.tz = nz; }
+  else if (pip({x: nx, y: T.v.tz}, P)){ T.v.tx = T.g.tx = nx; } // se resbala junto al muro
+  else if (pip({x: T.v.tx, y: nz}, P)){ T.v.tz = T.g.tz = nz; }
+  T.dirty = true;
+}
+function walkUI(){
+  var w = $('walk'); if (!w) return; w.classList.toggle('hide', !T.inside || !S.closed); $('view').classList.toggle('walking', T.inside && S.closed);
+  var lb = $('eyeV'); if (lb) lb.textContent = fmt(T.eye || 1.6) + ' m'; var r = $('eyeR'); if (r && document.activeElement !== r) r.value = T.eye || 1.6;
+}
+function initWalk(){
+  var w = $('walk'); if (!w) return;
+  w.addEventListener('pointerdown', function(e){ var b = e.target.closest('[data-walk]'); if (!b) return; e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} T.walkDir = b.dataset.walk; T.lastT = performance.now(); T.dirty = true; });
+  function stop(){ T.walkDir = null; }
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(ev){ w.addEventListener(ev, stop); });
+  var r = $('eyeR'); if (r) r.addEventListener('input', function(){ T.eye = parseFloat(r.value) || 1.6; $('eyeV').textContent = fmt(T.eye) + ' m'; T.dirty = true; });
 }
 function setWallHidden(w, hide){
   if (w.hidden === hide) return; w.hidden = hide;
@@ -2197,6 +2261,7 @@ function setView(v){
     T.g = {az: v === 'plafon' ? 20 : 0, el: v === 'plafon' ? 68 : 4, r: 1, tx: c.x, ty: 1.55, tz: c.y};
     T.v = Object.assign({}, T.g);
   }
+  T.walkDir = null; walkUI();
   T.dirty = true;
 }
 function disposeGroup(g){
@@ -2272,14 +2337,14 @@ function objHighlight(){
   T.objG.updateMatrixWorld(true); T.objBox = new THREE.BoxHelper(me, 0xf0a23b); T.objBox.material.depthTest = false; T.objBox.renderOrder = 22; T.scene.add(T.objBox); T.dirty = true;
 }
 /* "fiel" = el modelo con los colores reales del escaneo y todos los objetos; si no, el diseño con los objetos que se quedan */
-function setLook(real){
+function setLook(real, before){
   if (!T.ok || !T.grp) return; real = !!real && !!T.real;
   T.grp.traverse(function(o){
     var u = o.userData;
     if (u.realMat){ if (real && !u.isReal){ u.dsgMat = o.material; o.material = u.realMat; u.isReal = true; } else if (!real && u.isReal){ o.material = u.dsgMat; u.isReal = false; } }
     if (u.dsgOnly) o.visible = !real; if (u.realOnly) o.visible = real;
   });
-  if (T.objG){ T.objG.visible = T.grp.visible && meshModeNow() !== 'ambos'; T.objG.children.forEach(function(c){ c.visible = real || !objOff(c.userData.oid); }); }
+  if (T.objG){ T.objG.visible = T.grp.visible && meshModeNow() !== 'ambos'; T.objG.children.forEach(function(c){ c.visible = !!before || !objOff(c.userData.oid); }); } // quitado = se borra en todas las vistas; solo el "antes" lo muestra
   T.look = real; T.dirty = true;
 }
 function applyLook(){ setLook(!!T.meshG && meshModeNow() === 'real'); objHighlight(); }
@@ -2511,6 +2576,12 @@ function flatGeo(pts, holePts, down){
   var g = new THREE.ShapeGeometry(s); g.rotateX(down ? Math.PI / 2 : -Math.PI / 2); return g;
 }
 function tag(mesh, surf){ mesh.userData.surf = surf; return mesh; }
+/* color de la luz: fría 6500 K, neutra 4000 K, cálida 3000 K */
+function lampColor(t){
+  if (t === 'frio') return {light: 0xe4eeff, disc: 0xf3f8ff, glow: 0xb9d2ff};
+  if (t === 'calido') return {light: 0xffcf94, disc: 0xffe6bf, glow: 0xffb866};
+  return {light: 0xfff2e0, disc: 0xfffaf0, glow: 0xffe6c4};
+}
 function sm(color, o){ var p = {color: typeof color === 'string' ? lin(color) : color, roughness: 0.75, metalness: 0, envMapIntensity: 0.5}; if (o) for (var k in o) p[k] = o[k]; return new THREE.MeshStandardMaterial(p); }
 function bx(gr, w, h, d, x, y, z, color, o){
   var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof color === 'object' ? color : sm(color, o)); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; gr.add(m); return m;
@@ -2665,15 +2736,15 @@ function rebuild3D(){
     })();
     ops.forEach(function(o){
       var u = e.flip ? e.len - o.pos : o.pos, y0 = Math.max(o.sill, 0.003), hh = Math.min(o.h, H - 0.02 - y0), tk = 0.05, zc = -WT / 2;
-      var frm = o.type === 'ventana' ? fm('met:aluminio') : fm('lac:#f1efe9');
-      function fb(w, h, d, x, y, z, mm){ var b = bx(gr, w, h, d, x, y, z, mm || frm); b.userData.noPick = true; extras.push(b); return b; }
+      var frm = o.type === 'ventana' ? fm('met:aluminio') : fm('lac:#f1efe9'), oSurf = {t: 'op', n: S.ops.indexOf(o)};
+      function fb(w, h, d, x, y, z, mm){ var b = bx(gr, w, h, d, x, y, z, mm || frm); b.userData.noPick = true; b.userData.surf = oSurf; extras.push(b); return b; }
       if (o.type === 'ventana'){
         fb(o.w, tk, WT * 0.9, u, y0 + tk / 2, zc); fb(o.w, tk, WT * 0.9, u, y0 + hh - tk / 2, zc); fb(tk, hh, WT * 0.9, u - o.w / 2 + tk / 2, y0 + hh / 2, zc); fb(tk, hh, WT * 0.9, u + o.w / 2 - tk / 2, y0 + hh / 2, zc); fb(tk * 0.7, hh, 0.04, u, y0 + hh / 2, zc);
-        var glm = fm('glass').clone(); glm.side = THREE.DoubleSide; var gl = new THREE.Mesh(new THREE.PlaneGeometry(o.w - tk, hh - tk), glm); gl.position.set(u, y0 + hh / 2, zc); gl.userData.noPick = true; gr.add(gl); extras.push(gl);
+        var glm = fm('glass').clone(); glm.side = THREE.DoubleSide; var gl = new THREE.Mesh(new THREE.PlaneGeometry(o.w - tk, hh - tk), glm); gl.position.set(u, y0 + hh / 2, zc); gl.userData.noPick = true; gl.userData.surf = oSurf; gr.add(gl); extras.push(gl);
         fb(o.w + 0.1, 0.03, 0.14, u, y0 - 0.015, -WT / 2 + 0.04);
       } else {
         fb(0.05, hh, WT, u - o.w / 2 + 0.025, y0 + hh / 2, zc); fb(0.05, hh, WT, u + o.w / 2 - 0.025, y0 + hh / 2, zc); fb(o.w, 0.05, WT, u, y0 + hh - 0.025, zc);
-        var lfm = new THREE.Mesh(rboxGeo(o.w - 0.12, hh - 0.06, 0.04, 0.004), fm('wood:nogal')); lfm.position.set(u, y0 + (hh - 0.06) / 2, zc + 0.02); lfm.castShadow = true; lfm.receiveShadow = true; lfm.userData.noPick = true; if (RL && RL.door) lfm.userData.realMat = realM(RL.door); gr.add(lfm); extras.push(lfm);
+        var lfm = new THREE.Mesh(rboxGeo(o.w - 0.12, hh - 0.06, 0.04, 0.004), fm('wood:nogal')); lfm.position.set(u, y0 + (hh - 0.06) / 2, zc + 0.02); lfm.castShadow = true; lfm.receiveShadow = true; lfm.userData.noPick = true; lfm.userData.surf = oSurf; if (RL && RL.door) lfm.userData.realMat = realM(RL.door); gr.add(lfm); extras.push(lfm);
         var kn = new THREE.Mesh(rboxGeo(0.14, 0.018, 0.018, 0.008), fm('met:negro')); kn.position.set(u + o.w / 2 - 0.16, y0 + 1.0, zc + 0.065); kn.userData.noPick = true; gr.add(kn); extras.push(kn);
       }
     });
@@ -2693,7 +2764,7 @@ function rebuild3D(){
       gg.setAttribute('position', new THREE.Float32BufferAttribute([a.x, dropY, a.y, b.x, dropY, b.y, b.x, H, b.y, a.x, dropY, a.y, b.x, H, b.y, a.x, H, a.y], 3)); gg.computeVertexNormals();
       var ml = cm.clone(); ml.side = THREE.DoubleSide; var sidem = new THREE.Mesh(gg, ml); tag(sidem, {t: 'ceil'}); sidem.userData.dsgOnly = true; ceilG.add(sidem);
       if (cs.led){
-        var ie = edgeInfo(ip, k), led = new THREE.Mesh(new THREE.BoxGeometry(ie.len - 0.02, 0.016, 0.035), new THREE.MeshBasicMaterial({color: 0xfff1cf}));
+        var ie = edgeInfo(ip, k), led = new THREE.Mesh(new THREE.BoxGeometry(ie.len - 0.02, 0.016, 0.035), new THREE.MeshBasicMaterial({color: lampColor(cs.temp).disc}));
         led.position.set((a.x + b.x) / 2 + ie.nx * 0.03, H - 0.014, (a.y + b.y) / 2 + ie.ny * 0.03); led.rotation.y = Math.atan2(-ie.uy, ie.ux); led.userData.dsgOnly = true; ceilG.add(led);
       }
     }
@@ -2701,15 +2772,19 @@ function rebuild3D(){
   (T.aoCeil || []).forEach(function(P){ var q = new THREE.Mesh(quadGeo(P), aoMat(0.22)); q.renderOrder = 2; ceilG.add(q); }); T.aoCeil = [];
   var spotPos = [];
   T.spots.forEach(function(l){ l.intensity = 0; l.userData.on = false; l.position.set(0, -50, 0); }); // siempre visibles: cambiar el número de luces recompila todos los shaders
+  var KC = lampColor(cs.temp);
+  T.spots.forEach(function(l){ l.color.set(KC.light); }); T.pl.color.set(cs.spots ? KC.light : 0xffe9cc);
   if (cs.spots){
-    var poly = ip || offsetPoly(S.pts, 0.3) || S.pts, bq = bbox(poly), area = polyArea(poly), sp = Math.max(0.9, Math.sqrt(area / 12)), cnt = 0, x, y, smt = new THREE.MeshBasicMaterial({color: 0xfff6dc}), rim = sm('#dfe2e4');
-    for (x = bq.x0 + sp / 2; x < bq.x1 && cnt < 48; x += sp) for (y = bq.y0 + sp / 2; y < bq.y1 && cnt < 48; y += sp){
-      if (!pip({x: x, y: y}, poly)) continue;
-      var sd = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 20), smt); sd.position.set(x, topY - 0.006, y); sd.userData.dsgOnly = true; ceilG.add(sd); spotPos.push([x, y]);
-      var rg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 24), rim); rg.position.set(x, topY - 0.004, y); rg.userData.dsgOnly = true; ceilG.add(rg); cnt++;
-    }
+    var LP = lampsOf(S), smt = new THREE.MeshBasicMaterial({color: KC.disc}), rim = sm('#dfe2e4'), selM = new THREE.MeshBasicMaterial({color: 0xf0a23b, depthTest: false, transparent: true}), glw = new THREE.MeshBasicMaterial({color: KC.glow, alphaMap: gradTex('rad'), transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide});
+    LP.forEach(function(p, li){
+      var ly = lampY(S, p);
+      var sd = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 20), smt); sd.position.set(p.x, ly - 0.006, p.y); sd.userData.dsgOnly = true; sd.userData.surf = {t: 'lamp', n: li}; ceilG.add(sd); spotPos.push([p.x, p.y, ly]);
+      var rg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 24), rim); rg.position.set(p.x, ly - 0.004, p.y); rg.userData.dsgOnly = true; rg.userData.surf = {t: 'lamp', n: li}; ceilG.add(rg);
+      var gl = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), glw); gl.rotation.x = -Math.PI / 2; gl.position.set(p.x, ly - 0.013, p.y); gl.renderOrder = 4; gl.userData.dsgOnly = true; ceilG.add(gl); // halo de luz
+      if (UI.lampSel === li){ var sr = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.135, 32), selM); sr.rotation.x = Math.PI / 2; sr.position.set(p.x, ly - 0.016, p.y); sr.renderOrder = 9; sr.userData.dsgOnly = true; ceilG.add(sr); }
+    });
   }
-  if (spotPos.length){ var stp = Math.max(1, Math.floor(spotPos.length / 4)); for (var q = 0, li = 0; q < spotPos.length && li < 4; q += stp, li++){ var L0 = T.spots[li]; L0.position.set(spotPos[q][0], topY - 0.08, spotPos[q][1]); L0.intensity = 0.32; L0.distance = Math.max(3.5, H * 1.7); L0.userData.on = true; } }
+  if (spotPos.length){ var stp = Math.max(1, Math.floor(spotPos.length / 4)), pw = Math.min(0.5, 0.2 + spotPos.length * 0.02); for (var q = 0, li = 0; q < spotPos.length && li < 4; q += stp, li++){ var L0 = T.spots[li]; L0.position.set(spotPos[q][0], spotPos[q][2] - 0.08, spotPos[q][1]); L0.intensity = pw; L0.distance = Math.max(3.5, H * 1.7); L0.userData.on = true; } }
   if (cs.type === 'cajillo' && cs.led && ip){ var L1 = T.spots[3]; if (!L1.userData.on){ var ci = findInside(ip); L1.position.set(ci.x, H - 0.1, ci.y); L1.intensity = 0.25; L1.userData.on = true; } }
   // muebles
   var NOSHADOW = {cuadro: 1, cortina: 1, trabe: 1, tapete: 1, muro: 1, ceja: 1};
@@ -2752,13 +2827,15 @@ function pick(e){
   if (T.meas.on){ measPick(e); return; }
   var cv = $('c3d'), r = cv.getBoundingClientRect(), mv = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   var rc = new THREE.Raycaster(); rc.setFromCamera(mv, T.cam);
-  var objs = []; T.grp.traverse(function(o){ if (o.isMesh && o.userData.surf){ var hid = o.parent && T.walls.some(function(w){ return w.g === o.parent && w.hidden; }); if (!hid && !(o.parent === T.ceilG && !T.ceilG.visible)) objs.push(o); } });
+  var objs = []; T.grp.traverse(function(o){ if (o.isMesh && o.userData.surf && o.visible && (!o.parent || o.parent.visible)){ var hid = o.parent && T.walls.some(function(w){ return w.g === o.parent && w.hidden; }); if (!hid && !(o.parent === T.ceilG && !T.ceilG.visible)) objs.push(o); } });
   if (T.objG && T.objG.visible && T.grp.visible) T.objG.children.forEach(function(c){ if (c.visible) objs.push(c); });
   var hit = rc.intersectObjects(objs, false)[0], s = hit ? hit.object.userData.surf : null;
   UI.selObj = null;
-  if (s && s.t === 'obj'){ UI.selObj = s.id; UI.sel3 = null; if (UI.sel && UI.sel.k === 'furn') UI.sel = null; }
+  if (s && s.t === 'lamp'){ UI.lampSel = s.n; UI.sel3 = {t: 'ceil'}; if (UI.sel && UI.sel.k !== 'wall') UI.sel = null; }
+  else if (s && s.t === 'op'){ UI.sel = {k: 'op', n: s.n}; UI.sel3 = null; UI.lampSel = null; }
+  else if (s && s.t === 'obj'){ UI.selObj = s.id; UI.sel3 = null; if (UI.sel && UI.sel.k !== 'wall') UI.sel = null; }
   else if (s && s.t === 'furn'){ UI.sel = {k: 'furn', n: s.n}; UI.sel3 = null; }
-  else { UI.sel3 = s; if (UI.sel && UI.sel.k === 'furn') UI.sel = null; }
+  else { UI.sel3 = s; UI.lampSel = null; if (UI.sel && UI.sel.k !== 'wall') UI.sel = null; }
   applyHighlight(); objHighlight(); renderSide(); if (s && isPhone() && SHEET.st === 'peek') setSheet('half');
 }
 /* ---------- render a cualquier resolución (miniaturas y 4K) ---------- */
@@ -2862,7 +2939,7 @@ function renderMain(){
     if (T.real){ // antes = modelo fiel (colores reales y todos los objetos); después = acabados nuevos sin los objetos quitados
       if (T.objBox) T.objBox.visible = false;
       T.grp.visible = true; T.meshG.visible = false; if (T.meshCeil) T.meshCeil.visible = false;
-      r.setScissor(0, 0, x, h); setLook(true); if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
+      r.setScissor(0, 0, x, h); setLook(true, true); if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
       r.setScissor(x, 0, w - x, h); setLook(false); if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
       setLook(look); if (T.objBox) T.objBox.visible = bx0;
     } else {
@@ -3651,8 +3728,39 @@ function furnEditor(){
   return sec(esc(it.n) + '<small>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</small>',
     '<div class="row"><button class="btn" data-act="frot">Girar 90°</button><button class="btn" data-act="fdup">Duplicar</button><button class="btn d" data-act="fdel">Quitar</button></div>' +
     '<div class="row gap12"><label class="f">' + (f.k === 'muro' || f.k === 'ceja' ? 'Largo' : 'Ancho') + ' (m)<input data-fld="fw" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.w) + '"></label><label class="f">' + (f.k === 'muro' || f.k === 'ceja' ? 'Grueso' : 'Fondo') + ' (m)<input data-fld="fd" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.d) + '"></label><label class="f">' + (f.k === 'ceja' ? 'Caída' : 'Alto') + ' (m)<input data-fld="fh" type="number" step="0.01" inputmode="decimal" value="' + fmt((f.k === 'columna' || f.k === 'muro') && !f.h ? S.H : it.h) + '"></label></div>' +
-    '<p class="sub gap12">Mover 10 cm</p><div class="arrows"><span></span><button data-act="fmove" data-dx="0" data-dy="-0.1" aria-label="Arriba">↑</button><span></span><button data-act="fmove" data-dx="-0.1" data-dy="0" aria-label="Izquierda">←</button><button data-act="fmove" data-dx="0" data-dy="0.1" aria-label="Abajo">↓</button><button data-act="fmove" data-dx="0.1" data-dy="0" aria-label="Derecha">→</button></div>' +
+    stepRow() + arrows4('fmove') +
     '<p class="note gap8">También puedes arrastrarlo en la planta.</p>');
+}
+/* paso para mover: 1 cm (fino) o 10 cm */
+function mstep(){ return UI.mstep || 0.01; }
+function stepRow(){ var s = mstep(); return '<div class="row gap12 stp"><span class="sub">Mover de</span><button class="btn sm' + (s < 0.05 ? ' p' : '') + '" data-act="mstep" data-v="0.01">1 cm</button><button class="btn sm' + (s >= 0.05 ? ' p' : '') + '" data-act="mstep" data-v="0.1">10 cm</button></div>'; }
+function arrows4(act){ return '<div class="arrows gap8"><span></span><button data-act="' + act + '" data-dx="0" data-dy="-1" aria-label="Arriba">↑</button><span></span><button data-act="' + act + '" data-dx="-1" data-dy="0" aria-label="Izquierda">←</button><button data-act="' + act + '" data-dx="0" data-dy="1" aria-label="Abajo">↓</button><button data-act="' + act + '" data-dx="1" data-dy="0" aria-label="Derecha">→</button></div>'; }
+/* puerta o ventana: medidas y moverla a lo largo del muro */
+function opEditor(){
+  var o = S.ops[UI.sel.n], e = edgeInfo(S.pts, o.wall);
+  return sec((o.type === 'ventana' ? 'Ventana' : 'Puerta') + '<small>muro ' + (o.wall + 1) + '</small>',
+    '<div class="row"><label class="f">Ancho (m)<input data-fld="op.w" type="number" step="0.01" inputmode="decimal" value="' + fmt(o.w) + '"></label><label class="f">Alto (m)<input data-fld="op.h" type="number" step="0.01" inputmode="decimal" value="' + fmt(o.h) + '"></label></div>' +
+    '<div class="row gap8"><label class="f">Antepecho (m)<input data-fld="op.sill" type="number" step="0.01" inputmode="decimal" value="' + fmt(o.sill) + '"></label><label class="f">Centro desde el inicio (m)<input data-fld="op.pos" type="number" step="0.01" inputmode="decimal" value="' + fmt(o.pos) + '"></label></div>' +
+    stepRow() + '<div class="row gap8 opmv"><button class="btn" data-act="opmove" data-dx="-1">← Izquierda</button><button class="btn" data-act="opmove" data-dx="1">Derecha →</button></div>' +
+    '<div class="row gap8 opmv"><button class="btn" data-act="opmove" data-dy="1">↑ Subir</button><button class="btn" data-act="opmove" data-dy="-1">↓ Bajar</button></div>' +
+    '<p class="note gap8">Izquierda y derecha como la ves desde dentro del cuarto. Muro de ' + fmt(e.len) + ' m.</p>' +
+    '<div class="row gap12"><button class="btn d" data-act="delop">Quitar</button>' + (UI.tab === 'diseno' ? '<button class="btn" data-act="opdone">Listo</button>' : '') + '</div>');
+}
+/* lámparas empotradas: cuántas, dónde y color de luz */
+function lampCard(){
+  var cs = S.cs, h = '<label style="display:block"><input type="checkbox" data-fld="cs.spots"' + (cs.spots ? ' checked' : '') + '> Lámparas empotradas</label>';
+  if (cs.spots){
+    var LP = lampsOf(S), n = LP.length, cust = !!(cs.lamps && cs.lamps.length), auto = lampAuto(S);
+    h += '<p class="sub gap12">Cuántas lámparas</p><div class="chips gap8">' + [[0, 'Auto (' + auto + ')'], [4, '4'], [6, '6'], [8, '8'], [9, '9'], [12, '12'], [16, '16']].map(function(c){ var on = !cust && ((c[0] === 0 && !cs.nLamps) || c[0] === cs.nLamps); return '<button class="' + (on ? 'on' : '') + '" data-act="lampn" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
+    h += '<p class="sub gap12">Color de la luz</p><div class="row gap8">' + [['frio', 'Fría'], ['neutro', 'Neutra'], ['calido', 'Cálida']].map(function(t){ return '<button class="btn sm' + ((cs.temp || 'neutro') === t[0] ? ' p' : '') + '" data-act="lampk" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    var ls = UI.lampSel;
+    if (ls != null && LP[ls]){
+      h += '<div class="objsel gap12"><b>Lámpara ' + (ls + 1) + ' de ' + n + '</b><span>' + fmt(LP[ls].x) + ', ' + fmt(LP[ls].y) + '</span>' + stepRow() + arrows4('lampmove') + '<div class="row gap8"><button class="btn d" data-act="lampdel">Quitar esta</button><button class="btn" data-act="lampsel" data-v="">Listo</button></div></div>';
+    }
+    h += '<div class="row gap12"><button class="btn" data-act="lampadd">Agregar lámpara</button>' + (cust ? '<button class="btn" data-act="lampn" data-v="' + (cs.nLamps || 0) + '">Acomodar parejo</button>' : '') + '</div>';
+    h += '<p class="note gap8">' + n + ' lámpara' + (n === 1 ? '' : 's') + (cust ? ' (acomodadas a mano)' : '') + '. Toca una lámpara en el 3D para moverla o quitarla. Va en plafón liso y en cajillo.</p>';
+  }
+  return sec('Iluminación del plafón', h);
 }
 function furnCatalog(){
   return sec('Muebles', '<div class="fgrid">' + FURN.map(function(it){ return '<button class="fi" data-act="addfurn" data-k="' + it.id + '"><b>' + esc(it.n) + '</b><span>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</span></button>'; }).join('') + '</div>');
@@ -3669,9 +3777,9 @@ function objCard(){
   var O = T.objs; if (!T.meshG || !O || !O.length) return '';
   var sel = UI.selObj, h = '', nOff = O.filter(function(o){ return objOff(o.id); }).length;
   var so = sel && O.filter(function(o){ return o.id === sel; })[0];
-  if (so){ var off = objOff(so.id); h += '<div class="objsel"><b>' + esc(so.name) + '</b><span>' + fmt(Math.max(so.w, so.d)) + ' × ' + fmt(so.h) + ' m</span><div class="row gap8"><button class="btn' + (off ? ' p' : ' d') + '" data-act="objtog" data-id="' + so.id + '">' + (off ? 'Volver a poner' : 'Quitar en la remodelación') + '</button><button class="btn" data-act="objsel" data-id="">Listo</button></div></div>'; }
+  if (so){ var off = objOff(so.id); h += '<div class="objsel"><b>' + esc(so.name) + '</b><span>' + fmt(Math.max(so.w, so.d)) + ' × ' + fmt(so.h) + ' m</span><div class="row gap8"><button class="btn' + (off ? ' p' : ' d') + '" data-act="objtog" data-id="' + so.id + '">' + (off ? 'Volver a poner' : 'Quitar del cuarto') + '</button><button class="btn" data-act="objsel" data-id="">Listo</button></div></div>'; }
   h += '<div class="objs">' + O.map(function(o){ var off = objOff(o.id); return '<div class="obj' + (off ? ' off' : '') + (o.id === sel ? ' on' : '') + '"><button class="lnk" data-act="objsel" data-id="' + o.id + '">' + esc(o.name) + '</button><button class="btn sm' + (off ? ' p' : '') + '" data-act="objtog" data-id="' + o.id + '">' + (off ? 'Poner' : 'Quitar') + '</button></div>'; }).join('') + '</div>';
-  h += '<p class="note gap8">' + O.length + ' objeto' + (O.length > 1 ? 's' : '') + ' del escaneo' + (nOff ? ', ' + nOff + ' se quita' + (nOff > 1 ? 'n' : '') + ' en la remodelación' : '') + '. Tócalos en el 3D o aquí. Los quitados no salen en el «después».</p>';
+  h += '<p class="note gap8">' + O.length + ' objeto' + (O.length > 1 ? 's' : '') + ' del escaneo' + (nOff ? ', ' + nOff + ' quitado' + (nOff > 1 ? 's' : '') : '') + '. Tócalos en el 3D o aquí: al quitarlos se borran de una vez. Solo el «antes» del Antes / Después los sigue mostrando.</p>';
   return sec('Objetos del cuarto', h);
 }
 function propCard(st){
@@ -3746,16 +3854,14 @@ function renderSide(){
       var e = edgeInfo(S.pts, sel.i);
       h += sec('Muro ' + (sel.i + 1), '<label class="f">Longitud (m)<input data-fld="wlen" type="number" step="0.01" inputmode="decimal" value="' + fmt(e.len) + '"></label><p class="note gap8">Al cambiarla se recorre la esquina y el cuarto se ajusta.</p><div class="row gap12"><button class="btn" data-act="addop" data-type="puerta">Agregar puerta</button><button class="btn" data-act="addop" data-type="ventana">Agregar ventana</button></div>');
     }
-    if (S.closed && sel && sel.k === 'op' && S.ops[sel.n]){
-      var o = S.ops[sel.n];
-      h += sec((o.type === 'ventana' ? 'Ventana' : 'Puerta') + '<small>muro ' + (o.wall + 1) + '</small>', '<div class="row"><label class="f">Ancho (m)<input data-fld="op.w" type="number" step="0.05" inputmode="decimal" value="' + fmt(o.w) + '"></label><label class="f">Alto (m)<input data-fld="op.h" type="number" step="0.05" inputmode="decimal" value="' + fmt(o.h) + '"></label></div><div class="row gap8"><label class="f">Antepecho (m)<input data-fld="op.sill" type="number" step="0.05" inputmode="decimal" value="' + fmt(o.sill) + '"></label><label class="f">Desde el inicio (m)<input data-fld="op.pos" type="number" step="0.05" inputmode="decimal" value="' + fmt(o.pos) + '"></label></div><div class="row gap12"><button class="btn d" data-act="delop">Quitar</button></div>');
-    }
+    if (S.closed && sel && sel.k === 'op' && S.ops[sel.n]) h += opEditor();
     if (S.closed && sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor();
     if (S.closed) h += furnCatalog();
     h += sec('', '<details><summary>Importar un escaneo</summary><div><p class="note">Escanea con la app CLC Scan (iPhone con LiDAR) y sube el archivo .clcscan: trae paredes, puertas, ventanas y muebles. También acepta GLB u OBJ de Polycam.</p><input type="file" id="scanFile" accept=".json,.clcscan,.clcmesh,.glb,.gltf,.obj" class="gap8" style="width:100%;font-size:13px;margin-top:8px">' + (UI.scan ? '<div class="nums gap12"><div><b>' + fmt(UI.scan.x) + '</b><span>m en X</span></div><div><b>' + fmt(UI.scan.z) + '</b><span>m en Z</span></div><div><b>' + fmt(UI.scan.y) + '</b><span>m de alto</span></div></div>' + (UI.scan.fp ? '<div class="row"><button class="btn p" data-act="scanfp">Usar la forma del cuarto (' + UI.scan.fp.length + ' esquinas)</button></div><div class="row gap8"><button class="btn" data-act="scanroom">Solo rectángulo</button></div>' : '<div class="row"><button class="btn p" data-act="scanroom">Crear cuarto con esto</button></div>') + '<div class="row gap8"><button class="btn" data-act="scanrot">Eje Z hacia arriba</button><button class="btn d" data-act="scanrm">Quitar</button></div>' : '') + '</div></details>');
   } else if (UI.tab === 'diseno'){
     if (S.closed) h += stageBar();
-    if (S.closed && stageOf(S) === 'levantamiento') h += surveyCard();
+    if (S.closed && sel && sel.k === 'op' && S.ops[sel.n]) h += opEditor();
+    if (S.closed && stageOf(S) === 'levantamiento'){ if (sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor(); h += surveyCard(); }
     if (!S.closed || stageOf(S) !== 'diseno'){ h += meshCard(); if (S.closed) h += objCard(); }
     if (!S.closed) h += sec('Diseño', '<p class="note">Primero crea el cuarto en Planta; aquí lo vas a ver en 3D y le cambias los acabados.</p>');
     else if (stageOf(S) === 'levantamiento') {}
@@ -3769,9 +3875,9 @@ function renderSide(){
         h += finishPicker(s3);
         if (s3.t === 'ceil' && S.cs.type === 'cajillo'){
           var cb = '<div class="row"><label class="f">Caída (cm)<input data-fld="cs.drop" type="number" step="1" inputmode="numeric" value="' + Math.round(S.cs.drop * 100) + '"></label><label class="f">Ceja (cm)<input data-fld="cs.width" type="number" step="5" inputmode="numeric" value="' + Math.round(S.cs.width * 100) + '"></label></div><label class="gap12" style="display:block"><input type="checkbox" data-fld="cs.led"' + (S.cs.led ? ' checked' : '') + '> Tira LED indirecta</label>';
-          cb += '<label class="gap8" style="display:block"><input type="checkbox" data-fld="cs.spots"' + (S.cs.spots ? ' checked' : '') + '> Luces empotradas</label>';
           h += sec('Medidas del cajillo', cb);
         }
+        if (s3.t === 'ceil') h += lampCard();
         h += '<div class="row" style="padding:0 18px"><button class="btn" data-act="sel0">← Ver todos</button></div>';
       }
       if (T.meshG) h += meshCard() + objCard();
@@ -4030,7 +4136,16 @@ function onSideClick(e){
   else if (a === 'frot'){ checkpoint(); var f = S.furn[UI.sel.n]; f.r = ((f.r + Math.PI / 2) % (Math.PI * 2)); changed(); }
   else if (a === 'fdup'){ checkpoint(); var f0 = S.furn[UI.sel.n]; S.furn.push({k: f0.k, x: f0.x + 0.3, y: f0.y + 0.3, r: f0.r}); UI.sel = {k: 'furn', n: S.furn.length - 1}; changed(); }
   else if (a === 'fdel'){ checkpoint(); S.furn.splice(UI.sel.n, 1); UI.sel = null; changed(); }
-  else if (a === 'fmove'){ checkpoint(); var f1 = S.furn[UI.sel.n]; f1.x += parseFloat(b.dataset.dx); f1.y += parseFloat(b.dataset.dy); changed(); }
+  else if (a === 'fmove'){ checkpoint(); var f1 = S.furn[UI.sel.n]; f1.x = Math.round((f1.x + parseFloat(b.dataset.dx) * mstep()) * 1000) / 1000; f1.y = Math.round((f1.y + parseFloat(b.dataset.dy) * mstep()) * 1000) / 1000; changed(); }
+  else if (a === 'mstep'){ UI.mstep = parseFloat(b.dataset.v) || 0.01; renderSide(); }
+  else if (a === 'opmove'){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); var om = S.ops[UI.sel.n], st = mstep(); if (b.dataset.dx) om.pos = Math.round((om.pos + parseFloat(b.dataset.dx) * st) * 1000) / 1000; if (b.dataset.dy) om.sill = Math.max(0, Math.round((om.sill + parseFloat(b.dataset.dy) * st) * 1000) / 1000); changed(); } }
+  else if (a === 'opdone'){ UI.sel = null; renderSide(); }
+  else if (a === 'lampn'){ checkpoint(); S.designed = true; S.cs.spots = true; S.cs.lamps = null; S.cs.nLamps = parseInt(b.dataset.v, 10) || 0; UI.lampSel = null; changed(); toast(lampsOf(S).length + ' lámparas'); }
+  else if (a === 'lampk'){ checkpoint(); S.designed = true; S.cs.temp = b.dataset.v; changed(); toast('Luz ' + ({frio: 'fría', neutro: 'neutra', calido: 'cálida'})[b.dataset.v]); }
+  else if (a === 'lampsel'){ UI.lampSel = b.dataset.v === '' ? null : parseInt(b.dataset.v, 10); rebuild3D(); renderSide(); }
+  else if (a === 'lampadd'){ checkpoint(); S.designed = true; var LA = lampsOf(S).slice(), cz = findInside(lampZone(S)); LA.push({x: Math.round(cz.x * 100) / 100, y: Math.round(cz.y * 100) / 100}); S.cs.lamps = LA; UI.lampSel = LA.length - 1; changed(); toast('Lámpara agregada: muévela con las flechas'); }
+  else if (a === 'lampdel'){ if (UI.lampSel != null){ checkpoint(); var LD = lampsOf(S).slice(); LD.splice(UI.lampSel, 1); S.cs.lamps = LD; if (!LD.length){ S.cs.spots = false; S.cs.lamps = null; } UI.lampSel = null; changed(); } }
+  else if (a === 'lampmove'){ if (UI.lampSel != null){ var LM = lampsOf(S).slice(), lp = LM[UI.lampSel]; if (lp){ checkpoint(); var np = {x: Math.round((lp.x + parseFloat(b.dataset.dx) * mstep()) * 1000) / 1000, y: Math.round((lp.y + parseFloat(b.dataset.dy) * mstep()) * 1000) / 1000}; if (!pip(np, S.pts)){ toast('Ahí ya es fuera del cuarto'); return; } LM[UI.lampSel] = np; S.cs.lamps = LM; changed(); } } }
   else if (a === 'undopt'){ checkpoint(); S.pts.pop(); S.walls.pop(); changed(false); }
   else if (a === 'close') closeRoom();
   else if (a === 'redraw'){ checkpoint(); S.pts = []; S.closed = false; S.ops = []; S.walls = []; S.furn = []; UI.sel = null; setMode('draw'); fitPlan(); changed(); }
@@ -4062,7 +4177,7 @@ function onSideClick(e){
   else if (a === 'meshmode'){ T.meshMode = b.dataset.id; applyMeshMode(); renderSide(); }
   else if (a === 'meshflip'){ flipMesh(); }
   else if (a === 'objsel'){ UI.selObj = id || null; if (id && T.meshG && meshModeNow() === 'scan'){ T.meshMode = 'model'; applyMeshMode(); } objHighlight(); renderSide(); }
-  else if (a === 'objtog'){ checkpoint(); S.objOff = S.objOff || {}; if (S.objOff[id]) delete S.objOff[id]; else S.objOff[id] = 1; if (S.objOff[id] && UI.selObj === id && meshModeNow() !== 'real') UI.selObj = null; changed(); toast(S.objOff[id] ? 'Se quita en la remodelación' : 'Se queda'); }
+  else if (a === 'objtog'){ checkpoint(); S.objOff = S.objOff || {}; if (S.objOff[id]) delete S.objOff[id]; else S.objOff[id] = 1; if (S.objOff[id] && UI.selObj === id) UI.selObj = null; if (S.objOff[id] && T.meshG && meshModeNow() === 'scan' && T.real){ T.meshMode = 'real'; applyMeshMode(); } changed(); toast(S.objOff[id] ? 'Objeto quitado' : 'Objeto de vuelta'); }
   else if (a === 'meshrm'){ removeMeshLayer(); renderSide(); }
   else if (a === 'scanrot'){ if (T.scanG){ T.scanG.rotation.x = T.scanG.rotation.x ? 0 : -Math.PI / 2; T.scanG.updateMatrixWorld(true); measureScan(); } }
   else if (a === 'scanrm'){ T.scanG = null; UI.scan = null; renderSide(); }
