@@ -279,6 +279,11 @@ html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}i
 .stg.done i{background:var(--mare-l);border-color:var(--mare);color:var(--mare-d)}
 .stg:disabled{opacity:.5}
 .btn.big{padding:13px 16px;font-size:15px;width:100%}
+.zrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;margin-top:6px;border:1px solid var(--galv2);border-radius:10px;background:#fff}
+.zrow>input{flex:1;min-width:0;padding:7px 8px;border:1px solid var(--galv);border-radius:8px;font-size:15px}
+.zrow>span{font-size:13px;opacity:.7}
+.zrow.off{opacity:.55;background:repeating-linear-gradient(135deg,#fff 0 8px,#f1ece4 8px 16px)}
+.zrow .zc{flex-basis:100%;margin:0}
 .objs{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}
 .obj{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:9px}
 .obj.on{background:#fff3d6}.obj.off .lnk{color:#8a979e;text-decoration:line-through}
@@ -598,11 +603,77 @@ var FURN = [
   {id:'columna', n:'Columna', w:0.3, d:0.3, h:2.6},
   {id:'trabe', n:'Trabe', w:2.0, d:0.25, h:0.3, top:1},
   {id:'muro', n:'Muro divisorio', w:2.0, d:0.12, h:2.6},
-  {id:'ceja', n:'Ceja', w:0.9, d:0.12, h:0.4, top:1}
+  {id:'ceja', n:'Ceja', w:0.9, d:0.12, h:0.4, top:1},
+  {id:'mod', n:'Mueble a la medida', w:2.0, d:0.6, h:2.4}
 ];
+/* ---------- muebles a la medida CLC (clóset, centro de entretenimiento, cocina, alacena, baño, taller, almacenamiento) ---------- */
+var MODT = {
+  closet: {n: 'Clóset', d: 0.6, max: 6, q: {p: 2, ropa: 'mitad', caj: 1, zap: 1, pue: 'abatibles', led: 1}},
+  ent: {n: 'Centro de entretenimiento', d: 0.45, max: 3.6, q: {tv: 65, lat: 1, panel: 'lambrin', led: 1}},
+  cocina: {n: 'Cocina', d: 0.6, max: 6, q: {est: 1, tar: 1, ref: 1, alto: 1, caj: 1}},
+  alacena: {n: 'Alacena', d: 0.45, max: 2.4, q: {pue: 'abatibles', led: 0}},
+  bano: {n: 'Mueble de baño', d: 0.5, max: 2.0, q: {lav: 1, esp: 1, alto: 0}},
+  taller: {n: 'Taller', d: 0.7, max: 4, q: {peg: 1, rep: 1}},
+  almacen: {n: 'Almacenamiento', d: 0.45, max: 4, q: {pue: 'sin', led: 0}}
+};
+var MODFIN = [['roble', 'Roble', '#b48a5a'], ['nogal', 'Nogal', '#6a4429'], ['claro', 'Encino claro', '#cfae84'], ['blanco', 'Blanco', '#f1efe9'], ['gris', 'Gris', '#8d9092'], ['negro', 'Negro', '#2b2622'], ['verde', 'Verde salvia', '#7d8f78']];
+var MODN = {colgar: 'Colgar', colgar2: 'Doble barra', repisas: 'Repisas', cajones: 'Cajones', zapatera: 'Zapatera', tv: 'Pantalla', puertas: 'Puertas', tarja: 'Tarja', estufa: 'Estufa', refri: 'Refrigerador', lavabo: 'Lavabo', banco: 'Banco de trabajo', alacena: 'Alacena'};
+var MODOPT = {closet: ['colgar', 'colgar2', 'repisas', 'cajones', 'zapatera'], ent: ['repisas', 'tv', 'cajones', 'puertas'], cocina: ['puertas', 'cajones', 'tarja', 'estufa', 'refri'], alacena: ['alacena', 'repisas', 'cajones'], bano: ['lavabo', 'cajones', 'puertas'], taller: ['banco', 'repisas', 'cajones'], almacen: ['repisas', 'puertas', 'cajones']};
+function modGen(f){ // arma los módulos según la entrevista y el ancho
+  var q = f.q || {}, W = f.w, L = [], i;
+  function fill(list){ var fixed = 0, flex = 0; list.forEach(function(m){ if (m.fix) fixed += m.w; else flex += m.w; }); var k = flex ? (W - fixed) / flex : 1; list.forEach(function(m){ if (!m.fix) m.w = m.w * k; m.w = Math.round(m.w * 1000) / 1000; delete m.fix; }); return list; }
+  if (f.mt === 'closet'){
+    var n = Math.max(1, Math.round(W / 0.8)), side = [];
+    if (q.zap) side.push('zapatera'); for (i = 0; i < (q.caj | 0); i++) side.push('cajones');
+    var r = Math.max(1, n - side.length), hang = [];
+    for (i = 0; i < r; i++){ var t = q.ropa === 'dobl' ? (i === 0 ? 'colgar2' : 'repisas') : q.ropa === 'colg' ? (r >= 3 && i === r - 1 ? 'repisas' : (i === 1 ? 'colgar2' : 'colgar')) : (i % 2 ? 'repisas' : 'colgar'); hang.push(t); }
+    if (q.p >= 2 && r >= 2 && hang.filter(function(x){ return /colgar/.test(x); }).length < 2) hang[1] = 'colgar';
+    var hl = hang.slice(0, Math.ceil(hang.length / 2)), hr = hang.slice(Math.ceil(hang.length / 2));
+    hl.concat(side.filter(function(x){ return x === 'cajones'; }), hr, side.filter(function(x){ return x === 'zapatera'; })).slice(0, Math.max(1, n)).forEach(function(t){ L.push({t: t, w: 1}); });
+  } else if (f.mt === 'ent'){
+    var tw = ({55: 1.23, 65: 1.45, 75: 1.68, 85: 1.9})[q.tv] || 1.45, cw = Math.min(W, tw + 0.3);
+    if (q.lat && W - cw >= 0.6){ L = [{t: 'repisas', w: 1}, {t: 'tv', w: cw, fix: 1}, {t: 'repisas', w: 1}]; } else L = [{t: 'tv', w: 1}];
+  } else if (f.mt === 'cocina'){
+    if (q.ref) L.push({t: 'refri', w: 0.8, fix: 1}); L.push({t: 'puertas', w: 0.6});
+    if (q.tar) L.push({t: 'tarja', w: 0.8, fix: 1}); for (i = 0; i < Math.max(0, q.caj | 0); i++) L.push({t: 'cajones', w: 0.6});
+    if (q.est) L.push({t: 'estufa', w: 0.76, fix: 1}); L.push({t: 'puertas', w: 0.6});
+    var fx = L.reduce(function(a, m){ return a + (m.fix ? m.w : 0); }, 0), extra = Math.floor((W - fx - 0.6 * L.filter(function(m){ return !m.fix; }).length) / 0.6);
+    for (i = 0; i < extra && i < 6; i++) L.splice(L.length - 1, 0, {t: 'puertas', w: 0.6});
+    while (fx > W - 0.3 && L.some(function(m){ return m.fix; })){ var ix = -1; L.forEach(function(m, j){ if (m.fix && m.t === 'refri') ix = j; }); if (ix < 0) L.forEach(function(m, j){ if (m.fix && ix < 0) ix = j; }); fx -= L[ix].w; L.splice(ix, 1); }
+  } else if (f.mt === 'bano'){
+    if (q.lav >= 2 && W >= 1.4) L = [{t: 'lavabo', w: 1}, {t: 'cajones', w: 0.6}, {t: 'lavabo', w: 1}]; else if (W >= 1.0) L = [{t: 'lavabo', w: 1.6}, {t: 'cajones', w: 1}]; else L = [{t: 'lavabo', w: 1}];
+  } else {
+    var tt = f.mt === 'taller' ? 'banco' : f.mt === 'alacena' ? 'alacena' : 'repisas', tg = f.mt === 'taller' ? 1.1 : f.mt === 'alacena' ? 0.6 : 0.9, nn = Math.max(1, Math.round(W / tg));
+    for (i = 0; i < nn; i++) L.push({t: tt, w: 1});
+  }
+  return fill(L);
+}
+function modFit(P, wi, mt){ // ancho libre más grande del muro (sin puertas ni ventanas bajas) y su centro
+  var e = edgeInfo(P.pts, wi), cuts = P.ops.filter(function(o){ return o.wall === wi && (o.type === 'puerta' || o.sill < (mt === 'closet' || mt === 'alacena' || mt === 'almacen' || mt === 'ent' ? 2.0 : 0.9)); }).map(function(o){ return [o.pos - o.w / 2 - 0.08, o.pos + o.w / 2 + 0.08]; }).sort(function(a, b){ return a[0] - b[0]; });
+  var segs = [], cur = 0.02; cuts.forEach(function(c){ if (c[0] > cur) segs.push([cur, c[0]]); cur = Math.max(cur, c[1]); }); if (e.len - 0.02 > cur) segs.push([cur, e.len - 0.02]);
+  var best = segs.sort(function(a, b){ return (b[1] - b[0]) - (a[1] - a[0]); })[0]; if (!best) return null;
+  var w = Math.min(best[1] - best[0], MODT[mt].max); if (mt === 'bano') w = Math.min(w, 1.2); if (mt === 'ent') w = Math.min(w, 3.2);
+  return {e: e, t: (best[0] + best[1]) / 2, w: Math.round(w * 100) / 100};
+}
+function newMod(P, wi, mt){
+  var ft = modFit(P, wi, mt); if (!ft || ft.w < 0.45) return null; var T0 = MODT[mt], e = ft.e, q = {}, k;
+  for (k in T0.q) q[k] = T0.q[k];
+  var h = mt === 'closet' || mt === 'alacena' || mt === 'almacen' ? Math.min(2.6, P.H - 0.02) : mt === 'ent' ? Math.min(2.4, P.H - 0.1) : mt === 'cocina' ? Math.min(2.2, P.H - 0.1) : mt === 'bano' ? 1.95 : 2.1;
+  var f = {k: 'mod', mt: mt, w: ft.w, d: T0.d, h: Math.round(h * 100) / 100, q: q, fin: mt === 'bano' ? 'nogal' : mt === 'taller' ? 'claro' : mt === 'cocina' ? 'blanco' : 'roble', open: 1, label: T0.n + ' a la medida', wall: wi};
+  f.r = Math.atan2(e.nx, e.ny); f.x = e.a.x + e.ux * ft.t + e.nx * (f.d / 2 + 0.01); f.y = e.a.y + e.uy * ft.t + e.ny * (f.d / 2 + 0.01);
+  f.mods = modGen(f); return f;
+}
+function modArea(f){ // m² de tablero aproximados (cuerpo, repisas, frentes) → hojas de 1.22 × 2.44
+  var n = (f.mods || []).length, h = f.h, d = f.d, W = f.w, a;
+  if (f.mt === 'cocina') a = (n + 1) * 0.86 * d + 2 * W * d + W * 0.86 + W * 0.86 + (f.q.alto ? (n + 1) * 0.7 * 0.35 + 2 * W * 0.35 + W * 0.7 * 2 : 0);
+  else if (f.mt === 'ent') a = W * 0.5 * 2 + W * d * 2 + 4 * 0.5 * d + (f.q.panel !== 'no' ? W * Math.min(2.2, h) : 0) + (f.q.lat ? 6 * 0.6 * 0.3 : 0);
+  else if (f.mt === 'bano') a = W * 0.55 * 2 + W * d * 2 + (n + 1) * 0.55 * d;
+  else a = (n + 1) * h * d + 2 * W * d + W * h + (f.q && f.q.pue !== 'sin' ? W * h : 0) + n * 4 * (W / Math.max(1, n)) * d;
+  return {m2: Math.round(a * 10) / 10, hojas: Math.ceil(a * 1.15 / 2.9768)};
+}
 var NOOVER = {tapete: 1, cuadro: 1, cortina: 1, trabe: 1, ceja: 1, muro: 1};
 var STRUCT = {columna: 1, trabe: 1, muro: 1, ceja: 1}; // partes del cuarto (no son muebles)
-var WALLY = {columna: 1, trabe: 1, sofa: 1, cama: 1, ropero: 1, tv: 1, escritorio: 1, librero: 1, buro: 1, cuadro: 1, cortina: 1};
+var WALLY = {mod: 1, columna: 1, trabe: 1, sofa: 1, cama: 1, ropero: 1, tv: 1, escritorio: 1, librero: 1, buro: 1, cuadro: 1, cortina: 1};
 function furnGet(id){ for (var i = 0; i < FURN.length; i++) if (FURN[i].id === id) return FURN[i]; return null; }
 
 /* ---------- geometría ---------- */
@@ -818,15 +889,72 @@ function snapFurn(P, f){ // imán: si queda a menos de 15 cm de un muro, se pega
   f.r = th; f.x = e0.a.x + e0.ux * t0 + e0.nx * (hd + 0.02); f.y = e0.a.y + e0.uy * t0 + e0.ny * (hd + 0.02);
   return true;
 }
+/* ---------- zonas de la remodelación: cortes a lo largo del cuarto; una zona omitida no se cotiza ---------- */
+function zoneList(P){
+  var Z = P.zones; if (!Z || !Z.cuts || !P.closed || P.pts.length < 3) return [];
+  var b = bbox(P.pts), ax = Z.ax === 'y' ? 'y' : 'x', lo = ax === 'x' ? b.x0 : b.y0, hi = ax === 'x' ? b.x1 : b.y1, B = [lo].concat(Z.cuts.slice().sort(function(a, c){ return a - c; })).concat([hi]), out = [];
+  var nrm = ax === 'x' ? {x: 1, y: 0} : {x: 0, y: 1}, O = {x: 0, y: 0};
+  for (var i = 0; i < B.length - 1; i++){
+    var p = clipHalf(P.pts, O, nrm, B[i], false); p = p && clipHalf(p, O, nrm, B[i + 1], true);
+    out.push({i: i, n: (Z.names && Z.names[i]) || 'Zona ' + (i + 1), off: !!(Z.off && Z.off[i]), a: B[i], b: B[i + 1], poly: p, area: p ? polyArea(p) : 0});
+  }
+  return out;
+}
+function zoneOfPoint(P, p){ var L = zoneList(P); for (var i = 0; i < L.length; i++){ var v = P.zones.ax === 'y' ? p.y : p.x; if (v >= L[i].a - 1e-6 && v <= L[i].b + 1e-6) return L[i]; } return null; }
+function zonesSplit(P, n){ // n zonas iguales a lo largo del lado largo
+  if (n < 2){ P.zones = null; return; } var b = bbox(P.pts), ax = (b.x1 - b.x0) >= (b.y1 - b.y0) ? 'x' : 'y', lo = ax === 'x' ? b.x0 : b.y0, L = ax === 'x' ? b.x1 - b.x0 : b.y1 - b.y0, cuts = [];
+  for (var i = 1; i < n; i++) cuts.push(Math.round((lo + L * i / n) * 100) / 100);
+  P.zones = {ax: ax, cuts: cuts, names: [], off: []};
+}
+/* ---------- diseño por giro: propuesta de muros y muebles para un local vacío ---------- */
+var GIROS = [['locales', 'Locales en renta'], ['oficina', 'Oficina'], ['lavanderia', 'Lavandería'], ['consultorio', 'Consultorio'], ['cafeteria', 'Cafetería']];
+function giroLayout(P, giro){
+  var b = bbox(P.pts), ax = (b.x1 - b.x0) >= (b.y1 - b.y0) ? 'x' : 'y', L = ax === 'x' ? b.x1 - b.x0 : b.y1 - b.y0, Wd = ax === 'x' ? b.y1 - b.y0 : b.x1 - b.x0, F = [], names = [], cuts = [];
+  function W2(t, s){ return ax === 'x' ? {x: b.x0 + t, y: b.y0 + s} : {x: b.x0 + s, y: b.y0 + t}; }
+  var dT = ax === 'x' ? {x: 1, y: 0} : {x: 0, y: 1}, dS = ax === 'x' ? {x: 0, y: 1} : {x: 1, y: 0};
+  function rOf(d){ return Math.atan2(-d.y, d.x); }
+  function wall(t, s, dir, gapFrom, gapW){ // muro que cruza el cuarto por (t,s) en la dirección dir; hueco de puerta opcional
+    var c = W2(t, s), segs = clipLine(P.pts, c, dir, Math.max(L, Wd) + 1); if (!segs.length) return;
+    var sg = segs.sort(function(a, z){ return Math.hypot(z[1].x - z[0].x, z[1].y - z[0].y) - Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y); })[0], A = sg[0], B = sg[1], len = Math.hypot(B.x - A.x, B.y - A.y), pieces = [[0, len]];
+    if (gapW){ var g0 = Math.max(0.1, Math.min(len - gapW - 0.1, gapFrom === 'end' ? len - gapW - 0.15 : 0.15)); pieces = [[0, g0], [g0 + gapW, len]]; }
+    pieces.forEach(function(pc){ var l = pc[1] - pc[0]; if (l < 0.25) return; var m = (pc[0] + pc[1]) / 2; F.push({k: 'muro', x: A.x + dir.x * m, y: A.y + dir.y * m, r: rOf(dir), w: Math.round(l * 100) / 100, d: 0.1, h: P.H, giro: 1}); });
+  }
+  function put(k, t, s, along, o){ var c = W2(t, s), f = {k: k, x: c.x, y: c.y, r: along ? rOf(dT) : rOf(dS), giro: 1}; for (var kk in (o || {})) f[kk] = o[kk]; if (furnCorners(f).every(function(p){ return pip(p, P.pts); })) F.push(f); return f; }
+  if (giro === 'locales'){
+    var nL = Math.max(2, Math.min(4, Math.floor(L / 3.5)));
+    for (var i = 1; i < nL; i++){ var tc = L * i / nL; wall(tc, Wd / 2, dS); cuts.push(tc); }
+    for (i = 0; i < nL; i++){ var t0 = L * i / nL; names.push('Local ' + (i + 1)); if (Wd >= 4){ var bw = W2(t0 + 0.65, Wd - 1.5); F.push({k: 'muro', x: bw.x, y: bw.y, r: rOf(dT), w: 1.3, d: 0.1, h: P.H, giro: 1}); var bs = W2(t0 + 1.3, Wd - 0.375); F.push({k: 'muro', x: bs.x, y: bs.y, r: rOf(dS), w: 0.75, d: 0.1, h: P.H, giro: 1}); } }
+  } else if (giro === 'oficina'){
+    var tp = L >= 6 ? L - 3 : L * 0.55; wall(tp, Wd / 2, dS, 'end', 0.9); cuts.push(tp); names.push('Recepción y área abierta', 'Privado');
+    put('escritorio', tp + (L - tp) / 2, 0.6, true); put('silla', tp + (L - tp) / 2, 1.3, true); put('librero', L - 0.25, Wd / 2, false);
+    put('escritorio', 2.4, 0.5, true, {label: 'Recepción'});
+    for (var tt = 3.2; tt < tp - 0.9; tt += 1.9) for (var ss = Wd * 0.45; ss < Wd - 0.6; ss += 1.7){ put('escritorio', tt, ss, true); put('silla', tt, ss + 0.65, true); }
+  } else if (giro === 'lavanderia'){
+    var tb = L - 1.8; wall(tb, Wd / 2, dS, 'end', 0.9); cuts.push(1.8, tb); names.push('Atención', 'Lavado', 'Bodega y máquinas');
+    put('escritorio', 0.9, Wd / 2, false, {label: 'Mostrador', w: Math.min(2.4, Wd - 1)});
+    for (var tl = 2.2, li = 0; tl < tb - 0.4; tl += 0.75, li++) put('objeto', tl, 0.4, true, {label: li % 2 ? 'Secadora' : 'Lavadora', w: 0.7, d: 0.7, h: 0.95});
+    if (Wd > 3.2) put('mesa', (1.8 + tb) / 2, Wd * 0.62, true, {label: 'Mesa de doblado', w: Math.min(2.4, (tb - 1.8) * 0.5), d: 0.9});
+  } else if (giro === 'consultorio'){
+    var tr = Math.min(3, L * 0.33), tbn = L - 1.6; wall(tr, Wd / 2, dS, 'end', 0.9); wall(tbn, Wd / 2, dS, 'end', 0.8); cuts.push(tr, tbn); names.push('Recepción y espera', 'Consultorio', 'Baño');
+    put('escritorio', tr - 0.6, Wd / 2, false, {label: 'Recepción'}); put('sofa', 1.0, 0.5, true, {label: 'Sala de espera'});
+    put('escritorio', tr + 1.0, 0.5, true); put('silla', tr + 1.0, 1.15, true); put('objeto', (tr + tbn) / 2 + 0.5, Wd - 0.5, true, {label: 'Camilla', w: 1.9, d: 0.7, h: 0.75});
+  } else if (giro === 'cafeteria'){
+    var tk = L - 2.2; cuts.push(tk); names.push('Salón', 'Barra y cocina');
+    put('escritorio', tk + 0.4, Wd / 2, false, {label: 'Barra', w: Math.min(Wd - 1.2, 3.5), d: 0.6, h: 1.05});
+    for (var tm = 1.2; tm < tk - 0.8; tm += 1.9) for (var sm = 1.1; sm < Wd - 0.8; sm += 1.9) put('mesa', tm, sm, true, {label: 'Mesa', w: 0.9, d: 0.9});
+  }
+  return {furn: F, zones: cuts.length ? {ax: ax, cuts: cuts.map(function(t){ return Math.round(((ax === 'x' ? b.x0 : b.y0) + t) * 100) / 100; }), names: names, off: []} : null};
+}
 function quantities(P){
   var n = P.pts.length, q = {area: 0, perim: 0, walls: [], floor: P.floor, ceil: P.ceil, opsArea: 0, cajillo: null};
   if (!P.closed || n < 3) return q;
   q.area = polyArea(P.pts); q.perim = perim(P.pts);
+  q.areaOff = zoneList(P).reduce(function(a, z){ return a + (z.off ? z.area : 0); }, 0);
   for (var i = 0; i < n; i++){
-    var e = edgeInfo(P.pts, i), gross = e.len * P.H, od = 0;
+    var e = edgeInfo(P.pts, i), gross = e.len * P.H, od = 0, zo = P.zones ? zoneOfPoint(P, {x: e.mx, y: e.my}) : null;
     P.ops.forEach(function(o){ if (o.wall === i) od += o.w * o.h; });
     q.opsArea += od;
-    q.walls.push({i: i, len: e.len, gross: gross, open: od, net: gross - od, mat: P.walls[i] || 'pared_blanco'});
+    q.walls.push({i: i, len: e.len, gross: gross, open: od, net: zo && zo.off ? 0 : gross - od, off: !!(zo && zo.off), mat: P.walls[i] || 'pared_blanco'});
   }
   if (P.cs.type === 'cajillo'){
     var ip = offsetPoly(P.pts, P.cs.width);
@@ -839,7 +967,7 @@ function quantities(P){
 function materials(P){
   var q = quantities(P), R = [], i;
   if (!P.closed) return R;
-  var SHEET = 1.22 * 2.44, STOCK = 3.05, area = q.area, per = q.perim;
+  var SHEET = 1.22 * 2.44, STOCK = 3.05, area = Math.max(0, q.area - (q.areaOff || 0)), per = q.perim;
   function row(g, c, qty, u, nota){ R.push({g: g, c: c, q: qty, u: u, n: nota || ''}); }
   var plafArea = area + (q.cajillo ? q.cajillo.ml * P.cs.drop : 0);
   // plafón: sistema de tablaroca
@@ -885,6 +1013,20 @@ function materials(P){
   row('Piso', 'Rodapié', +(per - doors).toFixed(1), 'ml', 'perímetro menos puertas');
   var puertas = P.ops.filter(function(o){ return o.type === 'puerta'; }).length, vent = P.ops.length - puertas;
   if (puertas) row('Vanos', 'Puertas', puertas, 'pzas'); if (vent) row('Vanos', 'Ventanas', vent, 'pzas');
+  // iluminación y servicios especiales del plafón
+  var cs = P.cs || {};
+  if (cs.spots){ var nl = lampsOf(P).length; if (nl) row('Iluminación', 'Lámpara empotrable LED ' + (({frio: 'luz fría 6500 K', calido: 'luz cálida 3000 K'})[cs.temp] || 'luz neutra 4000 K'), nl, 'pzas'); }
+  var ledMl = 0; if (cs.type === 'cajillo' && cs.led && q.cajillo) ledMl += q.cajillo.ml * (cs.ledPos === 'ambos' ? 2 : 1); if (cs.ledLiso) ledMl += per;
+  if (ledMl > 0.1) row('Iluminación', 'Tira LED ' + ((typeof LED_COLS !== 'undefined' && (LED_COLS.filter(function(c){ return c[0] === (cs.ledCol || 'calido'); })[0] || [])[1]) || '').toLowerCase() + (cs.ledCol === 'rgb' ? ' con controlador' : ''), Math.ceil(ledMl * 1.05), 'ml', fmt0(ledMl) + ' ml + 5%');
+  var pl = profLen(P); if (pl > 0.1) row('Iluminación', 'Perfil LED de aluminio empotrado con difusor', Math.ceil(pl * 1.05), 'ml', fmt0(pl) + ' ml');
+  var wl = 0; (P.wled || []).forEach(function(k, i){ if (!k || i >= P.pts.length) return; var e = edgeInfo(P.pts, i); wl += k === 'h' ? e.len : Math.max(1, Math.floor(e.len / 0.8)) * (P.H - 0.2); }); if (wl > 0.1) row('Iluminación', 'Perfil LED en muros', Math.ceil(wl * 1.05), 'ml');
+  if (cs.stars) row('Plafón', 'Cielo estrellado de fibra óptica', +(polyArea(ceilZone(P))).toFixed(1), 'm²', 'con generador de luz');
+  if (cs.spk) row('Plafón', 'Bocina empotrable de plafón', cs.spk, 'pzas', 'con amplificador');
+  var pi = partInfo(P); if (pi) row('Plafón', 'Plafón parcial (cierre vertical)', +pi.cut.reduce(function(a, s){ return a + Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y); }, 0).toFixed(1), 'ml', 'plafón ' + fmt0(polyArea(pi.A)) + ' m², losa a la vista ' + fmt0(polyArea(pi.B)) + ' m²');
+  (P.furn || []).forEach(function(f){ if (f.k !== 'mod') return; var ma = modArea(f); row('Muebles a la medida', (f.label || 'Mueble') + ' ' + fmt0(f.w) + ' × ' + fmt0(f.h) + ' m', ma.hojas, 'hojas', fmt0(ma.m2) + ' m² de tablero, ' + (f.mods || []).length + ' módulos'); });
+  var nm = (P.furn || []).filter(function(f){ return f.k === 'muro' && !f.auto; }).reduce(function(a, f){ return a + (f.w || 2) * (f.h || P.H); }, 0);
+  if (nm > 0.1){ row('Muros nuevos', 'Muro de tablaroca (2 caras)', Math.ceil(nm * 2 * 1.1 / SHEET), 'hojas', fmt0(nm) + ' m² de muro'); row('Muros nuevos', 'Poste y canal 3.05 m', Math.ceil(nm / 0.61 / 1.2), 'piezas'); }
+  if (q.areaOff > 0.05) row('Zonas', 'Área que no entra en la obra', +q.areaOff.toFixed(1), 'm²', zoneList(P).filter(function(z){ return z.off; }).map(function(z){ return z.n; }).join(', '));
   return R;
 }
 function fmt0(x){ return Number(x).toFixed(1); }
@@ -1904,6 +2046,11 @@ function drawPlan(){
     var outer = offsetRaw(S.pts, -WT);
     g.beginPath(); S.pts.forEach(function(p, k){ var q = w2s(p.x, p.y); k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
     g.fillStyle = '#fff'; g.fill();
+    zoneList(S).forEach(function(zz, zi){ if (!zz.poly) return; g.save(); g.beginPath(); zz.poly.forEach(function(p, k){ var q = w2s(p.x, p.y); k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
+      if (zz.off){ g.fillStyle = 'rgba(160,150,135,.22)'; g.fill(); g.clip(); g.strokeStyle = 'rgba(120,110,95,.35)'; g.lineWidth = 1; for (var hx = -z.h; hx < z.w; hx += 10){ g.beginPath(); g.moveTo(hx, z.h); g.lineTo(hx + z.h, 0); g.stroke(); } }
+      else { g.fillStyle = ['rgba(14,138,140,.05)', 'rgba(240,162,59,.07)'][zi % 2]; g.fill(); }
+      g.restore(); var zb = bbox(zz.poly), zc = {x: (zb.x0 + zb.x1) / 2, y: zb.y1 - 0.3}; if (!pip(zc, zz.poly)) zc = findInside(zz.poly); var zq = w2s(zc.x, zc.y); g.fillStyle = zz.off ? '#7a6f60' : COL.mare; g.font = '600 12px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(zz.n + (zz.off ? ' · no entra' : ''), zq.x, zq.y - 14); g.font = '11px system-ui,sans-serif'; g.fillText(fmt(zz.area) + ' m²', zq.x, zq.y); g.textAlign = 'start';
+      if (zi < zoneList(S).length - 1){ var cx = zz.b, b0 = bbox(S.pts), A = S.zones.ax === 'x' ? w2s(cx, b0.y0) : w2s(b0.x0, cx), B = S.zones.ax === 'x' ? w2s(cx, b0.y1) : w2s(b0.x1, cx); g.save(); g.setLineDash([6, 5]); g.strokeStyle = COL.mare; g.lineWidth = 1.5; g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke(); g.restore(); } });
     g.beginPath();
     outer.forEach(function(p, k){ var q = w2s(p.x, p.y); k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
     S.pts.forEach(function(p, k){ var q = w2s(p.x, p.y); k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
@@ -2650,6 +2797,78 @@ function bx(gr, w, h, d, x, y, z, color, o){
 function cyl(gr, r, h, x, y, z, color, seg){ var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg || 20), sm(color)); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; gr.add(m); return m; }
 
 /* ---------- muebles (frente hacia +z), modelados con cantos redondeados y materiales reales ---------- */
+/* mueble a la medida: se arma a su tamaño real con sus módulos */
+function modFinMat(fin){ return ({roble: 'wood:roble', nogal: 'wood:nogal', claro: 'wood:claro', blanco: 'lac:#f1efe9', gris: 'lac:#8d9092', negro: 'lac:#2b2622', verde: 'lac:#7d8f78'})[fin] || 'wood:roble'; }
+function buildMod(f){
+  var g = new THREE.Group(), W = f.w, D = f.d, H = f.h, q = f.q || {}, FN = modFinMat(f.fin), IN = /^wood/.test(FN) ? FN : 'mate:#ece9e2', T0 = 0.018, z0 = -D / 2, z1 = D / 2, x = -W / 2;
+  var ledM = new THREE.MeshBasicMaterial({color: 0xfff0d8}), glw = new THREE.MeshBasicMaterial({color: 0xffd9a0, alphaMap: gradTex('lin'), transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide});
+  var HAND = 'met:negro', CLOTH = ['#2f4a6b', '#c9c2b4', '#8b2f3a', '#e8e4dc', '#3c3c3c', '#6b7f5a', '#b5835a'];
+  function P(w, h, d, cx, cy, cz, m){ return rb(g, Math.max(0.004, w), Math.max(0.004, h), Math.max(0.004, d), cx, cy, cz, m || FN, 0.002); }
+  function led(x0, x1, y, z){ if (!q.led) return; var b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.04, 0.006, 0.012), ledM); b.position.set((x0 + x1) / 2, y, z); g.add(b); var gq = new THREE.Mesh(quadGeo([[x0 + 0.02, y - 0.004, z], [x1 - 0.02, y - 0.004, z], [x1 - 0.02, y - 0.004, z0 + 0.02], [x0 + 0.02, y - 0.004, z0 + 0.02]]), glw); gq.renderOrder = 5; g.add(gq); }
+  function handle(cx, cy, cz, vert){ rb(g, vert ? 0.014 : 0.16, vert ? 0.16 : 0.014, 0.02, cx, cy, cz, HAND, 0.004); }
+  function drawers(x0, x1, y0, y1, n, zf){ var hh = (y1 - y0) / n; for (var i = 0; i < n; i++){ P(x1 - x0 - 0.006, hh - 0.006, T0, (x0 + x1) / 2, y0 + hh * (i + 0.5), zf - T0 / 2); handle((x0 + x1) / 2, y0 + hh * (i + 0.5) + hh * 0.25, zf + 0.012); } }
+  function doors(x0, x1, y0, y1, zf, kind){ var w = x1 - x0, n = w > 0.65 ? 2 : 1, dw = w / n; for (var i = 0; i < n; i++){ var cx = x0 + dw * (i + 0.5); P(dw - 0.006, y1 - y0 - 0.006, T0, cx, (y0 + y1) / 2, zf - T0 / 2); handle(n === 2 ? (i ? x0 + dw + 0.05 : x0 + dw - 0.05) : x1 - 0.05, (y0 + y1) / 2 + (y1 - y0 > 1 ? 0 : (y1 - y0) * 0.3), zf + 0.012, true); } }
+  function shelves(x0, x1, y0, y1, step, dd){ for (var y = y0 + step; y < y1 - 0.12; y += step){ P(x1 - x0 - 0.004, T0, (dd || D) - 0.03, (x0 + x1) / 2, y, z0 + ((dd || D) - 0.03) / 2 + 0.01, IN); led(x0, x1, y - T0 / 2 - 0.004, z1 - 0.05); } }
+  function clothes(x0, x1, yRod, len){ var n = Math.floor((x1 - x0 - 0.08) / 0.06); for (var i = 0; i < n; i++){ var cx = x0 + 0.06 + i * 0.06 + (i % 3) * 0.006, L = len * (0.75 + ((i * 37) % 10) / 40); P(0.035, L, 0.44, cx, yRod - 0.05 - L / 2, 0, 'fab:' + CLOTH[(i * 5 + 3) % CLOTH.length]); } }
+  function rod(x0, x1, y){ var r = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, x1 - x0 - 0.01, 12), fm('met:cromo')); r.rotation.z = Math.PI / 2; r.position.set((x0 + x1) / 2, y, 0); g.add(r); }
+  var M = f.mods || [], xs = [x]; M.forEach(function(m){ xs.push(xs[xs.length - 1] + m.w); });
+  if (f.mt === 'closet' || f.mt === 'alacena' || f.mt === 'almacen'){
+    var kick = 0.08, top = H - T0;
+    P(W, T0, D, 0, H - T0 / 2, 0); P(W, kick, T0, 0, kick / 2, z1 - 0.05, 'mate:#2b2a28'); P(W, T0, D, 0, kick + T0 / 2, 0); P(W, H, 0.006, 0, H / 2, z0 + 0.003, IN);
+    for (var s = 0; s <= M.length; s++) P(T0, H, D, Math.min(W / 2 - T0 / 2, Math.max(-W / 2 + T0 / 2, xs[s])), H / 2, 0);
+    M.forEach(function(m, i){
+      var a = xs[i] + T0 / 2, b = xs[i + 1] - T0 / 2, y0 = kick + T0;
+      if (m.t === 'colgar'){ P(b - a, T0, D - 0.03, (a + b) / 2, top - 0.3, z0 + D / 2, IN); rod(a, b, top - 0.38); if (f.open) clothes(a, b, top - 0.38, Math.min(1.1, top - 0.38 - y0 - 0.25)); P(b - a, T0, D - 0.03, (a + b) / 2, y0 + 0.3, z0 + D / 2, IN); led(a, b, top - 0.3 - T0, z1 - 0.05); }
+      else if (m.t === 'colgar2'){ var mid = y0 + (top - y0) / 2; P(b - a, T0, D - 0.03, (a + b) / 2, top - 0.3, 0, IN); rod(a, b, top - 0.38); P(b - a, T0, D - 0.03, (a + b) / 2, mid, 0, IN); rod(a, b, mid - 0.08); if (f.open){ clothes(a, b, top - 0.38, 0.75); clothes(a, b, mid - 0.08, 0.7); } led(a, b, top - 0.3 - T0, z1 - 0.05); }
+      else if (m.t === 'cajones'){ drawers(a, b, y0, y0 + 0.8, 4, z1); shelves(a, b, y0 + 0.8, top, 0.36); P(b - a, T0, D - 0.03, (a + b) / 2, y0 + 0.81, 0, IN); }
+      else if (m.t === 'zapatera'){ for (var zy = y0 + 0.12; zy < y0 + 1.1; zy += 0.2){ var sh = P(b - a, T0, D - 0.08, (a + b) / 2, zy + 0.05, 0.02, IN); sh.rotation.x = 0.28; } shelves(a, b, y0 + 1.15, top, 0.36); }
+      else shelves(a, b, y0, top, f.mt === 'alacena' ? 0.32 : 0.36);
+      if (!f.open && q.pue !== 'sin' && (q.pue === 'abatibles' || !q.pue)) doors(xs[i] + 0.002, xs[i + 1] - 0.002, kick, H, z1 + 0.002);
+    });
+    if (!f.open && q.pue === 'corredizas'){ var np = Math.max(2, Math.round(W / 1.0)), pw = W / np; for (var pi = 0; pi < np; pi++){ var pz = z1 + 0.012 + (pi % 2) * 0.026; P(pw + 0.02, H - kick - 0.01, 0.02, -W / 2 + pw * (pi + 0.5), kick + (H - kick) / 2, pz); handle(-W / 2 + pw * (pi + 0.5) + (pi % 2 ? -1 : 1) * (pw / 2 - 0.05), kick + (H - kick) / 2, pz + 0.015, true); } }
+  } else if (f.mt === 'ent'){
+    var bh = 0.5, bd = D, ph = Math.min(H, 2.4);
+    if (q.panel !== 'no'){ var pn = P(W, ph, 0.03, 0, ph / 2, z0 + 0.015, q.panel === 'lambrin' ? 'wood:nogal' : FN); if (q.panel === 'lambrin') for (var lx = -W / 2 + 0.03; lx < W / 2; lx += 0.06) P(0.02, ph, 0.012, lx, ph / 2, z0 + 0.036, 'wood:nogal'); }
+    var cz = z0 + 0.03 + bd / 2 - 0.03; P(W, 0.03, bd - 0.03, 0, bh, cz); P(W, 0.03, bd - 0.03, 0, 0.1, cz); P(0.03, bh - 0.1, bd - 0.03, -W / 2 + 0.015, (bh + 0.1) / 2, cz); P(0.03, bh - 0.1, bd - 0.03, W / 2 - 0.015, (bh + 0.1) / 2, cz);
+    M.forEach(function(m, i){ var a = xs[i], b = xs[i + 1];
+      if (m.t === 'tv'){ var tw = ({55: 1.23, 65: 1.45, 75: 1.68, 85: 1.9})[q.tv] || 1.45, th = tw * 0.5625, ty = Math.max(bh + 0.25 + th / 2, 1.15); P(tw, th, 0.035, (a + b) / 2, ty, z0 + 0.06, 'screen'); P(tw + 0.006, th + 0.006, 0.03, (a + b) / 2, ty, z0 + 0.057, 'met:negro');
+        if (q.led){ var gl = new THREE.Mesh(new THREE.PlaneGeometry(tw + 0.5, th + 0.5), new THREE.MeshBasicMaterial({color: 0xffd9a0, alphaMap: gradTex('rad'), transparent: true, opacity: 0.6, depthWrite: false})); gl.position.set((a + b) / 2, ty, z0 + 0.034); g.add(gl); }
+        drawers(a + 0.02, b - 0.02, 0.11, bh - 0.02, 1, z0 + bd); }
+      else if (m.t === 'repisas'){ for (var ry = bh + 0.45; ry < ph - 0.15; ry += 0.42){ P(b - a - 0.06, 0.035, 0.28, (a + b) / 2, ry, z0 + 0.03 + 0.14); led(a + 0.03, b - 0.03, ry - 0.02, z0 + 0.25); } doors(a + 0.02, b - 0.02, 0.11, bh - 0.02, z0 + bd); }
+      else if (m.t === 'cajones') drawers(a + 0.02, b - 0.02, 0.11, bh - 0.02, 2, z0 + bd);
+      else doors(a + 0.02, b - 0.02, 0.11, bh - 0.02, z0 + bd);
+    });
+  } else if (f.mt === 'cocina'){
+    var ch = 0.9, ct = 0.03, kk = 0.1, cd = D, uz = z0 + 0.175, uy0 = 1.45, uy1 = Math.min(H, 2.2);
+    P(W, ct, cd + 0.02, 0, ch - ct / 2, 0.01, 'lac:#e7e3dc'); P(W, kk, T0, 0, kk / 2, z1 - 0.06, 'mate:#2b2a28'); P(W, uy0 - ch, 0.01, 0, (ch + uy0) / 2, z0 + 0.005, 'lac:#f4f2ee');
+    M.forEach(function(m, i){ var a = xs[i] + 0.002, b = xs[i + 1] - 0.002, ok = true;
+      if (m.t === 'refri'){ P(b - a - 0.02, 1.8, cd - 0.02, (a + b) / 2, 0.9, 0, 'met:aluminio'); handle(b - 0.08, 1.1, z1 + 0.01, true); P(b - a, 0.38, 0.6, (a + b) / 2, Math.min(H, 2.2) - 0.19, 0, FN); ok = false; }
+      else { P(b - a, ch - ct - kk, cd - 0.05, (a + b) / 2, kk + (ch - ct - kk) / 2, -0.02, IN);
+        if (m.t === 'cajones') drawers(a, b, kk, ch - ct, 3, z1); else doors(a, b, kk, ch - ct - 0.01, z1);
+        if (m.t === 'tarja'){ P(0.55, 0.01, 0.4, (a + b) / 2, ch + 0.001, 0, 'met:cromo'); P(0.5, 0.012, 0.36, (a + b) / 2, ch + 0.004, 0, 'met:negro'); var fc = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 12), fm('met:cromo')); fc.position.set((a + b) / 2, ch + 0.15, z0 + 0.08); g.add(fc); P(0.02, 0.02, 0.18, (a + b) / 2, ch + 0.3, z0 + 0.17, 'met:cromo'); }
+        if (m.t === 'estufa'){ P(b - a - 0.06, 0.008, 0.52, (a + b) / 2, ch + 0.004, 0, 'screen'); [[-0.17, -0.12], [0.17, -0.12], [-0.17, 0.12], [0.17, 0.12]].forEach(function(o){ var rr = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.006, 6, 24), fm('met:aluminio')); rr.rotation.x = Math.PI / 2; rr.position.set((a + b) / 2 + o[0], ch + 0.01, o[1]); g.add(rr); }); P(b - a, 0.35, 0.5, (a + b) / 2, uy1 - 0.18, z0 + 0.25, 'met:aluminio'); ok = false; } }
+      if (ok && q.alto){ P(b - a, uy1 - uy0, 0.35, (a + b) / 2, (uy0 + uy1) / 2, uz, IN); doors(a, b, uy0, uy1, z0 + 0.35); led(a, b, uy0 - 0.004, z0 + 0.3); }
+    });
+  } else if (f.mt === 'bano'){
+    var vy0 = 0.3, vy1 = 0.85;
+    P(W, 0.03, D, 0, vy1 - 0.015, 0, 'lac:#efece6');
+    M.forEach(function(m, i){ var a = xs[i] + 0.002, b = xs[i + 1] - 0.002; P(b - a, vy1 - vy0 - 0.03, D - 0.04, (a + b) / 2, (vy0 + vy1 - 0.03) / 2, -0.02, IN);
+      if (m.t === 'lavabo'){ doors(a, b, vy0, vy1 - 0.035, z1); var bs = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.12, 32), fm('lac:#ffffff')); bs.position.set((a + b) / 2, vy1 + 0.06, 0.02); g.add(bs); var fc2 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.28, 12), fm('met:cromo')); fc2.position.set((a + b) / 2, vy1 + 0.14, z0 + 0.06); g.add(fc2); P(0.02, 0.02, 0.14, (a + b) / 2, vy1 + 0.27, z0 + 0.12, 'met:cromo');
+        if (q.esp){ var mw = Math.min(b - a - 0.1, 0.9); P(mw, 0.8, 0.01, (a + b) / 2, 1.5, z0 + 0.012, 'met:cromo'); if (true){ var mg = new THREE.Mesh(new THREE.PlaneGeometry(mw + 0.2, 1.0), new THREE.MeshBasicMaterial({color: 0xfff0d8, alphaMap: gradTex('rad'), transparent: true, opacity: 0.5, depthWrite: false})); mg.position.set((a + b) / 2, 1.5, z0 + 0.004); g.add(mg); } } }
+      else if (m.t === 'cajones') drawers(a, b, vy0, vy1 - 0.035, 3, z1); else doors(a, b, vy0, vy1 - 0.035, z1);
+      if (q.alto && m.t !== 'lavabo'){ P(b - a, 0.7, 0.25, (a + b) / 2, 1.65, z0 + 0.125, FN); }
+    });
+  } else if (f.mt === 'taller'){
+    var bh2 = 0.9;
+    P(W, 0.04, D, 0, bh2 - 0.02, 0, 'wood:claro');
+    M.forEach(function(m, i){ var a = xs[i], b = xs[i + 1]; P(0.05, bh2 - 0.04, 0.05, a + 0.04, (bh2 - 0.04) / 2, z1 - 0.06, 'met:negro'); P(0.05, bh2 - 0.04, 0.05, a + 0.04, (bh2 - 0.04) / 2, z0 + 0.06, 'met:negro');
+      if (m.t === 'cajones') drawers(a + 0.08, b - 0.02, 0.45, bh2 - 0.05, 3, z1); else P(b - a - 0.1, 0.02, D - 0.1, (a + b) / 2, 0.15, 0, 'wood:claro'); });
+    P(0.05, bh2 - 0.04, 0.05, W / 2 - 0.04, (bh2 - 0.04) / 2, z1 - 0.06, 'met:negro'); P(0.05, bh2 - 0.04, 0.05, W / 2 - 0.04, (bh2 - 0.04) / 2, z0 + 0.06, 'met:negro');
+    if (q.peg){ P(W - 0.1, 0.9, 0.012, 0, 1.4, z0 + 0.006, 'mate:#9aa0a3'); for (var hx = -W / 2 + 0.2; hx < W / 2 - 0.15; hx += 0.25){ P(0.012, 0.012, 0.08, hx, 1.6, z0 + 0.05, 'met:negro'); P(0.03, 0.2, 0.015, hx, 1.45, z0 + 0.06, 'met:' + (hx * 10 % 2 > 1 ? 'aluminio' : 'negro')); } }
+    if (q.rep){ P(W - 0.1, 0.025, 0.3, 0, 2.0, z0 + 0.15, 'wood:claro'); P(W - 0.1, 0.025, 0.3, 0, Math.min(H, 2.35), z0 + 0.15, 'wood:claro'); }
+  }
+  return g;
+}
 function buildFurn(k){
   var g = new THREE.Group(), i, j, it = furnGet(k);
   if (k === 'sofa'){
@@ -2922,11 +3141,11 @@ function rebuild3D(){
   // muebles
   var NOSHADOW = {cuadro: 1, cortina: 1, trabe: 1, tapete: 1, muro: 1, ceja: 1};
   S.furn.forEach(function(f, idx){
-    var fg = buildFurn(f.k), base = furnGet(f.k); var hh = f.h || (f.k === 'columna' || f.k === 'muro' ? S.H : base.h); fg.scale.set((f.w || base.w) / base.w, hh / base.h, (f.d || base.d) / base.d); fg.position.set(f.x, base.top ? S.H - hh : (base.elev || 0), f.y); fg.rotation.y = f.r; fg.userData.fi = idx;
+    var isMod = f.k === 'mod', fg = isMod ? buildMod(f) : buildFurn(f.k), base = furnGet(f.k); var hh = f.h || (f.k === 'columna' || f.k === 'muro' ? S.H : base.h); if (!isMod) fg.scale.set((f.w || base.w) / base.w, hh / base.h, (f.d || base.d) / base.d); fg.position.set(f.x, base.top ? S.H - hh : (base.elev || 0), f.y); fg.rotation.y = f.r; fg.userData.fi = idx;
     // muros divisorios, cejas, columnas y trabes: en el modelo fiel van del color real de los muros
     if (RL && STRUCT[f.k] && RL.wall){ var rmS = realM(RL.wall, '#e4e1da'); fg.traverse(function(o){ if (o.isMesh) o.userData.realMat = rmS; }); }
     if (!NOSHADOW[f.k] && !base.top && !base.elev){
-      var cs0 = new THREE.Mesh(new THREE.PlaneGeometry(base.w + 0.22, base.d + 0.22), new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: gradTex('rad'), transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3}));
+      var cs0 = new THREE.Mesh(new THREE.PlaneGeometry((isMod ? f.w : base.w) + 0.22, (isMod ? f.d : base.d) + 0.22), new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: gradTex('rad'), transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3}));
       cs0.rotation.x = -Math.PI / 2; cs0.position.y = 0.004; cs0.renderOrder = 3; fg.add(cs0);
     }
     fg.traverse(function(o){ if (o.isMesh){ o.userData.surf = {t: 'furn', n: idx}; } });
@@ -2949,7 +3168,7 @@ function applyHighlight(){
     if (c.userData.fi === undefined) return;
     var old = c.getObjectByName('selring'); if (old){ c.remove(old); old.geometry.dispose(); }
     var selF2 = UI.sel && UI.sel.k === 'furn' && UI.sel.n === c.userData.fi; if (!selF2) return;
-    var bs = furnGet(S.furn[c.userData.fi].k), hw = bs.w / 2 + 0.05, hd = bs.d / 2 + 0.05, t = 0.035, sh = new THREE.Shape(), ho = new THREE.Path();
+    var f9 = S.furn[c.userData.fi], bs = f9.k === 'mod' ? furnOf(f9) : furnGet(f9.k), hw = bs.w / 2 + 0.05, hd = bs.d / 2 + 0.05, t = 0.035, sh = new THREE.Shape(), ho = new THREE.Path();
     sh.moveTo(-hw - t, -hd - t); sh.lineTo(hw + t, -hd - t); sh.lineTo(hw + t, hd + t); sh.lineTo(-hw - t, hd + t); ho.moveTo(-hw, -hd); ho.lineTo(-hw, hd); ho.lineTo(hw, hd); ho.lineTo(hw, -hd); sh.holes.push(ho);
     var rg = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({color: 0xf0a23b, depthTest: false, transparent: true, opacity: 0.95})); rg.rotation.x = -Math.PI / 2; rg.position.y = 0.012 - c.position.y / Math.max(0.01, c.scale.y); rg.renderOrder = 9; rg.name = 'selring'; c.add(rg);
   });
@@ -3858,8 +4077,36 @@ function surfChooser(s3){
   var t = s3 ? s3.t : '';
   return '<div class="row gap12"><button class="btn' + (t === 'floor' ? ' p' : '') + '" data-act="sel" data-t="floor">Piso</button><button class="btn' + (t === 'ceil' ? ' p' : '') + '" data-act="sel" data-t="ceil">Plafón</button><button class="btn' + (t === 'wall' ? ' p' : '') + '" data-act="sel" data-t="wall" data-i="' + (s3 && s3.t === 'wall' ? s3.i : 0) + '">Muros</button></div>';
 }
+/* ---------- diseñador de muebles a la medida ---------- */
+var MODQ = {
+  closet: [['p', '¿Cuántas personas lo usan?', [[1, '1'], [2, '2']]], ['ropa', '¿Cómo guardan la ropa?', [['colg', 'Más colgada'], ['mitad', 'Mitad y mitad'], ['dobl', 'Más doblada']]], ['caj', 'Módulos de cajones', [[0, 'Sin'], [1, '1'], [2, '2']]], ['zap', 'Zapatera', [[1, 'Sí'], [0, 'No']]], ['pue', 'Puertas', [['abatibles', 'Abatibles'], ['corredizas', 'Corredizas'], ['sin', 'Sin puertas']]], ['led', 'Luz LED en repisas', [[1, 'Sí'], [0, 'No']]]],
+  ent: [['tv', 'Pantalla', [[55, '55"'], [65, '65"'], [75, '75"'], [85, '85"']]], ['lat', 'Repisas a los lados', [[1, 'Sí'], [0, 'No']]], ['panel', 'Panel de fondo', [['lambrin', 'Lambrín'], ['liso', 'Liso'], ['no', 'Sin panel']]], ['led', 'LED detrás de la pantalla y repisas', [[1, 'Sí'], [0, 'No']]]],
+  cocina: [['est', 'Estufa', [[1, 'Sí'], [0, 'No']]], ['tar', 'Tarja', [[1, 'Sí'], [0, 'No']]], ['ref', 'Espacio para refri', [[1, 'Sí'], [0, 'No']]], ['caj', 'Módulos de cajones', [[0, 'Sin'], [1, '1'], [2, '2']]], ['alto', 'Gabinetes arriba', [[1, 'Sí'], [0, 'No']]], ['led', 'LED bajo gabinetes', [[1, 'Sí'], [0, 'No']]]],
+  alacena: [['pue', 'Puertas', [['abatibles', 'Abatibles'], ['sin', 'Abierta']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
+  bano: [['lav', 'Lavabos', [[1, '1'], [2, '2']]], ['esp', 'Espejo con luz', [[1, 'Sí'], [0, 'No']]], ['alto', 'Gabinete arriba', [[1, 'Sí'], [0, 'No']]]],
+  taller: [['peg', 'Panel para herramientas', [[1, 'Sí'], [0, 'No']]], ['rep', 'Repisas arriba', [[1, 'Sí'], [0, 'No']]]],
+  almacen: [['pue', 'Puertas', [['abatibles', 'Abatibles'], ['corredizas', 'Corredizas'], ['sin', 'Abierto']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]]
+};
+function modCatalog(wi){ return sec('Muebles a la medida CLC', '<div class="fgrid">' + Object.keys(MODT).map(function(k){ return '<button class="fi" data-act="modnew" data-v="' + k + '"><b>' + esc(MODT[k].n) + '</b><span>en este muro</span></button>'; }).join('') + '</div><p class="note gap8">Se ajusta solo al ancho libre del muro ' + (wi + 1) + ' (sin tapar puertas). Luego eliges con la entrevista, módulo por módulo.</p>'); }
+function modEditor(f){
+  var it = furnOf(f), q = f.q || {}, h = '', ma = modArea(f), ms = UI.modSel;
+  h += '<div class="row"><button class="btn" data-act="fdup">Duplicar</button><button class="btn" data-act="modopen">' + (f.open ? 'Con puertas' : 'Ver por dentro') + '</button><button class="btn d" data-act="fdel">Quitar</button></div>';
+  h += '<div class="row gap12"><label class="f">Ancho (m)<input data-fld="fw" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.w) + '"></label><label class="f">Fondo (m)<input data-fld="fd" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.d) + '"></label><label class="f">Alto (m)<input data-fld="fh" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.h) + '"></label></div>';
+  (MODQ[f.mt] || []).forEach(function(Q){ h += '<p class="sub gap12">' + Q[1] + '</p>' + chipRow('modq', q[Q[0]], Q[2]).replace(/data-act="modq"/g, 'data-act="modq" data-k="' + Q[0] + '"'); });
+  h += '<p class="sub gap12">Acabado</p><div class="chips gap8 ledc">' + MODFIN.map(function(c){ return '<button class="' + (f.fin === c[0] ? 'on' : '') + '" data-act="modfin" data-v="' + c[0] + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; }).join('') + '</div>';
+  h += '<p class="sub gap12">Módulos (de izquierda a derecha, viéndolo de frente)</p><div class="chips gap8">' + (f.mods || []).map(function(m, i){ return '<button class="' + (ms === i ? 'on' : '') + '" data-act="modsel" data-v="' + i + '">' + (i + 1) + '. ' + esc(MODN[m.t] || m.t) + ' · ' + Math.round(m.w * 100) + ' cm</button>'; }).join('') + '</div>';
+  if (ms != null && f.mods[ms]){
+    h += '<div class="objsel gap8"><b>Módulo ' + (ms + 1) + '</b><span>' + Math.round(f.mods[ms].w * 100) + ' cm</span>' + chipRow('modt', f.mods[ms].t, (MODOPT[f.mt] || []).map(function(t){ return [t, MODN[t]]; })) +
+      '<div class="row gap8"><button class="btn sm" data-act="modw" data-v="-0.05">− 5 cm</button><button class="btn sm" data-act="modw" data-v="-0.01">− 1 cm</button><button class="btn sm" data-act="modw" data-v="0.01">+ 1 cm</button><button class="btn sm" data-act="modw" data-v="0.05">+ 5 cm</button></div>' +
+      '<div class="row gap8"><button class="btn sm" data-act="modsplit">Dividir en dos</button><button class="btn sm d" data-act="moddel">Quitar módulo</button><button class="btn sm" data-act="modsel" data-v="">Listo</button></div></div>';
+  }
+  h += '<p class="note gap12">' + esc(it.n) + ': ' + fmt(it.w) + ' × ' + fmt(it.h) + ' m, fondo ' + fmt(it.d) + ' m, ' + (f.mods || []).length + ' módulos, acabado ' + esc((MODFIN.filter(function(c){ return c[0] === f.fin; })[0] || ['', ''])[1].toLowerCase()) + '. Material aproximado: ' + fmt(ma.m2, 1) + ' m² de tablero (' + ma.hojas + ' hojas de 1.22 × 2.44).</p>';
+  h += stepRow() + arrows4('fmove');
+  return sec(esc(it.n) + '<small>' + fmt(it.w) + ' × ' + fmt(it.h) + ' m</small>', h);
+}
 function furnEditor(){
   var f = S.furn[UI.sel.n], it = furnOf(f);
+  if (f.k === 'mod') return modEditor(f);
   return sec(esc(it.n) + '<small>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</small>',
     '<div class="row"><button class="btn" data-act="frot">Girar 90°</button><button class="btn" data-act="fdup">Duplicar</button><button class="btn d" data-act="fdel">Quitar</button></div>' +
     '<div class="row gap12"><label class="f">' + (f.k === 'muro' || f.k === 'ceja' ? 'Largo' : 'Ancho') + ' (m)<input data-fld="fw" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.w) + '"></label><label class="f">' + (f.k === 'muro' || f.k === 'ceja' ? 'Grueso' : 'Fondo') + ' (m)<input data-fld="fd" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.d) + '"></label><label class="f">' + (f.k === 'ceja' ? 'Caída' : 'Alto') + ' (m)<input data-fld="fh" type="number" step="0.01" inputmode="decimal" value="' + fmt((f.k === 'columna' || f.k === 'muro') && !f.h ? S.H : it.h) + '"></label></div>' +
@@ -3926,8 +4173,20 @@ function lampCard(){
   }
   return sec('Iluminación del plafón', h);
 }
+/* muros nuevos, zonas de la obra y distribución por giro del negocio */
+function zoneCard(){
+  var Z = zoneList(S), nz = Z.length || 1, h = '';
+  var nm = S.furn.filter(function(f){ return f.k === 'muro' && !f.auto; }).length;
+  h += '<div class="row"><button class="btn" data-act="addfurn" data-k="muro">Agregar muro divisorio</button></div><p class="note gap8">' + (nm ? nm + ' muro' + (nm > 1 ? 's' : '') + ' nuevo' + (nm > 1 ? 's' : '') + ' de tablaroca (se cotizan en el material). ' : '') + 'Tócalo en el plano para moverlo, girarlo o cambiar su largo; para quitar un muro existente selecciónalo y bórralo.</p>';
+  h += '<p class="note gap12"><b>Zonas de la obra</b>: parte el local y apaga las zonas que el cliente no quiere remodelar; no entran en el material.</p>' + chipRow('zonen', String(nz), [['1', 'Todo junto'], ['2', '2 zonas'], ['3', '3 zonas'], ['4', '4 zonas']]);
+  if (Z.length){
+    h += Z.map(function(z, i){ return '<div class="zrow' + (z.off ? ' off' : '') + '"><input data-fld="zname" data-i="' + i + '" value="' + esc(z.n) + '"><span>' + fmt(z.area) + ' m²</span><button class="btn sm' + (z.off ? '' : ' p') + '" data-act="zoff" data-i="' + i + '">' + (z.off ? 'No entra' : 'Sí entra') + '</button>' + (i < Z.length - 1 ? '<label class="f zc">Largo (m)<input data-fld="zcut" data-i="' + i + '" type="number" step="0.05" inputmode="decimal" value="' + fmt(z.b - z.a) + '"></label>' : '') + '</div>'; }).join('');
+  }
+  h += '<p class="note gap12"><b>Diseño por giro</b>: propone muros, zonas y muebles según el negocio. Después se ajusta todo a mano.</p><div class="furnish"><select id="giroSel">' + GIROS.map(function(g){ return '<option value="' + g[0] + '"' + (S.giro === g[0] ? ' selected' : '') + '>' + esc(g[1]) + '</option>'; }).join('') + '</select><button class="btn p" data-act="giro">Proponer</button></div>' + (S.furn.some(function(f){ return f.giro; }) ? '<div class="row gap8"><button class="btn d" data-act="girorm">Quitar la propuesta</button></div>' : '');
+  return sec('Muros, zonas y giro', h);
+}
 function furnCatalog(){
-  return sec('Muebles', '<div class="fgrid">' + FURN.map(function(it){ return '<button class="fi" data-act="addfurn" data-k="' + it.id + '"><b>' + esc(it.n) + '</b><span>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</span></button>'; }).join('') + '</div>');
+  return sec('Muebles', '<div class="fgrid">' + FURN.filter(function(it){ return it.id !== 'mod'; }).map(function(it){ return '<button class="fi" data-act="addfurn" data-k="' + it.id + '"><b>' + esc(it.n) + '</b><span>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</span></button>'; }).join('') + '</div>');
 }
 function meshCard(){
   if (!T.meshG) return '';
@@ -4020,7 +4279,7 @@ function renderSide(){
     }
     if (S.closed && sel && sel.k === 'op' && S.ops[sel.n]) h += opEditor();
     if (S.closed && sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor();
-    if (S.closed) h += furnCatalog();
+    if (S.closed) h += zoneCard() + furnCatalog();
     h += sec('', '<details><summary>Importar un escaneo</summary><div><p class="note">Escanea con la app CLC Scan (iPhone con LiDAR) y sube el archivo .clcscan: trae paredes, puertas, ventanas y muebles. También acepta GLB u OBJ de Polycam.</p><input type="file" id="scanFile" accept=".json,.clcscan,.clcmesh,.glb,.gltf,.obj" class="gap8" style="width:100%;font-size:13px;margin-top:8px">' + (UI.scan ? '<div class="nums gap12"><div><b>' + fmt(UI.scan.x) + '</b><span>m en X</span></div><div><b>' + fmt(UI.scan.z) + '</b><span>m en Z</span></div><div><b>' + fmt(UI.scan.y) + '</b><span>m de alto</span></div></div>' + (UI.scan.fp ? '<div class="row"><button class="btn p" data-act="scanfp">Usar la forma del cuarto (' + UI.scan.fp.length + ' esquinas)</button></div><div class="row gap8"><button class="btn" data-act="scanroom">Solo rectángulo</button></div>' : '<div class="row"><button class="btn p" data-act="scanroom">Crear cuarto con esto</button></div>') + '<div class="row gap8"><button class="btn" data-act="scanrot">Eje Z hacia arriba</button><button class="btn d" data-act="scanrm">Quitar</button></div>' : '') + '</div></details>');
   } else if (UI.tab === 'diseno'){
     if (S.closed) h += stageBar();
@@ -4042,6 +4301,7 @@ function renderSide(){
           h += sec('Medidas del cajillo', cb);
         }
         if (s3.t === 'ceil') h += lampCard() + ceilExtrasCard();
+        if (s3.t === 'wall') h += modCatalog(s3.i);
         if (s3.t === 'wall') h += sec('Perfiles LED en este muro', chipRow('wled', (S.wled || [])[s3.i] || '', [['', 'Ninguno'], ['v', 'Líneas verticales'], ['h', 'Línea arriba']]) + '<p class="note gap8">Van sobre cualquier acabado: lambrín, panel PVC, mármol o pintura. El color se elige en Plafón → LED.</p>');
         h += '<div class="row" style="padding:0 18px"><button class="btn" data-act="sel0">← Ver todos</button></div>';
       }
@@ -4298,14 +4558,35 @@ function onSideClick(e){
   else if (a === 'prevwall' || a === 'nextwall'){ var n = S.pts.length, i2 = UI.sel3.i + (a === 'nextwall' ? 1 : n - 1); UI.sel3 = {t: 'wall', i: i2 % n}; applyHighlight(); renderSide(); }
   else if (a === 'cs'){ checkpoint(); S.cs.type = b.dataset.v; if (S.cs.type === 'cajillo' && !offsetPoly(S.pts, S.cs.width)) toast('El cuarto es muy chico para esa ceja'); changed(); }
   else if (a === 'addfurn') addFurn(b.dataset.k);
+  else if (a === 'zonen'){ checkpoint(); zonesSplit(S, +b.dataset.v); changed(); }
+  else if (a === 'zoff'){ if (S.zones){ checkpoint(); var zi = +b.dataset.i; S.zones.off = (S.zones.off || []).slice(); S.zones.off[zi] = !S.zones.off[zi]; changed(); } }
+  else if (a === 'giro'){ var gs = $('giroSel'), gv = gs ? gs.value : ''; if (!gv) return; checkpoint(); var GL = giroLayout(S, gv); S.furn = S.furn.filter(function(f){ return !f.giro; }).concat(GL.furn); S.zones = GL.zones; S.giro = gv; S.designed = true; UI.sel = null; changed(); toast('Distribución de ' + GIROS.filter(function(g){ return g[0] === gv; })[0][1].toLowerCase() + ': ' + GL.furn.filter(function(f){ return f.k === 'muro'; }).length + ' muros nuevos'); }
+  else if (a === 'girorm'){ checkpoint(); S.furn = S.furn.filter(function(f){ return !f.giro; }); S.zones = null; S.giro = ''; changed(); }
   else if (a === 'frot'){ checkpoint(); var f = S.furn[UI.sel.n]; f.r = ((f.r + Math.PI / 2) % (Math.PI * 2)); changed(); }
-  else if (a === 'fdup'){ checkpoint(); var f0 = S.furn[UI.sel.n]; S.furn.push({k: f0.k, x: f0.x + 0.3, y: f0.y + 0.3, r: f0.r}); UI.sel = {k: 'furn', n: S.furn.length - 1}; changed(); }
+  else if (a === 'fdup'){ checkpoint(); var f0 = S.furn[UI.sel.n], fc0 = JSON.parse(JSON.stringify(f0)); delete fc0.auto; fc0.x += 0.3; fc0.y += 0.3; S.furn.push(fc0); UI.sel = {k: 'furn', n: S.furn.length - 1}; changed(); }
   else if (a === 'fdel'){ checkpoint(); S.furn.splice(UI.sel.n, 1); UI.sel = null; changed(); }
   else if (a === 'fmove'){ checkpoint(); var f1 = S.furn[UI.sel.n]; f1.x = Math.round((f1.x + parseFloat(b.dataset.dx) * mstep()) * 1000) / 1000; f1.y = Math.round((f1.y + parseFloat(b.dataset.dy) * mstep()) * 1000) / 1000; changed(); }
   else if (a === 'mstep'){ UI.mstep = parseFloat(b.dataset.v) || 0.01; renderSide(); }
   else if (a === 'opmove'){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); var om = S.ops[UI.sel.n], st = mstep(); if (b.dataset.dx) om.pos = Math.round((om.pos + parseFloat(b.dataset.dx) * st) * 1000) / 1000; if (b.dataset.dy) om.sill = Math.max(0, Math.round((om.sill + parseFloat(b.dataset.dy) * st) * 1000) / 1000); changed(); } }
   else if (a === 'opdone'){ UI.sel = null; renderSide(); }
   else if (a === 'lampn'){ checkpoint(); S.designed = true; S.cs.spots = true; S.cs.lamps = null; S.cs.nLamps = parseInt(b.dataset.v, 10) || 0; UI.lampSel = null; changed(); toast(lampsOf(S).length + ' lámparas'); }
+  else if (a === 'modnew'){ if (UI.sel3 && UI.sel3.t === 'wall'){ var nm = newMod(S, UI.sel3.i, b.dataset.v); if (!nm){ toast('En este muro no queda espacio libre suficiente'); return; } checkpoint(); S.designed = true; S.furn.push(nm); UI.sel = {k: 'furn', n: S.furn.length - 1}; UI.sel3 = null; UI.modSel = null; changed(); toast(nm.label + ': ' + fmt(nm.w) + ' m'); } }
+  else if (/^mod(q|fin|sel|t|w|split|del|open)$/.test(a)){
+    var fm0 = UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]; if (!fm0 || fm0.k !== 'mod') return;
+    if (a === 'modsel'){ UI.modSel = b.dataset.v === '' ? null : parseInt(b.dataset.v, 10); renderSide(); return; }
+    checkpoint(); S.designed = true; var MM = fm0.mods, si = UI.modSel;
+    if (a === 'modq'){ var kq = b.dataset.k, vq = b.dataset.v; fm0.q[kq] = /^\d+$/.test(vq) ? parseInt(vq, 10) : vq; fm0.mods = modGen(fm0); UI.modSel = null; }
+    else if (a === 'modfin') fm0.fin = b.dataset.v;
+    else if (a === 'modopen') fm0.open = fm0.open ? 0 : 1;
+    else if (si != null && MM[si]){
+      var nb = si < MM.length - 1 ? si + 1 : si - 1;
+      if (a === 'modt') MM[si].t = b.dataset.v;
+      else if (a === 'modw'){ var dw = parseFloat(b.dataset.v); if (nb < 0){ toast('Solo hay un módulo: cambia el ancho del mueble'); return; } if (MM[si].w + dw < 0.25 || MM[nb].w - dw < 0.25){ toast('Un módulo no puede quedar de menos de 25 cm'); return; } MM[si].w = Math.round((MM[si].w + dw) * 1000) / 1000; MM[nb].w = Math.round((MM[nb].w - dw) * 1000) / 1000; }
+      else if (a === 'modsplit'){ if (MM[si].w < 0.5){ toast('Muy angosto para dividir'); return; } var hw2 = Math.round(MM[si].w / 2 * 1000) / 1000; MM.splice(si + 1, 0, {t: MM[si].t, w: Math.round((MM[si].w - hw2) * 1000) / 1000}); MM[si].w = hw2; }
+      else if (a === 'moddel'){ if (MM.length < 2){ toast('Es el único módulo'); return; } MM[nb].w = Math.round((MM[nb].w + MM[si].w) * 1000) / 1000; MM.splice(si, 1); UI.modSel = null; }
+    }
+    changed();
+  }
   else if (a === 'ledpos'){ checkpoint(); S.designed = true; S.cs.ledPos = b.dataset.v; changed(); }
   else if (a === 'ledcol'){ checkpoint(); S.designed = true; S.cs.ledCol = b.dataset.v; changed(); }
   else if (a === 'profcol'){ checkpoint(); S.designed = true; S.cs.profCol = b.dataset.v; changed(); }
@@ -4375,10 +4656,12 @@ function onSideInput(e){
     return;
   }
   if (!f) return;
+  if (f === 'zname'){ if (S.zones){ var zi = +t.dataset.i; S.zones.names = (S.zones.names || []).slice(); S.zones.names[zi] = t.value.trim(); changed(); } return; }
+  if (f === 'zcut'){ var zc = parseFloat(t.value), ci = +t.dataset.i; if (S.zones && zc === zc){ var zl = zoneList(S)[ci]; if (zl){ var nv = zl.a + zc; var nx = zoneList(S)[ci + 1]; if (zc > 0.3 && (!nx || nv < nx.b - 0.3)){ checkpoint(); var cs2 = S.zones.cuts.slice().sort(function(a, c){ return a - c; }); cs2[ci] = Math.round(nv * 100) / 100; S.zones.cuts = cs2; changed(); } else toast('Esa medida no cabe'); } } return; }
   var v = t.type === 'checkbox' ? t.checked : parseFloat(t.value);
   if (t.type !== 'checkbox' && !(v === v)) return;
   if (f === 'H'){ if (v >= 2.2 && v <= 5){ checkpoint(); S.H = v; changed(); } else toast('La altura va de 2.2 a 5 m'); }
-  else if (f === 'fw' || f === 'fd' || f === 'fh'){ if (UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]){ if (v >= 0.03 && v <= 12){ checkpoint(); S.furn[UI.sel.n][f === 'fw' ? 'w' : f === 'fd' ? 'd' : 'h'] = Math.round(v * 100) / 100; changed(); } else toast('Medida entre 0.03 y 12 m'); } }
+  else if (f === 'fw' || f === 'fd' || f === 'fh'){ if (UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]){ if (v >= 0.03 && v <= 12){ checkpoint(); var fz = S.furn[UI.sel.n], ow = fz.w; fz[f === 'fw' ? 'w' : f === 'fd' ? 'd' : 'h'] = Math.round(v * 100) / 100; if (fz.k === 'mod' && f === 'fw' && fz.mods && ow){ var kw = fz.w / ow; fz.mods.forEach(function(m){ m.w = Math.round(m.w * kw * 1000) / 1000; }); } changed(); } else toast('Medida entre 0.03 y 12 m'); } }
   else if (f === 'wlen'){ if (UI.sel && UI.sel.k === 'wall'){ if (v >= 0.3 && v <= 40) setWallLen(UI.sel.i, v); else toast('Medida no válida'); } }
   else if (f.indexOf('op.') === 0){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); S.ops[UI.sel.n][f.slice(3)] = Math.max(0, v); changed(); } }
   if (f === 'ceilScan'){ S.ceilScan = !!v; dbSave(); applyMeshMode(); return; }
