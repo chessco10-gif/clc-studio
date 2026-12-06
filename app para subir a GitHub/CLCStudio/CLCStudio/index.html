@@ -1195,6 +1195,43 @@ function roomFromScan(J){
   clampOps(P); P.notes = notes; return P;
 }
 var SCANCAT = {sofa: 'sofa', bed: 'cama', table: 'mesa', television: 'tv', chair: 'silla'};
+/* ---------- unir escaneo rápido (RoomPlan) con la malla: se acomoda la planta rápida sobre la de la malla
+   (giros de 90° + corrimiento) y se toman sus puertas y ventanas, que RoomPlan mide mejor ---------- */
+function quickAlign(A, B){ // transforma B (rápido) sobre A (malla): {k, tx, ty, score}
+  var bA = bbox(A), samp = [], x, y, st = Math.max(0.08, Math.sqrt(polyArea(B)) / 30), bB = bbox(B);
+  for (x = bB.x0 + st / 2; x < bB.x1; x += st) for (y = bB.y0 + st / 2; y < bB.y1; y += st) if (pip({x: x, y: y}, B)) samp.push({x: x, y: y});
+  var aA = polyArea(A), aB = polyArea(B), best = null;
+  function rot(p, k){ return k === 0 ? {x: p.x, y: p.y} : k === 1 ? {x: -p.y, y: p.x} : k === 2 ? {x: -p.x, y: -p.y} : {x: p.y, y: -p.x}; }
+  function score(R, tx, ty){ var c = 0; for (var i = 0; i < R.length; i++) if (pip({x: R[i].x + tx, y: R[i].y + ty}, A)) c++; var inter = c / R.length * aB; return inter / (aA + aB - inter); }
+  for (var k = 0; k < 4; k++){
+    var R = samp.map(function(p){ return rot(p, k); }), rb = bbox(B.map(function(p){ return rot(p, k); }));
+    var cx = (bA.x0 + bA.x1) / 2 - (rb.x0 + rb.x1) / 2, cy = (bA.y0 + bA.y1) / 2 - (rb.y0 + rb.y1) / 2, bt = {s: -1};
+    [[cx, cy], [bA.x0 - rb.x0, bA.y0 - rb.y0], [bA.x1 - rb.x1, bA.y1 - rb.y1], [bA.x0 - rb.x0, bA.y1 - rb.y1], [bA.x1 - rb.x1, bA.y0 - rb.y0]].forEach(function(t0){
+      var tx = t0[0], ty = t0[1], s = score(R, tx, ty);
+      [0.2, 0.05, 0.02].forEach(function(sp){ var moved = true; while (moved){ moved = false; [[sp, 0], [-sp, 0], [0, sp], [0, -sp]].forEach(function(d){ var s2 = score(R, tx + d[0], ty + d[1]); if (s2 > s + 1e-9){ s = s2; tx += d[0]; ty += d[1]; moved = true; } }); } });
+      if (s > bt.s) bt = {s: s, tx: tx, ty: ty};
+    });
+    if (!best || bt.s > best.score) best = {k: k, tx: bt.tx, ty: bt.ty, score: bt.s};
+  }
+  best.map = function(p){ var q = rot(p, best.k); return {x: q.x + best.tx, y: q.y + best.ty}; };
+  return best;
+}
+function mergeQuickScan(P, R){ // P: cuarto con malla, R: cuarto del escaneo rápido. Cambia P.ops; regresa notas
+  var al = quickAlign(P.pts, R.pts), N = {score: al.score, nuevas: 0, mejoradas: 0, fuera: 0};
+  if (al.score < 0.6){ N.fail = true; return N; }
+  var n = P.pts.length;
+  R.ops.forEach(function(o){
+    var e = edgeInfo(R.pts, o.wall), c = al.map({x: e.a.x + e.ux * o.pos, y: e.a.y + e.uy * o.pos}), du = al.map({x: e.a.x + e.ux * (o.pos + 1), y: e.a.y + e.uy * (o.pos + 1)});
+    var ux = du.x - c.x, uy = du.y - c.y, best = -1, bd = 1e9, bp = 0;
+    for (var i = 0; i < n; i++){ var f = edgeInfo(P.pts, i); if (Math.abs(f.ux * ux + f.uy * uy) < 0.9) continue; var t = (c.x - f.a.x) * f.ux + (c.y - f.a.y) * f.uy, d = Math.abs((c.x - f.a.x) * f.nx + (c.y - f.a.y) * f.ny); if (t > -0.1 && t < f.len + 0.1 && d < bd){ bd = d; best = i; bp = t; } }
+    if (best < 0 || bd > 0.4){ N.fuera++; return; }
+    var no = {wall: best, pos: Math.round(bp * 100) / 100, w: o.w, h: o.h, sill: o.sill, type: o.type, qs: 1};
+    var old = P.ops.filter(function(p){ return p.wall === best && Math.abs(p.pos - bp) < (p.w + o.w) / 2; });
+    if (old.length){ var k = P.ops.indexOf(old[0]); if (old[0].vano) no.vano = 1; P.ops[k] = no; for (var j = 1; j < old.length; j++) P.ops.splice(P.ops.indexOf(old[j]), 1); N.mejoradas++; }
+    else { P.ops.push(no); N.nuevas++; }
+  });
+  clampOps(P); return N;
+}
 
 /* ---------- malla LiDAR (ARKit): clases 1 muro, 2 piso, 3 techo, 6 ventana, 7 puerta ---------- */
 function median(a){ if (!a.length) return 0; a = a.slice().sort(function(x, y){ return x - y; }); return a[a.length >> 1]; }
@@ -2313,7 +2350,7 @@ function initThree(){
   var cv = $('c3d');
   if (!window.THREE){ T.err = 'No se pudo cargar el visor 3D en este navegador.'; return; }
   try {
-    T.ren = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance'}); T.basePR = Math.min(window.devicePixelRatio || 1, 3); T.ren.setPixelRatio(T.basePR);
+    T.ren = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance'}); T.mobile = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches); T.basePR = Math.min(window.devicePixelRatio || 1, T.mobile ? 2 : 3); // en el teléfono se mueve a 2x y en reposo sube a la resolución de la pantalla T.ren.setPixelRatio(T.basePR);
     T.ren.setClearColor(0x000000, 0); T.ren.shadowMap.enabled = true; T.ren.shadowMap.type = THREE.PCFShadowMap;
     T.ren.outputEncoding = THREE.sRGBEncoding; T.ren.toneMapping = THREE.ACESFilmicToneMapping; T.ren.toneMappingExposure = 1.05;
   } catch (e) { T.err = 'Este dispositivo no permite gráficos 3D (WebGL).'; return; }
@@ -2391,9 +2428,9 @@ function initThree(){
 function hqMode(on){
   if (!T.ok) return; T.hq = on;
   var v = $('pane-diseno'), w = v.clientWidth, h = v.clientHeight; if (!w) return;
-  var dpr = window.devicePixelRatio || 1, pr = on ? Math.min(Math.max(dpr * 1.5, 2), dpr >= 3 ? 3.5 : 4, Math.sqrt(12e6 / (w * h))) : T.basePR;
+  var dpr = window.devicePixelRatio || 1, pr = on ? (T.mobile ? Math.max(T.basePR, Math.min(dpr, 3, Math.sqrt(7e6 / (w * h)))) : Math.min(Math.max(dpr * 1.5, 2), dpr >= 3 ? 3.5 : 4, Math.sqrt(12e6 / (w * h)))) : T.basePR;
   T.ren.setPixelRatio(pr); T.ren.setSize(w, h, false);
-  var ms = 2048;
+  var ms = T.mobile ? 1536 : 2048;
   if (T.dl.shadow.mapSize.x !== ms){ T.dl.shadow.mapSize.set(ms, ms); if (T.dl.shadow.map){ T.dl.shadow.map.dispose(); T.dl.shadow.map = null; } }
 }
 function resize3D(){
@@ -2979,6 +3016,11 @@ function rebuild3D(){
   T.pl.position.set(cx, H - 0.3, cz);
   // piso + losa + sombra de contacto
   var fl = new THREE.Mesh(flatGeo(S.pts, null, false), threeMat(S.floor, 'floor')); fl.receiveShadow = true; tag(fl, {t: 'floor'}); if (RL) fl.userData.realMat = realM(RL.floor, '#b9ab96'); T.grp.add(fl);
+  // zonas que no entran en la obra: piso rayado en gris
+  zoneList(S).forEach(function(z){ if (!z.off || !z.poly) return;
+    if (!T.zoneTex){ var zc = document.createElement('canvas'); zc.width = zc.height = 64; var zg = zc.getContext('2d'); zg.fillStyle = 'rgba(90,84,74,.35)'; zg.fillRect(0, 0, 64, 64); zg.strokeStyle = 'rgba(60,55,48,.55)'; zg.lineWidth = 7; for (var zk = -64; zk < 128; zk += 22){ zg.beginPath(); zg.moveTo(zk, 64); zg.lineTo(zk + 64, 0); zg.stroke(); } T.zoneTex = new THREE.CanvasTexture(zc); T.zoneTex.wrapS = T.zoneTex.wrapT = THREE.RepeatWrapping; }
+    var zgeo = flatGeo(z.poly, null, false), uv = zgeo.attributes.uv, zpos = zgeo.attributes.position; for (var ui2 = 0; ui2 < uv.count; ui2++) uv.setXY(ui2, zpos.getX(ui2) / 0.6, zpos.getZ(ui2) / 0.6);
+    var zm = new THREE.Mesh(zgeo, new THREE.MeshBasicMaterial({map: T.zoneTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2})); zm.position.y = 0.006; zm.userData.dsgOnly = true; tag(zm, {t: 'floor'}); T.grp.add(zm); });
   var slabGeo = new THREE.ExtrudeGeometry(shapeOf(S.pts.map(function(p){ return {x: p.x, y: -p.y}; })), {depth: 0.14, bevelEnabled: false}); slabGeo.rotateX(-Math.PI / 2); slabGeo.translate(0, -0.145, 0);
   var slab = new THREE.Mesh(slabGeo, sm('#d5dadc')); slab.receiveShadow = true; T.grp.add(slab);
   var gp = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({opacity: 0.16})); gp.rotation.x = -Math.PI / 2; gp.position.set(cx, -0.141, cz); gp.receiveShadow = true; T.grp.add(gp);
@@ -3720,7 +3762,7 @@ function surveyCard(){
     if (x.k === 'malla' && S.hasMesh) extra = NATIVE ? '<button class="btn sm p" data-act="rescan">' + (S.scanId ? 'Seguir escaneando' : 'Volver a escanear') + '</button>' : '';
     if (x.k === 'planta') extra = '<button class="btn sm" data-act="gotab" data-v="planta">Ver planta</button>';
     if (x.k === 'medidas') extra = '<span class="svinfo">' + S.pts.length + ' muros · ' + fmt(q.area) + ' m² · alto ' + fmt(S.H) + ' m</span><button class="btn sm" data-act="gotab" data-v="planta">Corregir</button>';
-    if (x.k === 'vanos') extra = '<span class="svinfo">' + S.ops.filter(function(o){ return o.type === 'puerta'; }).length + ' puertas · ' + S.ops.filter(function(o){ return o.type === 'ventana'; }).length + ' ventanas</span><button class="btn sm" data-act="gotab" data-v="planta">Revisar</button>';
+    if (x.k === 'vanos') extra = '<span class="svinfo">' + S.ops.filter(function(o){ return o.type === 'puerta'; }).length + ' puertas · ' + S.ops.filter(function(o){ return o.type === 'ventana'; }).length + ' ventanas</span><button class="btn sm" data-act="gotab" data-v="planta">Revisar</button>' + (S.hasMesh && NATIVE ? '<button class="btn sm p" data-act="quickmerge">Completar con escaneo rápido</button>' : '');
     if (x.k === 'estructura'){ var nmu = S.furn.filter(function(f){ return f.k === 'muro'; }).length, nce = S.furn.filter(function(f){ return f.k === 'ceja'; }).length;
       extra = '<span class="svinfo">' + nmu + ' muros · ' + nce + ' cejas · ' + nc + ' columnas · ' + nt + ' trabes</span><button class="btn sm" data-act="gotab" data-v="planta">Revisar</button>' + (S.hasMesh ? '<button class="btn sm p" data-act="replan">Rehacer planta con el escaneo</button>' : ''); }
     h += '<div class="svitem' + (C[x.k] ? ' ok' : '') + '"><button class="svchk" data-act="svchk" data-k="' + x.k + '" aria-pressed="' + !!C[x.k] + '">' + (C[x.k] ? '✓' : '') + '</button><div><b>' + x.n + '</b><p>' + x.d + '</p>' + (extra ? '<div class="svx">' + extra + '</div>' : '') + '</div></div>';
@@ -3847,6 +3889,7 @@ function onDesignClick(a, b){
   if (a === 'fin'){ finApply(b.dataset.cat, b.dataset.f); return true; }
   if (a === 'gotab'){ setTab(b.dataset.v); return true; }
   if (a === 'replan'){ if (!S.hasMesh){ toast('Este cuarto no tiene escaneo guardado'); return true; } replanFromMesh(); return true; } // sin confirm(): en la app del iPhone (WKWebView) confirm() siempre regresa "no"; se puede deshacer
+  if (a === 'quickmerge'){ try { localStorage.setItem('clcQuickMerge', DB.cur + '|' + Date.now()); } catch (e) {} dbSave(); toast('Haz el escaneo rápido del mismo cuarto: sus puertas y ventanas se juntan con la malla'); nativePost({type: 'scan'}); return true; }
   if (a === 'rescan'){ if (!S.scanId) S.scanId = 'r' + Date.now().toString(36); UI.mergeNext = S.scanId; dbSave(); nativePost({type: 'mesh', resume: S.scanId}); return true; }
   if (a === 'svc'){ UI.svc = {id: b.dataset.id, walls: [], mat: null}; var s = svcGet(b.dataset.id); if (s && s.kind !== 'wall' && s.mats) UI.svc.mat = s.mats[0]; if (s && s.kind === 'wall') UI.svc.walls = [accentWall(S)]; renderSide(); return true; }
   if (a === 'svcback'){ UI.svc = null; renderSide(); return true; }
@@ -4480,6 +4523,14 @@ function nativePost(m){ try { window.webkit.messageHandlers.clc.postMessage(m); 
 function applyScanJSON(J){
   if (typeof J === 'string'){ try { J = JSON.parse(J); } catch (e) { toast('El escaneo no se puede leer'); return; } }
   var R = roomFromScan(J); if (!R){ toast('No se pudo armar el cuarto con ese escaneo'); return; }
+  var qm = null; try { qm = localStorage.getItem('clcQuickMerge'); localStorage.removeItem('clcQuickMerge'); } catch (e) {}
+  if (qm && qm.split('|')[0] === DB.cur && Date.now() - (+qm.split('|')[1] || 0) < 36e5 && S.closed && S.hasMesh){
+    checkpoint(); var N = mergeQuickScan(S, R);
+    if (N.fail){ toast('El escaneo rápido no coincide con este cuarto (' + Math.round(N.score * 100) + '%). No se cambió nada.'); return; }
+    S.chk = S.chk || {}; S.chk.vanos = false; changed(); setTab('planta');
+    toast('Escaneo rápido unido (' + Math.round(N.score * 100) + '% igual): ' + N.mejoradas + ' vanos corregidos, ' + N.nuevas + ' nuevos' + (N.fuera ? ', ' + N.fuera + ' no cuadraron' : '') + '. Revisa puertas y ventanas.');
+    return;
+  }
   startSpace('scan'); checkpoint(); S.pts = R.pts; S.closed = true; S.walls = R.walls; S.H = R.H; S.ops = R.ops; S.furn = R.furn; S.floor = S.floor || 'piso_madera';
   fitPlan(); setMode('edit'); changed(); setTab('planta');
   toast('Cuarto escaneado: ' + R.pts.length + ' esquinas, ' + R.notes.ops + ' vanos, ' + R.notes.furn + ' muebles'); openNameSheet(true);
