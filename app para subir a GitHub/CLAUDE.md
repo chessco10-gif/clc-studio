@@ -33,8 +33,22 @@ con los servicios de CLC. Javier solo tiene Windows y un iPhone 15 Pro Max: **no
 - Web: Chrome/Playwright headless con Three r128 local; importar mallas de prueba con `window.clcImportMesh(json)`. Probar mallas pesadas (≈200 mil caras, 80 fotos) para memoria.
 - Swift: la compilación de GitHub Actions es la prueba; agregar pruebas puras a `Tests/main.swift` cuando se pueda.
 
+## Hecho (5-dic-2026, probado en navegador con cuarto sintético y malla de 236 mil caras)
+- Modelo fiel: `realColors` y `meshObjects` (pure.js) sacan el color real por muro/piso/plafón/puerta y los objetos del escaneo; `buildObjLayer`, `setLook` (three.js); vista **Fiel** en "Escaneo real"; tarjeta **Objetos del cuarto** (ui.js `objCard`, quitados en `S.objOff`).
+- Antes/después: antes = modelo fiel con todos los objetos; después = acabados nuevos sin los objetos quitados.
+- Trabes: ya no se confunde un clima colgado con trabe (la trabe debe llegar al techo).
+- En Windows sin bash/node: armar con Python (mismo orden de archivos que `build.sh`) y copiar a `CLCStudio/index.html`.
+
+## Hecho (6-dic-2026) — planta de varios cuartos (caso consultorio en L de Javier)
+- Antes: `footprintFromPoints` caía al rectángulo envolvente cuando el contorno no cuadraba, y no existían muros divisorios.
+- `meshFootprint` (pure.js): cuadrícula de 5 cm girada con los muros (`domYawWalls`), piso+muros+objetos → cierre, relleno, `orthoSimplify` (siempre ortogonal: L, U, T) y `cutBumps` (quita el piso visto por una puerta si no hay muro al fondo).
+- `meshPartitions`: muros divisorios (`k:'muro'`, alto = S.H), cejas sobre pasos (`k:'ceja'`, top, h = caída) y vanos sin puerta en el contorno (`vano:1`). Se guardan en `S.furn` con `auto:1`; `STRUCT` marca columna/trabe/muro/ceja.
+- Botón **Rehacer planta con el escaneo** (lista del levantamiento, `replanFromMesh` → `applyMeshJSON(J,{replan:true})`): rehace planta con la malla guardada, conserva nombre y muebles.
+- **Recuperar un cuarto desde su enlace** (Plano → `importFromLink`): baja y descifra el .bin del enlace y lo guarda como cuarto nuevo con su escaneo.
+- Probado con consultorio sintético en L (baño, pasillo, almacén, 2 puertas con ceja, vano a la calle), girado y con ruido, y 310 mil caras (0.3 s). Cuarto sencillo 4×3 sigue igual.
+
 ## Pendientes (en orden)
-1. Modelo 3D fiel: tomar el color real de muros, piso, plafón y puertas de las fotos; mostrar los objetos reales del escaneo (clima, computadora, frascos, consola…) dentro del modelo y poder quitarlos uno por uno.
-2. Antes/después: "antes" = ese modelo fiel (no la malla cruda); "después" = con los acabados nuevos y sin los objetos quitados.
+1. Escaneo real del consultorio: Javier crea el enlace para el cliente con la app actual (respaldo) y lo pasa; probarlo con el código nuevo ANTES de que instale. Luego: instalar encima (sin borrar la app) y tocar "Rehacer planta con el escaneo".
+2. Probar el modelo fiel con un escaneo real del iPhone (nombres de objetos son por tamaño/altura: Mesa, Asiento, Clima, Mueble alto, Objeto).
 3. Diseñador de clóset a la medida (idea de Javier, por perfeccionar): elegir pared, entrevista (personas, colgado/doblado, cajones, zapatera, puertas, acabado, luces), módulos editables, LED por cajón/repisa/cajillo.
 4. Después: precios de proveedores en línea para cotizar; cuenta de Apple Developer al final.
