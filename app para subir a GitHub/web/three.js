@@ -223,7 +223,7 @@ function setView(v){
   T.dirty = true;
 }
 function disposeGroup(g){
-  while (g.children.length){ var o = g.children.pop(); o.traverse(function(n){ if (n.geometry) n.geometry.dispose(); if (n.material){ (Array.isArray(n.material) ? n.material : [n.material]).forEach(function(m){ if (!m.userData.shared) m.dispose(); }); } }); }
+  while (g.children.length){ var o = g.children.pop(); o.traverse(function(n){ if (n.geometry) n.geometry.dispose(); [n.material, n.userData.realMat].forEach(function(mm){ if (mm){ (Array.isArray(mm) ? mm : [mm]).forEach(function(m){ if (!m.userData.shared) m.dispose(); }); } }); }); }
 }
 function buildMeshLayer(pos, idx, cls, info, F){
   if (!T.ok) return;
@@ -246,9 +246,66 @@ function buildMeshLayer(pos, idx, cls, info, F){
   var meta = info.fp.meta, grp = new THREE.Group(), ceil = new THREE.Group();
   grp.add(make(nMain, false)); ceil.add(make(nCeil, true));
   [grp, ceil].forEach(function(g){ g.rotation.y = meta.th; g.position.set(-meta.ox, -info.floorY, -meta.oy); T.scene.add(g); });
-  T.meshG = grp; T.meshCeil = ceil; T.meshMode = 'scan'; T.meshTextured = false; applyMeshMode(); T.dirty = true; $('bCmp').classList.remove('hide');
+  T.meshG = grp; T.meshCeil = ceil; T.meshMode = 'scan'; T.meshTextured = false;
+  T.objs = null; T.objSrc = {pos: pos, idx: idx, cls: cls, info: info};
+  try { if (S.closed && S.pts && S.pts.length > 2) T.objs = meshObjects(pos, idx, cls, info, S.pts); } catch (e) { T.objs = null; }
+  buildObjLayer(null);
+  applyMeshMode(); T.dirty = true; $('bCmp').classList.remove('hide');
   if (F && F.length) texturedMeshLayer(pos, idx, cls, info, F);
 }
+/* ---------- objetos reales del escaneo (se pueden quitar uno por uno) ---------- */
+function linHex(c){ return c ? '#' + new THREE.Color(c[0], c[1], c[2]).convertLinearToSRGB().getHexString() : null; }
+function objOff(id){ return !!(S.objOff && S.objOff[id]); }
+function buildObjLayer(td){
+  if (T.objG){ T.scene.remove(T.objG); T.objG.traverse(function(n){ if (n.geometry) n.geometry.dispose(); disposeMat(n.material, false); }); T.objG = null; }
+  var O = T.objs, src = T.objSrc; if (!O || !O.length || !src) return;
+  var pos = src.pos, idx = src.idx, cls = src.cls, meta = src.info.fp.meta, g0 = new THREE.Group();
+  var HEX = ['#b9b4ac', '#dde1e2', '#b5a48b', '#eef0f0', '#9b7650', '#6b7f95', '#8cc4e8', '#a9825a'], RGB = HEX.map(function(h){ var c = lin(h); return [c.r, c.g, c.b]; });
+  O.forEach(function(ob){
+    var lists = {}, F = ob.faces;
+    F.forEach(function(f){ var k = td && td.best[f] >= 0 && td.CV[td.best[f]] ? td.best[f] : -1; (lists[k] = lists[k] || []).push(f); });
+    var n = F.length, P = new Float32Array(n * 9), UV = new Float32Array(n * 6), C = new Float32Array(n * 9), g = new THREE.BufferGeometry(), mats = [], o = 0, mi = 0;
+    Object.keys(lists).forEach(function(key){
+      var k = +key, L = lists[key], start = o, B = k >= 0 ? td.BB[k] : null;
+      L.forEach(function(f){
+        var rgb = td && td.has[f] ? [td.FC[3 * f], td.FC[3 * f + 1], td.FC[3 * f + 2]] : (RGB[cls[f]] || RGB[0]);
+        for (var j = 0; j < 3; j++){
+          var v = idx[3 * f + j] * 3, q = o * 3, r = o * 2;
+          P[q] = pos[v]; P[q + 1] = pos[v + 1]; P[q + 2] = pos[v + 2]; C[q] = rgb[0]; C[q + 1] = rgb[1]; C[q + 2] = rgb[2];
+          if (B){ UV[r] = (td.uvp[f * 6 + j * 2] - B.x0) / B.cw; UV[r + 1] = 1 - (td.uvp[f * 6 + j * 2 + 1] - B.y0) / B.ch; }
+          o++;
+        }
+      });
+      g.addGroup(start, o - start, mi++);
+      mats.push(k >= 0 ? new THREE.MeshBasicMaterial({map: td.tex(k), color: new THREE.Color().setScalar(Math.pow(td.GAIN[k], 2.2)), side: THREE.DoubleSide})
+                       : new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide}));
+    });
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(UV, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.computeVertexNormals(); g.computeBoundingBox();
+    var me = new THREE.Mesh(g, mats); me.userData.surf = {t: 'obj', id: ob.id}; me.userData.oid = ob.id; g0.add(me);
+  });
+  g0.rotation.y = meta.th; g0.position.set(-meta.ox, -src.info.floorY, -meta.oy); T.scene.add(g0); T.objG = g0;
+  applyLook(); T.dirty = true;
+}
+/* marca el objeto elegido con una caja naranja */
+function objHighlight(){
+  if (T.objBox){ T.scene.remove(T.objBox); T.objBox.geometry.dispose(); T.objBox.material.dispose(); T.objBox = null; }
+  if (!T.objG || !UI.selObj) { T.dirty = true; return; }
+  var me = null; T.objG.children.forEach(function(c){ if (c.userData.oid === UI.selObj) me = c; });
+  if (!me || !me.visible){ T.dirty = true; return; }
+  T.objG.updateMatrixWorld(true); T.objBox = new THREE.BoxHelper(me, 0xf0a23b); T.objBox.material.depthTest = false; T.objBox.renderOrder = 22; T.scene.add(T.objBox); T.dirty = true;
+}
+/* "fiel" = el modelo con los colores reales del escaneo y todos los objetos; si no, el diseño con los objetos que se quedan */
+function setLook(real){
+  if (!T.ok || !T.grp) return; real = !!real && !!T.real;
+  T.grp.traverse(function(o){
+    var u = o.userData;
+    if (u.realMat){ if (real && !u.isReal){ u.dsgMat = o.material; o.material = u.realMat; u.isReal = true; } else if (!real && u.isReal){ o.material = u.dsgMat; u.isReal = false; } }
+    if (u.dsgOnly) o.visible = !real; if (u.realOnly) o.visible = real;
+  });
+  if (T.objG){ T.objG.visible = T.grp.visible && meshModeNow() !== 'ambos'; T.objG.children.forEach(function(c){ c.visible = real || !objOff(c.userData.oid); }); }
+  T.look = real; T.dirty = true;
+}
+function applyLook(){ setLook(!!T.meshG && meshModeNow() === 'real'); objHighlight(); }
 /* caras orientadas hacia el centro del cuarto: se ven desde dentro y desde afuera desaparecen (corte tipo maqueta) */
 function meshCenter(pos){ var a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9], i, k; for (i = 0; i < pos.length; i += 3) for (k = 0; k < 3; k++){ var v = pos[i + k]; if (v < a[k]) a[k] = v; if (v > b[k]) b[k] = v; } return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; }
 function faceOrder(pos, idx, f, C){
@@ -435,6 +492,14 @@ function texturedMeshLayer(pos, idx, cls, info, F){
         while (grp.children.length){ var o2 = grp.children.pop(); o2.geometry.dispose(); disposeMat(o2.material, true); }
         grp.add(make(p[1]));
       });
+      // modelo fiel: color real de muros, piso, plafón y puertas + objetos con su foto
+      try {
+        var skip = new Uint8Array(nf0); (T.objs || []).forEach(function(ob){ ob.faces.forEach(function(f){ skip[f] = 1; }); });
+        var RC = S.closed && S.pts.length > 2 ? realColors(pos, idx, cls, info, S.pts, FC, has, skip) : null;
+        T.real = RC && RC.wall ? {walls: RC.walls.map(linHex), wall: linHex(RC.wall), floor: linHex(RC.floor), ceil: linHex(RC.ceil), door: linHex(RC.door), n: S.pts.length} : null;
+        buildObjLayer({best: best, uvp: uvp, BB: BB, CV: CV, tex: tex, GAIN: GAIN, FC: FC, has: has});
+        if (T.real && typeof rebuild3D === 'function') rebuild3D();
+      } catch (e) { T.real = null; }
       var covered = 0; for (var i = 0; i < best.length; i++) if (best[i] >= 0) covered++;
       T.texPx = 0; CV.forEach(function(c){ if (c) T.texPx += c.width * c.height; });
       T.meshTextured = true; T.meshTexturing = false; T.dirty = true; applyMeshMode(); nativePost({type: 'meshOK'});
@@ -449,12 +514,14 @@ function removeMeshLayer(){
   [T.meshG, T.meshCeil].forEach(function(g){ if (!g) return; T.scene.remove(g); g.traverse(function(n){ if (n.geometry) n.geometry.dispose(); disposeMat(n.material, true); }); });
   if (T.cmp && T.cmp.on){ T.cmp.on = false; $('cmpBar').classList.add('hide'); $('bCmp').classList.remove('on'); } $('bCmp').classList.add('hide');
   T.meshG = T.meshCeil = null; T.meshTok = (T.meshTok || 0) + 1; T.meshTextured = T.meshTexturing = false; if (T.grp) T.grp.visible = true; T.dirty = true;
+  T.objs = null; T.objSrc = null; UI.selObj = null; buildObjLayer(null); setLook(false); T.real = null; objHighlight();
 }
-function meshModeNow(){ return T.meshMode || (typeof stageOf === 'function' && stageOf(S) === 'diseno' ? 'model' : 'scan'); }
+function meshModeNow(){ var m = T.meshMode || (typeof stageOf === 'function' && stageOf(S) === 'diseno' ? 'model' : 'scan'); return m === 'real' && !T.real ? 'model' : m; }
 function applyMeshMode(){
   if (!T.meshG) return; var m = meshModeNow();
-  T.grp.visible = m !== 'scan'; T.meshG.visible = m !== 'model'; T.dirty = true;
-  if (T.meshCeil) T.meshCeil.userData.hideAll = m === 'model';
+  T.grp.visible = m !== 'scan'; T.meshG.visible = m === 'scan' || m === 'ambos'; T.dirty = true;
+  if (T.meshCeil) T.meshCeil.userData.hideAll = m === 'model' || m === 'real';
+  applyLook();
 }
 function flipMesh(){
   if (!T.meshG) return; T.flip = !T.flip;
@@ -557,6 +624,8 @@ function buildFurn(k){
     rb(g, it.w, it.h, it.d, 0, it.h / 2, 0, 'mate:#d4d4d0', 0.004);
   } else if (k === 'trabe'){
     rb(g, it.w, it.h, it.d, 0, it.h / 2, 0, 'mate:#d9d9d5', 0.004);
+  } else if (k === 'muro' || k === 'ceja'){
+    rb(g, it.w, it.h, it.d, 0, it.h / 2, 0, 'mate:#ecebe6', 0.002);
   } else if (k === 'objeto'){
     rb(g, it.w, it.h, it.d, 0, it.h / 2, 0, 'lac:#e4e7e9', 0.02);
   } else if (k === 'cortina'){
@@ -568,16 +637,20 @@ function buildFurn(k){
 }
 function rebuild3D(){
   if (!T.ok) return;
+  if (T.look) setLook(false);
   disposeGroup(T.grp); T.walls = [];
   var H = S.H, n = S.pts.length, i;
   if (!S.closed || n < 3){ T.dirty = true; return; }
+  // colores reales del escaneo (modelo fiel / "antes")
+  var RL = T.real && T.meshG ? T.real : null;
+  function realM(hex, fb){ var m = sm(hex || fb, {roughness: 0.9}); return m; }
   var bb = bbox(S.pts), m = Math.max(bb.x1 - bb.x0, bb.y1 - bb.y0), cx = (bb.x0 + bb.x1) / 2, cz = (bb.y0 + bb.y1) / 2;
   // luces
   T.dl.position.set(cx + m * 0.6, m * 1.6 + H, cz + m * 0.5); T.dl.target.position.set(cx, 0, cz);
   var sc = T.dl.shadow.camera, R = m * 1.2 + 2; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 0.5; sc.far = m * 4 + 20; sc.updateProjectionMatrix();
   T.pl.position.set(cx, H - 0.3, cz);
   // piso + losa + sombra de contacto
-  var fl = new THREE.Mesh(flatGeo(S.pts, null, false), threeMat(S.floor, 'floor')); fl.receiveShadow = true; tag(fl, {t: 'floor'}); T.grp.add(fl);
+  var fl = new THREE.Mesh(flatGeo(S.pts, null, false), threeMat(S.floor, 'floor')); fl.receiveShadow = true; tag(fl, {t: 'floor'}); if (RL) fl.userData.realMat = realM(RL.floor, '#b9ab96'); T.grp.add(fl);
   var slabGeo = new THREE.ExtrudeGeometry(shapeOf(S.pts.map(function(p){ return {x: p.x, y: -p.y}; })), {depth: 0.14, bevelEnabled: false}); slabGeo.rotateX(-Math.PI / 2); slabGeo.translate(0, -0.145, 0);
   var slab = new THREE.Mesh(slabGeo, sm('#d5dadc')); slab.receiveShadow = true; T.grp.add(slab);
   var gp = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({opacity: 0.16})); gp.rotation.x = -Math.PI / 2; gp.position.set(cx, -0.141, cz); gp.receiveShadow = true; T.grp.add(gp);
@@ -594,6 +667,7 @@ function rebuild3D(){
     var geo = new THREE.ExtrudeGeometry(sh, {depth: WT, bevelEnabled: false}); geo.translate(0, 0, -WT);
     var faceMat = threeMat(S.walls[i] || 'pared_blanco', 'wall'), sideMat = sm('#e9ecee', {roughness: 0.9});
     var wm = new THREE.Mesh(geo, [faceMat, sideMat]); wm.castShadow = true; wm.receiveShadow = true; tag(wm, {t: 'wall', i: i});
+    var realFace = RL ? realM(RL.n === n ? RL.walls[i] : RL.wall, '#e4e1da') : null; if (realFace) wm.userData.realMat = [realFace, sideMat];
     var gr = new THREE.Group(); gr.position.set(fr.sx, 0, fr.sy); gr.rotation.y = Math.atan2(-fr.dy, fr.dx); gr.add(wm);
     var extras = [];
     // rodapié (se interrumpe en las puertas)
@@ -622,27 +696,28 @@ function rebuild3D(){
         fb(o.w + 0.1, 0.03, 0.14, u, y0 - 0.015, -WT / 2 + 0.04);
       } else {
         fb(0.05, hh, WT, u - o.w / 2 + 0.025, y0 + hh / 2, zc); fb(0.05, hh, WT, u + o.w / 2 - 0.025, y0 + hh / 2, zc); fb(o.w, 0.05, WT, u, y0 + hh - 0.025, zc);
-        var lfm = new THREE.Mesh(rboxGeo(o.w - 0.12, hh - 0.06, 0.04, 0.004), fm('wood:nogal')); lfm.position.set(u, y0 + (hh - 0.06) / 2, zc + 0.02); lfm.castShadow = true; lfm.receiveShadow = true; lfm.userData.noPick = true; gr.add(lfm); extras.push(lfm);
+        var lfm = new THREE.Mesh(rboxGeo(o.w - 0.12, hh - 0.06, 0.04, 0.004), fm('wood:nogal')); lfm.position.set(u, y0 + (hh - 0.06) / 2, zc + 0.02); lfm.castShadow = true; lfm.receiveShadow = true; lfm.userData.noPick = true; if (RL && RL.door) lfm.userData.realMat = realM(RL.door); gr.add(lfm); extras.push(lfm);
         var kn = new THREE.Mesh(rboxGeo(0.14, 0.018, 0.018, 0.008), fm('met:negro')); kn.position.set(u + o.w / 2 - 0.16, y0 + 1.0, zc + 0.065); kn.userData.noPick = true; gr.add(kn); extras.push(kn);
       }
     });
-    T.walls.push({g: gr, mats: [faceMat, sideMat], extras: extras, hidden: false, mx: e.mx, my: e.my, nx: e.nx, ny: e.ny, face: faceMat});
+    T.walls.push({g: gr, mats: realFace ? [faceMat, sideMat, realFace] : [faceMat, sideMat], extras: extras, hidden: false, mx: e.mx, my: e.my, nx: e.nx, ny: e.ny, face: faceMat});
     T.grp.add(gr);
   }
   // plafón
   var ceilG = new THREE.Group(); T.ceilG = ceilG; T.grp.add(ceilG);
   var cm = threeMat(S.ceil, 'ceil'), cs = S.cs, ip = cs.type === 'cajillo' ? offsetPoly(S.pts, cs.width) : null, topY = H, k;
-  function ceilMesh(geo, mat, y){ var mm = new THREE.Mesh(geo, mat); mm.position.y = y; mm.receiveShadow = false; tag(mm, {t: 'ceil'}); ceilG.add(mm); return mm; }
+  function ceilMesh(geo, mat, y){ var mm = new THREE.Mesh(geo, mat); mm.position.y = y; mm.receiveShadow = false; tag(mm, {t: 'ceil'}); if (RL) mm.userData.realMat = realM(RL.ceil, '#eceae4'); ceilG.add(mm); return mm; }
   if (ip){
     var dropY = H - cs.drop;
-    ceilMesh(flatGeo(S.pts, ip, true), cm, dropY); ceilMesh(flatGeo(ip, null, true), cm.clone(), H);
+    ceilMesh(flatGeo(S.pts, ip, true), cm, dropY).userData.dsgOnly = true; ceilMesh(flatGeo(ip, null, true), cm.clone(), H).userData.dsgOnly = true;
+    if (RL){ var flatC = ceilMesh(flatGeo(S.pts, null, true), realM(RL.ceil, '#eceae4'), H); flatC.userData.realOnly = true; flatC.visible = false; delete flatC.userData.realMat; }
     for (k = 0; k < ip.length; k++){
       var a = ip[k], b = ip[(k + 1) % ip.length], gg = new THREE.BufferGeometry();
       gg.setAttribute('position', new THREE.Float32BufferAttribute([a.x, dropY, a.y, b.x, dropY, b.y, b.x, H, b.y, a.x, dropY, a.y, b.x, H, b.y, a.x, H, a.y], 3)); gg.computeVertexNormals();
-      var ml = cm.clone(); ml.side = THREE.DoubleSide; var sidem = new THREE.Mesh(gg, ml); tag(sidem, {t: 'ceil'}); ceilG.add(sidem);
+      var ml = cm.clone(); ml.side = THREE.DoubleSide; var sidem = new THREE.Mesh(gg, ml); tag(sidem, {t: 'ceil'}); sidem.userData.dsgOnly = true; ceilG.add(sidem);
       if (cs.led){
         var ie = edgeInfo(ip, k), led = new THREE.Mesh(new THREE.BoxGeometry(ie.len - 0.02, 0.016, 0.035), new THREE.MeshBasicMaterial({color: 0xfff1cf}));
-        led.position.set((a.x + b.x) / 2 + ie.nx * 0.03, H - 0.014, (a.y + b.y) / 2 + ie.ny * 0.03); led.rotation.y = Math.atan2(-ie.uy, ie.ux); ceilG.add(led);
+        led.position.set((a.x + b.x) / 2 + ie.nx * 0.03, H - 0.014, (a.y + b.y) / 2 + ie.ny * 0.03); led.rotation.y = Math.atan2(-ie.uy, ie.ux); led.userData.dsgOnly = true; ceilG.add(led);
       }
     }
   } else { ceilMesh(flatGeo(S.pts, null, true), cm, H); }
@@ -653,24 +728,25 @@ function rebuild3D(){
     var poly = ip || offsetPoly(S.pts, 0.3) || S.pts, bq = bbox(poly), area = polyArea(poly), sp = Math.max(0.9, Math.sqrt(area / 12)), cnt = 0, x, y, smt = new THREE.MeshBasicMaterial({color: 0xfff6dc}), rim = sm('#dfe2e4');
     for (x = bq.x0 + sp / 2; x < bq.x1 && cnt < 48; x += sp) for (y = bq.y0 + sp / 2; y < bq.y1 && cnt < 48; y += sp){
       if (!pip({x: x, y: y}, poly)) continue;
-      var sd = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 20), smt); sd.position.set(x, topY - 0.006, y); ceilG.add(sd); spotPos.push([x, y]);
-      var rg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 24), rim); rg.position.set(x, topY - 0.004, y); ceilG.add(rg); cnt++;
+      var sd = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 20), smt); sd.position.set(x, topY - 0.006, y); sd.userData.dsgOnly = true; ceilG.add(sd); spotPos.push([x, y]);
+      var rg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 24), rim); rg.position.set(x, topY - 0.004, y); rg.userData.dsgOnly = true; ceilG.add(rg); cnt++;
     }
   }
   if (spotPos.length){ var stp = Math.max(1, Math.floor(spotPos.length / 4)); for (var q = 0, li = 0; q < spotPos.length && li < 4; q += stp, li++){ var L0 = T.spots[li]; L0.position.set(spotPos[q][0], topY - 0.08, spotPos[q][1]); L0.intensity = 0.32; L0.distance = Math.max(3.5, H * 1.7); L0.userData.on = true; } }
   if (cs.type === 'cajillo' && cs.led && ip){ var L1 = T.spots[3]; if (!L1.userData.on){ var ci = findInside(ip); L1.position.set(ci.x, H - 0.1, ci.y); L1.intensity = 0.25; L1.userData.on = true; } }
   // muebles
-  var NOSHADOW = {cuadro: 1, cortina: 1, trabe: 1, tapete: 1};
+  var NOSHADOW = {cuadro: 1, cortina: 1, trabe: 1, tapete: 1, muro: 1, ceja: 1};
   S.furn.forEach(function(f, idx){
-    var fg = buildFurn(f.k), base = furnGet(f.k); var hh = f.h || (f.k === 'columna' ? S.H : base.h); fg.scale.set((f.w || base.w) / base.w, hh / base.h, (f.d || base.d) / base.d); fg.position.set(f.x, base.top ? S.H - hh : (base.elev || 0), f.y); fg.rotation.y = f.r; fg.userData.fi = idx;
+    var fg = buildFurn(f.k), base = furnGet(f.k); var hh = f.h || (f.k === 'columna' || f.k === 'muro' ? S.H : base.h); fg.scale.set((f.w || base.w) / base.w, hh / base.h, (f.d || base.d) / base.d); fg.position.set(f.x, base.top ? S.H - hh : (base.elev || 0), f.y); fg.rotation.y = f.r; fg.userData.fi = idx;
     if (!NOSHADOW[f.k] && !base.top && !base.elev){
       var cs0 = new THREE.Mesh(new THREE.PlaneGeometry(base.w + 0.22, base.d + 0.22), new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: gradTex('rad'), transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3}));
       cs0.rotation.x = -Math.PI / 2; cs0.position.y = 0.004; cs0.renderOrder = 3; fg.add(cs0);
     }
     fg.traverse(function(o){ if (o.isMesh){ o.userData.surf = {t: 'furn', n: idx}; } });
+    if (RL && !f.auto && !STRUCT[f.k] && f.k !== 'objeto') fg.userData.dsgOnly = true; // en el "antes" solo va lo que ya existe
     T.grp.add(fg);
   });
-  applyHighlight(); T.dirty = true;
+  applyHighlight(); applyLook(); T.dirty = true;
 }
 function applyHighlight(){
   if (!T.ok) return;
@@ -698,10 +774,13 @@ function pick(e){
   var cv = $('c3d'), r = cv.getBoundingClientRect(), mv = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   var rc = new THREE.Raycaster(); rc.setFromCamera(mv, T.cam);
   var objs = []; T.grp.traverse(function(o){ if (o.isMesh && o.userData.surf){ var hid = o.parent && T.walls.some(function(w){ return w.g === o.parent && w.hidden; }); if (!hid && !(o.parent === T.ceilG && !T.ceilG.visible)) objs.push(o); } });
+  if (T.objG && T.objG.visible && T.grp.visible) T.objG.children.forEach(function(c){ if (c.visible) objs.push(c); });
   var hit = rc.intersectObjects(objs, false)[0], s = hit ? hit.object.userData.surf : null;
-  if (s && s.t === 'furn'){ UI.sel = {k: 'furn', n: s.n}; UI.sel3 = null; }
+  UI.selObj = null;
+  if (s && s.t === 'obj'){ UI.selObj = s.id; UI.sel3 = null; if (UI.sel && UI.sel.k === 'furn') UI.sel = null; }
+  else if (s && s.t === 'furn'){ UI.sel = {k: 'furn', n: s.n}; UI.sel3 = null; }
   else { UI.sel3 = s; if (UI.sel && UI.sel.k === 'furn') UI.sel = null; }
-  applyHighlight(); renderSide(); if (s && isPhone() && SHEET.st === 'peek') setSheet('half');
+  applyHighlight(); objHighlight(); renderSide(); if (s && isPhone() && SHEET.st === 'peek') setSheet('half');
 }
 /* ---------- render a cualquier resolución (miniaturas y 4K) ---------- */
 function renderShot(W, H, aerial){
@@ -747,6 +826,7 @@ function measHitObjects(){
   var objs = [];
   if (T.meshG && T.meshG.visible) T.meshG.traverse(function(o){ if (o.isMesh) objs.push(o); });
   if (T.meshCeil && T.meshCeil.visible) T.meshCeil.traverse(function(o){ if (o.isMesh) objs.push(o); });
+  if (T.objG && T.objG.visible && T.grp.visible) T.objG.children.forEach(function(o){ if (o.visible) objs.push(o); });
   if (T.grp.visible) T.grp.traverse(function(o){
     if (!o.isMesh || o.userData.noPick && !(o.parent && o.parent.userData && o.parent.userData.fi !== undefined)) return;
     var hid = o.parent && T.walls.some(function(w){ return w.g === o.parent && w.hidden; }); if (hid) return;
@@ -798,11 +878,20 @@ function renderMain(){
   var r = T.ren;
   if (T.cmp.on && T.meshG){
     var sz = new THREE.Vector2(); r.getSize(sz); var w = sz.x, h = sz.y, x = Math.round(w * T.cmp.x);
-    var gv = T.grp.visible, mv = T.meshG.visible, cv = T.meshCeil ? T.meshCeil.visible : false;
+    var gv = T.grp.visible, mv = T.meshG.visible, cv = T.meshCeil ? T.meshCeil.visible : false, look = T.look, bx0 = T.objBox ? T.objBox.visible : false;
     r.setScissorTest(true);
-    r.setScissor(0, 0, x, h); T.grp.visible = false; T.meshG.visible = true; r.render(T.scene, T.cam);
-    r.setScissor(x, 0, w - x, h); T.grp.visible = true; T.meshG.visible = false; if (T.meshCeil) T.meshCeil.visible = false; r.render(T.scene, T.cam);
+    if (T.real){ // antes = modelo fiel (colores reales y todos los objetos); después = acabados nuevos sin los objetos quitados
+      if (T.objBox) T.objBox.visible = false;
+      T.grp.visible = true; T.meshG.visible = false; if (T.meshCeil) T.meshCeil.visible = false;
+      r.setScissor(0, 0, x, h); setLook(true); if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
+      r.setScissor(x, 0, w - x, h); setLook(false); if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
+      setLook(look); if (T.objBox) T.objBox.visible = bx0;
+    } else {
+      r.setScissor(0, 0, x, h); T.grp.visible = false; T.meshG.visible = true; if (T.objG) T.objG.visible = false; r.render(T.scene, T.cam);
+      r.setScissor(x, 0, w - x, h); T.grp.visible = true; T.meshG.visible = false; if (T.meshCeil) T.meshCeil.visible = false; if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
+    }
     r.setScissorTest(false); r.setScissor(0, 0, w, h); T.grp.visible = gv; T.meshG.visible = mv; if (T.meshCeil) T.meshCeil.visible = cv;
+    if (T.objG) T.objG.visible = gv && meshModeNow() !== 'ambos';
   } else r.render(T.scene, T.cam);
   measLabels();
 }

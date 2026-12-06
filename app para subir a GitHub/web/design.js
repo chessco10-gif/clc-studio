@@ -10,7 +10,7 @@ var SURVEY = [
   {k: 'planta', n: 'Forma del cuarto', d: 'La planta coincide con el cuarto real: esquinas y muros en su lugar.'},
   {k: 'medidas', n: 'Medidas y altura', d: 'Largo de cada muro y altura al techo. Puedes corregirlas en Planta.'},
   {k: 'vanos', n: 'Puertas y ventanas', d: 'Están todas, en su muro y con su tamaño.'},
-  {k: 'estructura', n: 'Columnas y trabes', d: 'Las que salen de los muros o del techo quedaron marcadas.'}
+  {k: 'estructura', n: 'Muros divisorios, cejas, columnas y trabes', d: 'Los muros de en medio, las cejas sobre los pasos y lo que sale de muros o techo quedaron marcados.'}
 ];
 function surveyCard(){
   var q = quantities(S), C = S.chk = S.chk || {};
@@ -25,7 +25,8 @@ function surveyCard(){
     if (x.k === 'planta') extra = '<button class="btn sm" data-act="gotab" data-v="planta">Ver planta</button>';
     if (x.k === 'medidas') extra = '<span class="svinfo">' + S.pts.length + ' muros · ' + fmt(q.area) + ' m² · alto ' + fmt(S.H) + ' m</span><button class="btn sm" data-act="gotab" data-v="planta">Corregir</button>';
     if (x.k === 'vanos') extra = '<span class="svinfo">' + S.ops.filter(function(o){ return o.type === 'puerta'; }).length + ' puertas · ' + S.ops.filter(function(o){ return o.type === 'ventana'; }).length + ' ventanas</span><button class="btn sm" data-act="gotab" data-v="planta">Revisar</button>';
-    if (x.k === 'estructura') extra = '<span class="svinfo">' + nc + ' columnas · ' + nt + ' trabes</span>';
+    if (x.k === 'estructura'){ var nmu = S.furn.filter(function(f){ return f.k === 'muro'; }).length, nce = S.furn.filter(function(f){ return f.k === 'ceja'; }).length;
+      extra = '<span class="svinfo">' + nmu + ' muros · ' + nce + ' cejas · ' + nc + ' columnas · ' + nt + ' trabes</span><button class="btn sm" data-act="gotab" data-v="planta">Revisar</button>' + (S.hasMesh && T.meshJ ? '<button class="btn sm" data-act="replan">Rehacer planta con el escaneo</button>' : ''); }
     h += '<div class="svitem' + (C[x.k] ? ' ok' : '') + '"><button class="svchk" data-act="svchk" data-k="' + x.k + '" aria-pressed="' + !!C[x.k] + '">' + (C[x.k] ? '✓' : '') + '</button><div><b>' + x.n + '</b><p>' + x.d + '</p>' + (extra ? '<div class="svx">' + extra + '</div>' : '') + '</div></div>';
   });
   h += '<div class="row gap12"><button class="btn p big" data-act="svclose"' + (all ? '' : ' disabled') + '>' + (all ? 'Cerrar levantamiento' : 'Faltan ' + (SURVEY.length - nOk) + ' por revisar') + '</button></div>';
@@ -138,7 +139,7 @@ function briefFinish(){
     if (s.id === 'plafon_lambrin') S.ceil = A.colores === 'Oscuros' ? 'plafon_nogal' : 'plafon_roble';
   });
   S.services = want.map(function(n){ var s = SERVICES.filter(function(x){ return x.n === n; })[0]; return s && s.id; }).filter(Boolean);
-  if (!S.furn.some(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; })) furnishKind(S, S.kind);
+  if (!S.furn.some(function(f){ return !STRUCT[f.k]; })) furnishKind(S, S.kind);
   changed(); if (!T.inside) setView('aerea');
   toast('Propuesta lista: ' + styleGet(sid).n + (extra.length ? ' con ' + extra.join(' y ') : ''));
 }
@@ -149,6 +150,7 @@ function onDesignClick(a, b){
   if (a === 'svreopen'){ if (!confirm('¿Reabrir el levantamiento? La remodelación se queda guardada, pero no podrás seguir diseñando hasta volver a cerrarlo.')) return true; checkpoint(); S.surveyOk = false; S.stage = 'levantamiento'; T.meshMode = null; changed(); applyMeshMode(); renderSide(); return true; }
   if (a === 'fin'){ finApply(b.dataset.cat, b.dataset.f); return true; }
   if (a === 'gotab'){ setTab(b.dataset.v); return true; }
+  if (a === 'replan'){ if (!T.meshJ){ toast('Este cuarto no tiene escaneo guardado'); return true; } if (!confirm('¿Rehacer la planta con el escaneo guardado? Se vuelven a sacar la forma, muros divisorios, cejas, puertas y ventanas. Puedes deshacerlo.')) return true; replanFromMesh(); return true; }
   if (a === 'rescan'){ if (!S.scanId) S.scanId = 'r' + Date.now().toString(36); UI.mergeNext = S.scanId; dbSave(); nativePost({type: 'mesh', resume: S.scanId}); return true; }
   if (a === 'svc'){ UI.svc = {id: b.dataset.id, walls: [], mat: null}; var s = svcGet(b.dataset.id); if (s && s.kind !== 'wall' && s.mats) UI.svc.mat = s.mats[0]; if (s && s.kind === 'wall') UI.svc.walls = [accentWall(S)]; renderSide(); return true; }
   if (a === 'svcback'){ UI.svc = null; renderSide(); return true; }

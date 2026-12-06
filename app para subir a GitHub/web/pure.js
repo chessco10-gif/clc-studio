@@ -115,9 +115,12 @@ var FURN = [
   {id:'cortina', n:'Cortina', w:1.8, d:0.1, h:2.4},
   {id:'objeto', n:'Objeto', w:0.6, d:0.6, h:0.8},
   {id:'columna', n:'Columna', w:0.3, d:0.3, h:2.6},
-  {id:'trabe', n:'Trabe', w:2.0, d:0.25, h:0.3, top:1}
+  {id:'trabe', n:'Trabe', w:2.0, d:0.25, h:0.3, top:1},
+  {id:'muro', n:'Muro divisorio', w:2.0, d:0.12, h:2.6},
+  {id:'ceja', n:'Ceja', w:0.9, d:0.12, h:0.4, top:1}
 ];
-var NOOVER = {tapete: 1, cuadro: 1, cortina: 1, trabe: 1};
+var NOOVER = {tapete: 1, cuadro: 1, cortina: 1, trabe: 1, ceja: 1, muro: 1};
+var STRUCT = {columna: 1, trabe: 1, muro: 1, ceja: 1}; // partes del cuarto (no son muebles)
 var WALLY = {columna: 1, trabe: 1, sofa: 1, cama: 1, ropero: 1, tv: 1, escritorio: 1, librero: 1, buro: 1, cuadro: 1, cortina: 1};
 function furnGet(id){ for (var i = 0; i < FURN.length; i++) if (FURN[i].id === id) return FURN[i]; return null; }
 
@@ -313,6 +316,11 @@ function materials(P){
   }
   // pintura
   var paintM2 = forro, slatM2 = 0, plateM2 = 0;
+  (P.furn || []).forEach(function(f){ // muros divisorios y cejas ya existen: se pintan por las dos caras
+    var it = furnOf(f);
+    if (f.k === 'muro') paintM2 += 2 * it.w * (f.h || P.H);
+    else if (f.k === 'ceja') paintM2 += (2 * (f.h || it.h) + it.d) * it.w;
+  });
   var wpcM2 = 0, microM2 = 0;
   q.walls.forEach(function(w){ var m = libGet(w.mat) || libGet('pared_blanco'); if (m.sys === 'paint') paintM2 += w.net; else if (m.sys === 'lambrin') slatM2 += w.net; else if (m.sys === 'wpc') wpcM2 += w.net; else if (m.sys === 'micro') microM2 += w.net; else plateM2 += w.net; });
   var cm = libGet(P.ceil) || libGet('plafon_blanco'); if (cm.sys === 'paint') paintM2 += plafArea; else if (cm.sys === 'wpc') wpcM2 += area; else slatM2 += area;
@@ -514,7 +522,8 @@ function meshInfo(pos, idx, cls){
     c = cls[f]; if (c !== 1 && c !== 6 && c !== 7) continue;
     for (k = 0; k < 3; k++){ v = idx[3 * f + k] * 3; var y = pos[v + 1]; if (y >= lo && y <= hi) pts.push([pos[v], pos[v + 2]]); }
   }
-  var fp = footprintFromPoints(pts, {R: 2, minEdge: 0.12, tol: 0.08});
+  var fp = null; try { fp = meshFootprint(pos, idx, cls, floorY, ceilY); } catch (e) { fp = null; }
+  if (!fp) fp = footprintFromPoints(pts, {R: 2, minEdge: 0.12, tol: 0.08});
   return {fp: fp, floorY: floorY, ceilY: ceilY, H: Math.round((ceilY - floorY) * 100) / 100, nPts: pts.length};
 }
 
@@ -544,6 +553,247 @@ function meshOpenings(pos, idx, cls, floorY){ // grupos de caras clasificadas co
   });
   return out;
 }
+
+/* ================= PLANTA DESDE LA MALLA (varios cuartos, forma en L, muros divisorios) =================
+   Se trabaja en una cuadrícula de 5 cm girada con los muros. El contorno sale del piso + muros + objetos que vio
+   el escaneo, y siempre es ortogonal (L, U, T…): ya no cae al rectángulo envolvente. */
+function domYawWalls(pos, idx, cls){
+  var H = new Float32Array(90), nf = cls.length, f;
+  for (f = 0; f < nf; f++){ if (cls[f] !== 1) continue;
+    var a = idx[3 * f] * 3, b = idx[3 * f + 1] * 3, c = idx[3 * f + 2] * 3;
+    var ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, ar = Math.sqrt(nx * nx + ny * ny + nz * nz); if (ar < 1e-9 || Math.abs(ny) / ar > 0.3) continue;
+    var t = Math.atan2(nz, nx) * 180 / Math.PI; t = ((t % 90) + 90) % 90; H[Math.floor(t) % 90] += ar; }
+  var best = 0, bv = -1, i; for (i = 0; i < 90; i++){ var s = H[i] + 0.5 * (H[(i + 1) % 90] + H[(i + 89) % 90]); if (s > bv){ bv = s; best = i; } }
+  // afinar con el promedio ponderado alrededor del pico
+  var sw = 0, sa = 0; for (i = -2; i <= 2; i++){ var k = (best + i + 90) % 90; sw += H[k]; sa += H[k] * (best + i + 0.5); }
+  return (sw > 0 ? sa / sw : best + 0.5) * Math.PI / 180;
+}
+function planGrid(pos, idx, cls, fy, cyy, th){
+  var ct = Math.cos(-th), sn = Math.sin(-th), nf = cls.length, f, k, c = 0.05, P = [], x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+  // tipo: 1 piso, 2 muro (banda media), 3 muro alto (para cejas), 4 objeto, 5 puerta/ventana
+  for (f = 0; f < nf; f++){
+    var cl = cls[f]; if (cl === 3) continue;
+    for (k = 0; k < 4; k++){
+      var x, y, z;
+      if (k < 3){ var v = idx[3 * f + k] * 3; x = pos[v]; y = pos[v + 1]; z = pos[v + 2]; }
+      else { var a = idx[3 * f] * 3, b = idx[3 * f + 1] * 3, d = idx[3 * f + 2] * 3; x = (pos[a] + pos[b] + pos[d]) / 3; y = (pos[a + 1] + pos[b + 1] + pos[d + 1]) / 3; z = (pos[a + 2] + pos[b + 2] + pos[d + 2]) / 3; }
+      var t = 0;
+      if (cl === 2){ if (Math.abs(y - fy) < 0.12) t = 1; }
+      else if (cl === 1 || cl === 0){ if (y > fy + 0.3 && y < cyy - 0.3) t = cl === 1 ? 2 : 4; else if (cl === 1 && y >= cyy - 0.3 && y < cyy - 0.02) t = 3; else if (cl === 1 && y > fy + 0.05) t = 2; }
+      else if (cl === 6 || cl === 7){ if (y > fy + 0.2 && y < cyy - 0.1) t = 5; }
+      else if (y > fy + 0.05 && y < cyy - 0.3) t = 4;
+      if (!t) continue;
+      var px = x * ct - z * sn, pz = x * sn + z * ct; P.push(px, pz, y - fy, t);
+      if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+    }
+  }
+  if (!P.length || x1 - x0 > 60 || z1 - z0 > 60) return null;
+  var PAD = 12, W = Math.ceil((x1 - x0) / c) + 2 * PAD, Hh = Math.ceil((z1 - z0) / c) + 2 * PAD;
+  return {P: P, c: c, W: W, H: Hh, ox: x0 - PAD * c, oz: z0 - PAD * c, th: th};
+}
+function gMorph(G, src, r, erode){
+  var W = G.W, H = G.H;
+  function pass(s, horiz){
+    var o = new Uint8Array(W * H), N1 = horiz ? W : H, N2 = horiz ? H : W, pre = new Int32Array(N1 + 1);
+    for (var j = 0; j < N2; j++){
+      for (var i = 0; i < N1; i++) pre[i + 1] = pre[i] + (s[horiz ? j * W + i : i * W + j] ? 1 : 0);
+      for (i = 0; i < N1; i++){ var lo = Math.max(0, i - r), hi = Math.min(N1 - 1, i + r), n = pre[hi + 1] - pre[lo];
+        if (erode ? n === hi - lo + 1 && hi - lo === 2 * r : n > 0) o[horiz ? j * W + i : i * W + j] = 1; }
+    }
+    return o;
+  }
+  return pass(pass(src, true), false);
+}
+function gFillOutside(G, wall){ // celdas alcanzables desde el borde sin cruzar "wall"
+  var W = G.W, H = G.H, out = new Uint8Array(W * H), st = [], i;
+  for (i = 0; i < W; i++){ st.push(i, (H - 1) * W + i); } for (i = 0; i < H; i++){ st.push(i * W, i * W + W - 1); }
+  st = st.filter(function(q){ if (wall[q] || out[q]) return false; out[q] = 1; return true; });
+  while (st.length){ var q = st.pop(), x = q % W, y = (q - x) / W;
+    if (x > 0 && !out[q - 1] && !wall[q - 1]){ out[q - 1] = 1; st.push(q - 1); } if (x < W - 1 && !out[q + 1] && !wall[q + 1]){ out[q + 1] = 1; st.push(q + 1); }
+    if (y > 0 && !out[q - W] && !wall[q - W]){ out[q - W] = 1; st.push(q - W); } if (y < H - 1 && !out[q + W] && !wall[q + W]){ out[q + W] = 1; st.push(q + W); } }
+  return out;
+}
+function gLargest(G, m){
+  var W = G.W, H = G.H, lab = new Int32Array(W * H), best = 0, bn = 0, cur = 0, i;
+  for (i = 0; i < W * H; i++) if (m[i] && !lab[i]){ cur++; var n = 0, st = [i]; lab[i] = cur;
+    while (st.length){ var q = st.pop(), x = q % W, y = (q - x) / W; n++;
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function(d){ var nx = x + d[0], ny = y + d[1], k = ny * W + nx; if (nx >= 0 && ny >= 0 && nx < W && ny < H && m[k] && !lab[k]){ lab[k] = cur; st.push(k); } }); }
+    if (n > bn){ bn = n; best = cur; } }
+  var o = new Uint8Array(W * H); for (i = 0; i < W * H; i++) o[i] = lab[i] === best && best ? 1 : 0; return {m: o, n: bn};
+}
+/* contorno ortogonal: quita escalones chicos uniendo las aristas paralelas vecinas */
+function orthoSimplify(V, minEdge){
+  var n = V.length, E = [], i;
+  for (i = 0; i < n; i++){ var a = V[i], b = V[(i + 1) % n], h = Math.abs(a.y - b.y) < 1e-6; E.push({h: h, v: h ? a.y : a.x, w: Math.hypot(b.x - a.x, b.y - a.y)}); }
+  // unir aristas consecutivas con la misma orientación
+  var M = []; E.forEach(function(e){ var l = M[M.length - 1]; if (l && l.h === e.h){ l.v = (l.v * l.w + e.v * e.w) / (l.w + e.w || 1); l.w += e.w; } else M.push({h: e.h, v: e.v, w: e.w}); });
+  while (M.length > 1 && M[0].h === M[M.length - 1].h){ var z = M.pop(); M[0].v = (M[0].v * M[0].w + z.v * z.w) / (M[0].w + z.w || 1); M[0].w += z.w; }
+  function verts(){ var out = []; for (var k = 0; k < M.length; k++){ var p = M[(k + M.length - 1) % M.length], c = M[k]; out.push(c.h ? {x: p.v, y: c.v} : {x: c.v, y: p.v}); } return out; }
+  function lens(){ var P = verts(); for (var k = 0; k < M.length; k++){ var a = P[k], b = P[(k + 1) % M.length]; M[k].w = Math.hypot(b.x - a.x, b.y - a.y); } }
+  lens();
+  for (var guard = 0; guard < 400 && M.length > 4; guard++){
+    var mi = -1, mw = minEdge; for (i = 0; i < M.length; i++) if (M[i].w < mw){ mw = M[i].w; mi = i; }
+    if (mi < 0) break;
+    var L = M.length, a0 = (mi + L - 1) % L, b0 = (mi + 1) % L, A = M[a0], B = M[b0];
+    A.v = (A.v * A.w + B.v * B.w) / (A.w + B.w || 1);
+    var rm = [mi, b0].sort(function(x, y){ return y - x; }); rm.forEach(function(k){ M.splice(k, 1); });
+    lens();
+  }
+  if (M.length < 4 || M.length % 2) return null;
+  return verts();
+}
+/* salientes o entrantes chicos (≤1.8 m de ancho, ≤1.5 m de fondo) sin muro al fondo: es piso visto por una puerta
+   o un rincón que no se escaneó. Se quitan y el muro queda derecho. */
+function cutBumps(V, wallAt){
+  for (var guard = 0; guard < 30 && V.length > 4; guard++){
+    var n = V.length, done = false;
+    for (var i = 0; i < n && !done; i++){
+      var A = V[i], B = V[(i + 1) % n], Cq = V[(i + 2) % n], D = V[(i + 3) % n], E = V[(i + 4) % n], F = V[(i + 5) % n];
+      var hAB = Math.abs(A.y - B.y) < 1e-6, hCD = Math.abs(Cq.y - D.y) < 1e-6, hEF = Math.abs(E.y - F.y) < 1e-6;
+      if (hAB !== hCD || hAB !== hEF) continue;
+      var line = hAB ? A.y : A.x, line2 = hEF ? E.y : E.x, far = hCD ? Cq.y : Cq.x;
+      if (Math.abs(line - line2) > 0.08) continue;
+      var depth = Math.abs(far - line), width = Math.hypot(D.x - Cq.x, D.y - Cq.y);
+      if (depth < 0.08 || depth > 1.5 || width < 0.4 || width > 1.8) continue;
+      // dirección: B->C y D->E opuestas (forma de U)
+      var s1 = hAB ? Cq.y - B.y : Cq.x - B.x, s2 = hAB ? E.y - D.y : E.x - D.x; if (s1 * s2 >= 0) continue;
+      var cov = 0, ns = 0, L = width, k;
+      for (k = 0.1; k < L - 0.05; k += 0.05){ var t = k / L; ns++; if (wallAt(Cq.x + (D.x - Cq.x) * t, Cq.y + (D.y - Cq.y) * t)) cov++; }
+      if (ns && cov / ns > 0.3) continue; // tiene muro al fondo: es un nicho real
+      // A se queda; se quitan B, C, D, E; F se queda (A y F quedan alineados)
+      var out = []; for (k = 0; k < n; k++){ var r = (k - (i + 1) + n) % n; if (r < 4) continue; out.push(V[k]); }
+      if (hAB) out.forEach(function(p){ if (p === F) p.y = A.y; }); else out.forEach(function(p){ if (p === F) p.x = A.x; });
+      // quitar vértices alineados que quedan
+      var clean = []; for (k = 0; k < out.length; k++){ var p0 = out[(k + out.length - 1) % out.length], p1 = out[k], p2 = out[(k + 1) % out.length];
+        var col = (Math.abs(p0.y - p1.y) < 1e-6 && Math.abs(p1.y - p2.y) < 1e-6) || (Math.abs(p0.x - p1.x) < 1e-6 && Math.abs(p1.x - p2.x) < 1e-6); if (!col) clean.push(p1); }
+      if (clean.length >= 4){ V = clean; done = true; }
+    }
+    if (!done) break;
+  }
+  return V;
+}
+function meshFootprint(pos, idx, cls, fy, cyy){
+  var th = domYawWalls(pos, idx, cls), G = planGrid(pos, idx, cls, fy, cyy, th); if (!G) return null;
+  var W = G.W, H = G.H, P = G.P, c = G.c, occ = new Uint8Array(W * H), wal = new Uint8Array(W * H), i, nF = 0;
+  for (i = 0; i < P.length; i += 4){ var gx = Math.floor((P[i] - G.ox) / c), gz = Math.floor((P[i + 1] - G.oz) / c), q = gz * W + gx; occ[q] = 1; if (P[i + 3] === 2 || P[i + 3] === 5) wal[q] = 1; if (P[i + 3] === 1) nF++; }
+  if (nF < 100) return null;
+  var cl = gMorph(G, gMorph(G, occ, 3, false), 3, true);          // cierra rendijas de 15 cm (grueso de muros divisorios)
+  var out = gFillOutside(G, cl), inn = new Uint8Array(W * H);
+  for (i = 0; i < W * H; i++) inn[i] = out[i] ? 0 : 1;                // huecos rellenos
+  inn = gMorph(G, gMorph(G, inn, 5, true), 5, false);                 // quita salientes de menos de 50 cm (lo que se ve por puertas y ventanas)
+  var big = gLargest(G, inn); if (big.n * c * c < 1.5) return null;
+  var tr = traceMask(big.m, W, H); if (!tr || tr.length < 4) return null;
+  var poly = tr.map(function(p){ return {x: G.ox + p.x * c, y: G.oz + p.y * c}; });
+  var sp = orthoSimplify(poly, 0.22); if (!sp) return null;
+  sp = cutBumps(sp, function(x, z){ // ¿hay muro cerca de este punto?
+    var gx = Math.floor((x - G.ox) / c), gz = Math.floor((z - G.oz) / c);
+    for (var a = -2; a <= 2; a++) for (var b = -2; b <= 2; b++){ var xx = gx + a, zz = gz + b; if (xx >= 0 && zz >= 0 && xx < W && zz < H && wal[zz * W + xx]) return true; }
+    return false; });
+  var inset = offsetPoly(sp, c / 2); if (inset) sp = inset;            // el contorno de celdas sobra media celda
+  var bn = bbox(sp), fp = sp.map(function(p){ return {x: Math.round((p.x - bn.x0) * 100) / 100, y: Math.round((p.y - bn.y0) * 100) / 100}; });
+  if (polyArea(fp) < 1) return null;
+  fp.meta = {th: th, ox: bn.x0, oy: bn.y0};
+  return fp;
+}
+/* muros divisorios, cejas sobre los pasos y vanos sin puerta, a partir de la malla y de la planta ya armada */
+function meshPartitions(pos, idx, cls, info, pts){
+  var m = info.fp.meta, fy = info.floorY, cyy = info.ceilY, G = planGrid(pos, idx, cls, fy, cyy, m.th); if (!G) return {furn: [], ops: []};
+  var W = G.W, H = G.H, c = G.c, P = G.P, i, j;
+  function toCell(px, pz){ return {x: Math.floor((px - G.ox) / c), y: Math.floor((pz - G.oz) / c)}; }
+  function toPlanXY(gx, gy){ return {x: G.ox + (gx + 0.5) * c - m.ox, y: G.oz + (gy + 0.5) * c - m.oy}; }
+  var wm = new Uint8Array(W * H), hiY = new Float32Array(W * H).fill(99), flo = new Uint8Array(W * H), loW = new Float32Array(W * H).fill(99), hiW = new Float32Array(W * H).fill(-1);
+  for (i = 0; i < P.length; i += 4){ var g = toCell(P[i], P[i + 1]), q = g.y * W + g.x, t = P[i + 3], yy = P[i + 2];
+    if (t === 2 || t === 3){
+      if (yy < 1.6){ wm[q] = 1; if (yy < loW[q]) loW[q] = yy; }          // muro "de abajo": el que tapa el paso
+      if (yy > hiW[q]) hiW[q] = yy;
+      if (yy > 1.8 && yy < hiY[q]) hiY[q] = yy;                          // muro alto: ceja sobre un paso
+    }
+    else if (t === 1) flo[q] = 1; }
+  function inside(gx, gy, mg){ var p = toPlanXY(gx, gy); return pip(p, pts) && distToPoly(p, pts) > mg; }
+  // muros interiores: celdas de muro dentro de la planta, lejos del contorno
+  var im = new Uint8Array(W * H);
+  for (j = 0; j < H; j++) for (i = 0; i < W; i++){ var k = j * W + i; if (wm[k] && inside(i, j, 0.2)) im[k] = 1; }
+  var furn = [], segs = [];
+  function scan(horiz){
+    var N1 = horiz ? W : H, N2 = horiz ? H : W, cov = new Int32Array(N2), work = im.slice(), a, b;
+    function at(u, v){ return horiz ? v * W + u : u * W + v; } // u a lo largo del muro, v de lado
+    for (var guard = 0; guard < 40; guard++){
+      for (b = 0; b < N2; b++){ cov[b] = 0; for (a = 0; a < N1; a++) if (work[at(a, b)]) cov[b]++; }
+      var bb = -1, bc = 9; for (b = 0; b < N2; b++) if (cov[b] > bc){ bc = cov[b]; bb = b; }
+      if (bb < 0) break;
+      var rows = []; for (b = Math.max(0, bb - 5); b <= Math.min(N2 - 1, bb + 5); b++) if (cov[b] >= bc * 0.3) rows.push(b);
+      var r0 = rows[0], r1 = rows[rows.length - 1], un = new Uint8Array(N1), vmid = 0, vn = 0, ylo = 99, yhi = -1;
+      for (b = r0; b <= r1; b++) for (a = 0; a < N1; a++){ var kk = at(a, b); if (work[kk]){ un[a] = 1; vmid += b; vn++; ylo = Math.min(ylo, loW[kk]); yhi = Math.max(yhi, hiW[kk]); } work[kk] = 0; }
+      vmid = vmid / vn; var thick = Math.max(0.08, Math.min(0.25, (r1 - r0) * c));
+      if (r1 - r0 < 1) thick = 0.12;
+      if (r1 - r0 >= 1) vmid = (r0 + r1) / 2; // centro entre las dos caras
+      // tramos con huecos de hasta 15 cm unidos
+      var runs = [], s0 = -1, last = -9;
+      for (a = 0; a < N1; a++){ if (!un[a]) continue; if (s0 < 0){ s0 = a; } else if (a - last > 3){ runs.push([s0, last]); s0 = a; } last = a; }
+      if (s0 >= 0) runs.push([s0, last]);
+      runs = runs.filter(function(r){ return (r[1] - r[0] + 1) * c >= 0.35; });
+      if (!runs.length || yhi - ylo < 1.0) continue;
+      // alargar las puntas hasta el contorno, solo si el contorno queda a menos de 45 cm
+      runs.forEach(function(r){
+        [-1, 1].forEach(function(dir){
+          var u = dir < 0 ? r[0] : r[1], v = Math.round(vmid);
+          for (var d = 1; d <= 10; d++){ var uu = u + dir * d, p0 = horiz ? toPlanXY(uu, v) : toPlanXY(v, uu);
+            if (!pip(p0, pts) || distToPoly(p0, pts) < 0.03){ if (dir < 0) r[0] = uu + 1; else r[1] = uu - 1; break; } }
+        });
+      });
+      var lineSegs = runs.map(function(r){ return {horiz: horiz, a0: r[0], a1: r[1], v: vmid, t: thick}; });
+      // pasos entre tramos: si el escaneo cruzó (hay piso) es un paso; muro alto encima = ceja
+      for (var s = 0; s + 1 < lineSegs.length; s++){
+        var A = lineSegs[s], B = lineSegs[s + 1], g0 = A.a1 + 1, g1 = B.a0 - 1, gw = (g1 - g0 + 1) * c;
+        if (gw > 2.4) continue;
+        var vv = Math.round(vmid), fl = 0, hv = [], cells = 0;
+        for (a = g0; a <= g1; a++){ cells++; for (b = vv - 1; b <= vv + 1; b++){ var k2 = at(a, b); if (flo[k2]) { fl++; break; } }
+          var mn2 = 99; for (b = vv - 3; b <= vv + 3; b++){ var k3 = at(a, b); if (hiY[k3] < mn2) mn2 = hiY[k3]; } if (mn2 < 99) hv.push(mn2); }
+        if (gw < 0.55 || fl < cells * 0.4){ // no se cruzó: es muro que no se alcanzó a escanear, se une
+          if (gw <= 1.5){ B.a0 = A.a0; A.dead = true; }
+          continue;
+        }
+        A.door = true;
+        if (hv.length >= cells * 0.4){ hv.sort(function(x, y){ return x - y; }); var bot = hv[Math.floor(hv.length * 0.2)], drop = (cyy - fy) - bot;
+          if (drop > 0.05 && drop < (cyy - fy) - 1.7){ var mid = (g0 + g1) / 2, pc = horiz ? toPlanXY(mid, vmid) : toPlanXY(vmid, mid);
+            furn.push({k: 'ceja', x: +pc.x.toFixed(3), y: +pc.y.toFixed(3), r: horiz ? 0 : -Math.PI / 2, w: Math.round(gw * 100) / 100, d: Math.round(thick * 100) / 100, h: Math.round(drop * 100) / 100, auto: 1}); } }
+      }
+      lineSegs.forEach(function(sg){ if (!sg.dead) segs.push(sg); });
+    }
+  }
+  scan(true); scan(false);
+  // puntas que casi tocan un muro perpendicular se pegan a él (hasta 40 cm)
+  segs.forEach(function(sg){
+    segs.forEach(function(o){
+      if (o.horiz === sg.horiz) return;
+      if (sg.v < o.a0 - 2 || sg.v > o.a1 + 2) return;          // el otro muro pasa por esta línea
+      var e0 = o.v - sg.a0, e1 = o.v - sg.a1;
+      if (e0 < 0 && e0 > -9 && Math.abs(e0) < Math.abs(e1)) sg.a0 = Math.round(o.v); // punta inicial
+      else if (e1 > 0 && e1 < 9) sg.a1 = Math.round(o.v);
+    });
+  });
+  segs.forEach(function(sg){
+    var L = (sg.a1 - sg.a0 + 1) * c, mid = (sg.a0 + sg.a1 + 1) / 2 - 0.5, pc = sg.horiz ? toPlanXY(mid, sg.v) : toPlanXY(sg.v, mid);
+    furn.push({k: 'muro', x: +pc.x.toFixed(3), y: +pc.y.toFixed(3), r: sg.horiz ? 0 : -Math.PI / 2, w: Math.round(L * 100) / 100, d: Math.round(sg.t * 100) / 100, auto: 1});
+  });
+  // vanos en el contorno sin puerta clasificada: tramo sin muro con piso visto del otro lado
+  var ops = [], n = pts.length;
+  for (var e = 0; e < n; e++){
+    var ed = edgeInfo(pts, e), steps = Math.floor(ed.len / c), gap = -1, ct = Math.cos(m.th), st = Math.sin(m.th);
+    function cellAt(px, py){ var wx = px + m.ox, wz = py + m.oy; return toCell(wx, wz); } // plano -> celda (mismo marco girado)
+    var has = []; for (var s2 = 0; s2 < steps; s2++){ var u2 = (s2 + 0.5) * c, w0 = 0, fo = 0;
+      for (var dd = -0.2; dd <= 0.15; dd += c){ var gq = cellAt(ed.a.x + ed.ux * u2 - ed.nx * dd, ed.a.y + ed.uy * u2 - ed.ny * dd), kq = gq.y * W + gq.x; if (gq.x >= 0 && gq.y >= 0 && gq.x < W && gq.y < H && wm[kq] && loW[kq] < 1.6) w0 = 1; }
+      for (dd = 0.15; dd <= 0.8; dd += c){ var go = cellAt(ed.a.x + ed.ux * u2 - ed.nx * dd, ed.a.y + ed.uy * u2 - ed.ny * dd), ko = go.y * W + go.x; if (go.x >= 0 && go.y >= 0 && go.x < W && go.y < H && flo[ko]) fo = 1; }
+      has.push({w: w0, f: fo}); }
+    for (s2 = 0; s2 <= steps; s2++){ var open = s2 < steps && !has[s2].w;
+      if (open && gap < 0) gap = s2;
+      if (!open && gap >= 0){ var gw2 = (s2 - gap) * c, nfo = 0; for (var z = gap; z < s2; z++) if (has[z].f) nfo++;
+        if (gw2 >= 0.6 && gw2 <= 1.8 && nfo >= (s2 - gap) * 0.5 && gap > 0 && s2 < steps) ops.push({wall: e, pos: Math.round((gap + s2) / 2 * c * 100) / 100, w: Math.round(gw2 * 100) / 100, h: 2.1, sill: 0, type: 'puerta', vano: 1});
+        gap = -1; } }
+  }
+  return {furn: furn, ops: ops};
+}
 /*ENDPURE*/
 
 /* ---------- columnas y trabes desde la malla (se vuelven elementos editables del plano) ---------- */
@@ -568,7 +818,7 @@ function meshStructure(pos, idx, cls, info, pts){
     var p = toPlan(x, z); if (!pip(p, pts)) continue;
     var key = Math.floor(p.x / G) + '_' + Math.floor(p.y / G), dw = distToPoly(p, pts);
     if (cl !== 3 && y > fy + 0.3 && y < cyy - 0.3 && dw > 0.18){ var cc = colCells[key] || (colCells[key] = {x: p.x, y: p.y, n: 0, y0: 1e9, y1: -1e9, px0: 1e9, px1: -1e9, py0: 1e9, py1: -1e9}); cc.n++; cc.y0 = Math.min(cc.y0, y); cc.y1 = Math.max(cc.y1, y); cc.px0 = Math.min(cc.px0, p.x); cc.px1 = Math.max(cc.px1, p.x); cc.py0 = Math.min(cc.py0, p.y); cc.py1 = Math.max(cc.py1, p.y); }
-    if (y < cyy - 0.08 && y > cyy - 0.8 && dw > 0.12){ var bc = beamCells[key] || (beamCells[key] = {x: p.x, y: p.y, n: 0, ylo: 1e9}); bc.n++; bc.ylo = Math.min(bc.ylo, y); }
+    if (y < cyy - 0.08 && y > cyy - 0.8 && dw > 0.12){ var bc = beamCells[key] || (beamCells[key] = {x: p.x, y: p.y, n: 0, ylo: 1e9, yhi: -1e9}); bc.n++; bc.ylo = Math.min(bc.ylo, y); bc.yhi = Math.max(bc.yhi, y); }
   }
   function box(comp){ var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; comp.forEach(function(q){ x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }); return {x0: x0 - G / 2, x1: x1 + G / 2, y0: y0 - G / 2, y1: y1 + G / 2}; }
   gridComps(colCells).forEach(function(comp){
@@ -581,7 +831,8 @@ function meshStructure(pos, idx, cls, info, pts){
   });
   gridComps(beamCells).forEach(function(comp){
     if (comp.length < 8) return;
-    var mx = 0, my = 0, lo = 1e9; comp.forEach(function(q){ mx += q.x; my += q.y; lo = Math.min(lo, q.ylo); }); mx /= comp.length; my /= comp.length;
+    var mx = 0, my = 0, lo = 1e9, hi = -1e9; comp.forEach(function(q){ mx += q.x; my += q.y; lo = Math.min(lo, q.ylo); hi = Math.max(hi, q.yhi); }); mx /= comp.length; my /= comp.length;
+    if (hi < cyy - 0.2) return; // cuelga lejos del techo: es un objeto (clima, repisa), no una trabe
     var sxx = 0, syy = 0, sxy = 0; comp.forEach(function(q){ var dx = q.x - mx, dy = q.y - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; });
     var ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(ang), uy = Math.sin(ang), a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
     comp.forEach(function(q){ var a = (q.x - mx) * ux + (q.y - my) * uy, bb = -(q.x - mx) * uy + (q.y - my) * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, bb); b1 = Math.max(b1, bb); });
@@ -621,6 +872,65 @@ function cleanMesh(pos, idx, cls, info, pts){
     var wx = bx + m.ox, wz = by + m.oy; P[3 * i] = wx * cb - wz * sb; P[3 * i + 2] = wx * sb + wz * cb; moved++;
   }
   return {pos: P, idx: idx2, cls: cls2, removed: nf - keep.length, moved: moved};
+}
+
+/* ================= MODELO FIEL: objetos reales del escaneo y colores reales =================
+   Objetos = caras que no son muro, piso, techo, puerta ni ventana y que se despegan del muro
+   (clima, computadora, frascos, consola…). Se agrupan por cercanía y cada grupo es un objeto que se puede quitar. */
+function meshObjects(pos, idx, cls, info, pts){
+  var m = info.fp.meta, c = Math.cos(-m.th), s = Math.sin(-m.th), fy = info.floorY, cyy = info.ceilY, nf = cls.length, G = 0.07, cells = {}, f, k;
+  function toPlan(x, z){ return {x: x * c - z * s - m.ox, y: x * s + z * c - m.oy}; }
+  for (f = 0; f < nf; f++){
+    var cl = cls[f]; if (cl !== 0 && cl !== 4 && cl !== 5) continue;
+    var x = 0, y = 0, z = 0; for (k = 0; k < 3; k++){ var v = idx[3 * f + k] * 3; x += pos[v]; y += pos[v + 1]; z += pos[v + 2]; } x /= 3; y /= 3; z /= 3;
+    if (y < fy + 0.025 || y > cyy - 0.05) continue;
+    var p = toPlan(x, z); if (!pip(p, pts)) continue;
+    var dw = distToPoly(p, pts); if (dw < 0.045) continue;
+    var key = Math.floor(x / G) + '_' + Math.floor(y / G) + '_' + Math.floor(z / G);
+    (cells[key] || (cells[key] = {i: Math.floor(x / G), j: Math.floor(y / G), k: Math.floor(z / G), f: []})).f.push(f);
+  }
+  var seen = {}, out = [];
+  Object.keys(cells).forEach(function(key){
+    if (seen[key]) return; var comp = [], st = [key]; seen[key] = 1;
+    while (st.length){ var cc = cells[st.pop()]; comp.push(cc);
+      for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) for (var d = -1; d <= 1; d++){ var kk = (cc.i + a) + '_' + (cc.j + b) + '_' + (cc.k + d); if (cells[kk] && !seen[kk]){ seen[kk] = 1; st.push(kk); } } }
+    var F = []; comp.forEach(function(q){ F = F.concat(q.f); });
+    if (F.length < 24) return;
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, n4 = 0, n5 = 0;
+    F.forEach(function(f2){ if (cls[f2] === 4) n4++; else if (cls[f2] === 5) n5++; for (var q = 0; q < 3; q++){ var v = idx[3 * f2 + q] * 3, p2 = toPlan(pos[v], pos[v + 2]), yy = pos[v + 1]; x0 = Math.min(x0, p2.x); x1 = Math.max(x1, p2.x); z0 = Math.min(z0, p2.y); z1 = Math.max(z1, p2.y); y0 = Math.min(y0, yy); y1 = Math.max(y1, yy); } });
+    var w = x1 - x0, dd = z1 - z0, h = y1 - y0;
+    if (Math.max(w, dd, h) < 0.1) return;
+    var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, dwc = distToPoly({x: cx, y: cz}, pts), lo = y0 - fy;
+    var name = n4 > F.length * 0.4 ? 'Mesa' : n5 > F.length * 0.4 ? 'Asiento'
+      : lo > 1.5 && dwc < 0.5 && h < 0.6 && Math.max(w, dd) > 0.45 ? 'Clima'
+      : h > 1.2 && dwc < 0.8 ? 'Mueble alto'
+      : Math.max(w, dd, h) < 0.4 ? 'Objeto chico' : 'Objeto';
+    out.push({id: 'o' + Math.round(cx * 10) + '_' + Math.round(cz * 10) + '_' + Math.round(lo * 10), name: name, faces: F, x: cx, y: cz, w: w, d: dd, h: h, lo: lo});
+  });
+  out.sort(function(a, b){ return b.faces.length - a.faces.length; });
+  var cnt = {}, seenId = {};
+  out.forEach(function(o){ cnt[o.name] = (cnt[o.name] || 0) + 1; if (cnt[o.name] > 1) o.name += ' ' + cnt[o.name]; while (seenId[o.id]) o.id += 'b'; seenId[o.id] = 1; });
+  return out;
+}
+/* color real de cada muro, piso, plafón y puertas: mediana de los colores de cara (lineales) que vienen de las fotos */
+function realColors(pos, idx, cls, info, pts, FC, has, skip){
+  var m = info.fp.meta, c = Math.cos(-m.th), s = Math.sin(-m.th), fy = info.floorY, cyy = info.ceilY, nf = cls.length, f, k, n = pts.length;
+  function toPlan(x, z){ return {x: x * c - z * s - m.ox, y: x * s + z * c - m.oy}; }
+  var W = [], all = [], fl = [], ce = [], dr = [];
+  for (k = 0; k < n; k++) W.push([]);
+  for (f = 0; f < nf; f++){
+    if (!has[f] || (skip && skip[f])) continue; var cl = cls[f], col = [FC[3 * f], FC[3 * f + 1], FC[3 * f + 2]];
+    if (cl === 2){ fl.push(col); continue; } if (cl === 3){ ce.push(col); continue; } if (cl === 7){ dr.push(col); continue; }
+    if (cl !== 1) continue;
+    var x = 0, y = 0, z = 0; for (k = 0; k < 3; k++){ var v = idx[3 * f + k] * 3; x += pos[v]; y += pos[v + 1]; z += pos[v + 2]; } x /= 3; y /= 3; z /= 3;
+    if (y < fy + 0.25 || y > cyy - 0.25) continue;
+    var p = toPlan(x, z), bi = -1, bd = 0.15;
+    for (k = 0; k < n; k++){ var A = pts[k], B = pts[(k + 1) % n], dx = B.x - A.x, dy = B.y - A.y, L = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((p.x - A.x) * dx + (p.y - A.y) * dy) / L)), d = Math.hypot(A.x + dx * t - p.x, A.y + dy * t - p.y); if (d < bd){ bd = d; bi = k; } }
+    if (bi < 0) continue; W[bi].push(col); all.push(col);
+  }
+  function med(L){ if (L.length < 12) return null; return [0, 1, 2].map(function(q){ return median(L.map(function(cc){ return cc[q]; })); }); }
+  var wAll = med(all);
+  return {walls: W.map(function(L){ return med(L) || wAll; }), wall: wAll, floor: med(fl), ceil: med(ce), door: med(dr)};
 }
 
 /* ================= UNIR ESCANEOS: alinea el escaneo nuevo con el anterior =================

@@ -347,6 +347,26 @@ function shareText(t){
   if (navigator.clipboard) navigator.clipboard.writeText(t).then(function(){ toast('Enlace copiado'); }, function(){});
 }
 function renderDocSafe(){ if (UI.tab === 'doc'){ renderDoc(); renderSide(); } }
+/* recuperar un cuarto completo (con su escaneo) desde un enlace para el cliente: respaldo si el teléfono pierde los datos */
+async function importFromLink(url){
+  url = String(url || '').trim();
+  var mv = /[?&]v=([\w-]+)/.exec(url), kk = (url.split('#')[1] || '').trim();
+  if (!mv || !kk){ toast('Pega el enlace completo de CLC, con todo lo que va después del #'); return; }
+  toast('Bajando el cuarto del enlace…');
+  var d = null;
+  try {
+    var r = await fetch(VIS.url + 'v/' + mv[1] + '.bin', {cache: 'no-store'}); if (!r.ok) throw new Error('no se encontró (' + r.status + ')');
+    var buf = new Uint8Array(await r.arrayBuffer()), key = await crypto.subtle.importKey('raw', unb64url(kk), {name: 'AES-GCM'}, false, ['decrypt']);
+    d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: buf.slice(0, 12)}, key, buf.slice(12))));
+  } catch (e) { toast('No se pudo recuperar: ' + String(e && e.message || e).slice(0, 80)); return; }
+  if (!d || !d.S){ toast('Ese enlace no trae un cuarto'); return; }
+  snapThumb(); dbSave(); if (T.meshG) removeMeshLayer();
+  var id = uid(), S2 = Object.assign(newProject(), d.S); S2.name = (S2.name || 'Cuarto') + ' (recuperado)'; S2.hasMesh = !!d.mesh; S2.created = Date.now();
+  DB.cur = id; S = S2; dbSave();
+  if (d.mesh){ try { await meshPut(id, d.mesh); } catch (e) { S.hasMesh = false; dbSave(); toast('El escaneo no cupo en este equipo'); } }
+  openRoom(id);
+  toast('Cuarto recuperado' + (d.mesh ? ' con su escaneo' : '') + ': ' + S.name);
+}
 /* el visor: abre ?v=<id>#<llave>, baja el archivo cifrado y lo descifra en el teléfono del cliente */
 async function loadRemoteShare(id, keyS){
   var sp = document.querySelector('#splash b'), tries = 0;
