@@ -1,0 +1,602 @@
+
+/* ================= PLANO (SVG) Y DOCUMENTO ================= */
+function planSVG(){
+  var n = S.pts.length; if (!S.closed || n < 3) return '';
+  var VW = 840, VH = 600, b = bbox(S.pts), bw = b.x1 - b.x0, bh = b.y1 - b.y0, sc = Math.min(720 / (bw + 1.5), 410 / (bh + 1.5)), ox = 420 - (b.x0 + bw / 2) * sc, oy = 255 - (b.y0 + bh / 2) * sc;
+  var X = function(x){ return ox + x * sc; }, Y = function(y){ return oy + y * sc; }, o = '', i;
+  function path(p){ return p.map(function(q, k){ return (k ? 'L' : 'M') + X(q.x).toFixed(1) + ' ' + Y(q.y).toFixed(1); }).join('') + 'Z'; }
+  o += '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + VW + ' ' + VH + '" width="100%" style="display:block;font-family:Helvetica,Arial,sans-serif"><rect width="' + VW + '" height="' + VH + '" fill="#fff"/>';
+  o += '<rect x="10" y="10" width="820" height="580" fill="none" stroke="#0f2230" stroke-width="2"/>';
+  o += '<path d="' + path(S.pts) + '" fill="#f6f9f9"/>';
+  o += '<path fill-rule="evenodd" d="' + path(offsetRaw(S.pts, -WT)) + path(S.pts) + '" fill="#0f2230"/>';
+  S.ops.forEach(function(op){
+    var e = edgeInfo(S.pts, op.wall), a0 = op.pos - op.w / 2, a1 = op.pos + op.w / 2, ext = WT + 0.03;
+    var Q = [[a0, 0], [a1, 0], [a1, -ext], [a0, -ext]].map(function(q){ return {x: e.a.x + e.ux * q[0] + e.nx * q[1], y: e.a.y + e.uy * q[0] + e.ny * q[1]}; });
+    o += '<path d="' + path(Q) + '" fill="#fff"/>';
+    var A = {x: X(e.a.x + e.ux * a0), y: Y(e.a.y + e.uy * a0)}, B = {x: X(e.a.x + e.ux * a1), y: Y(e.a.y + e.uy * a1)};
+    if (op.type === 'ventana'){ [0.25, 0.5, 0.75].forEach(function(f){ o += '<line x1="' + (A.x - e.nx * WT * f * sc).toFixed(1) + '" y1="' + (A.y - e.ny * WT * f * sc).toFixed(1) + '" x2="' + (B.x - e.nx * WT * f * sc).toFixed(1) + '" y2="' + (B.y - e.ny * WT * f * sc).toFixed(1) + '" stroke="#2b78c2" stroke-width="1.4"/>'; }); }
+    else { var rr = op.w * sc, cross = e.ux * e.ny - e.uy * e.nx; o += '<line x1="' + A.x.toFixed(1) + '" y1="' + A.y.toFixed(1) + '" x2="' + (A.x + e.nx * rr).toFixed(1) + '" y2="' + (A.y + e.ny * rr).toFixed(1) + '" stroke="#9a5b1e" stroke-width="1.6"/><path d="M' + (A.x + e.nx * rr).toFixed(1) + ' ' + (A.y + e.ny * rr).toFixed(1) + ' A' + rr.toFixed(1) + ' ' + rr.toFixed(1) + ' 0 0 ' + (cross > 0 ? 0 : 1) + ' ' + B.x.toFixed(1) + ' ' + B.y.toFixed(1) + '" fill="none" stroke="#9a5b1e" stroke-width="1"/>'; }
+  });
+  S.furn.forEach(function(f){ o += '<path d="' + path(furnCorners(f)) + '" fill="' + (f.k === 'tapete' ? '#e3f1f1' : '#fafbfa') + '" stroke="#7b8d99" stroke-width="1.2"/>'; var c = {x: X(f.x), y: Y(f.y)}; o += '<text x="' + c.x.toFixed(1) + '" y="' + (c.y + 3).toFixed(1) + '" text-anchor="middle" font-size="9" fill="#2c4a5f">' + esc(furnOf(f).n) + '</text>'; });
+  for (i = 0; i < n; i++){
+    var ee = edgeInfo(S.pts, i), off = WT + 0.34, ax = X(ee.a.x - ee.nx * off), ay = Y(ee.a.y - ee.ny * off), bxx = X(ee.b.x - ee.nx * off), byy = Y(ee.b.y - ee.ny * off);
+    var ang = Math.atan2(byy - ay, bxx - ax) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+    o += '<g stroke="#5c7080" stroke-width="0.9"><line x1="' + X(ee.a.x - ee.nx * (WT + 0.05)).toFixed(1) + '" y1="' + Y(ee.a.y - ee.ny * (WT + 0.05)).toFixed(1) + '" x2="' + ax.toFixed(1) + '" y2="' + ay.toFixed(1) + '"/><line x1="' + X(ee.b.x - ee.nx * (WT + 0.05)).toFixed(1) + '" y1="' + Y(ee.b.y - ee.ny * (WT + 0.05)).toFixed(1) + '" x2="' + bxx.toFixed(1) + '" y2="' + byy.toFixed(1) + '"/><line x1="' + ax.toFixed(1) + '" y1="' + ay.toFixed(1) + '" x2="' + bxx.toFixed(1) + '" y2="' + byy.toFixed(1) + '"/></g>';
+    o += '<text transform="translate(' + ((ax + bxx) / 2).toFixed(1) + ' ' + ((ay + byy) / 2).toFixed(1) + ') rotate(' + ang.toFixed(1) + ')" text-anchor="middle" dy="-4" font-size="12" font-weight="700" fill="#0f2230" paint-order="stroke" stroke="#fff" stroke-width="4">' + fmt(ee.len) + '</text>';
+    o += '<text x="' + (X(ee.mx) + ee.nx * 16).toFixed(1) + '" y="' + (Y(ee.my) + ee.ny * 16 + 3).toFixed(1) + '" text-anchor="middle" font-size="10" font-weight="700" fill="#0e8a8c">M' + (i + 1) + '</text>';
+  }
+  var ci = findInside(S.pts);
+  o += '<text x="' + X(ci.x).toFixed(1) + '" y="' + Y(ci.y).toFixed(1) + '" text-anchor="middle" font-size="22" font-weight="800" fill="#0f2230" opacity=".22">' + fmt(polyArea(S.pts), 1) + ' m²</text>';
+  // cuadro de datos
+  o += '<g stroke="#0f2230" stroke-width="1.2" fill="none"><rect x="10" y="500" width="820" height="90"/><line x1="130" y1="500" x2="130" y2="590"/><line x1="560" y1="500" x2="560" y2="590"/><line x1="130" y1="545" x2="560" y2="545"/></g>';
+  o += '<rect x="22" y="520" width="94" height="50" fill="#0e8a8c"/><text x="69" y="553" text-anchor="middle" font-size="22" font-weight="800" fill="#fff">CLC</text>';
+  o += '<text x="142" y="520" font-size="11" fill="#5c7080">Proyecto</text><text x="142" y="538" font-size="15" font-weight="700" fill="#0f2230">' + esc(S.name) + '</text>';
+  o += '<text x="142" y="561" font-size="11" fill="#5c7080">Plano de planta con acotaciones en metros</text><text x="142" y="578" font-size="12" fill="#0f2230">Superficie ' + fmt(polyArea(S.pts)) + ' m²  ·  Altura ' + fmt(S.H) + ' m  ·  Perímetro ' + fmt(perim(S.pts)) + ' m</text>';
+  o += '<text x="574" y="520" font-size="11" fill="#5c7080">Constructora Ligera de la Costa</text><text x="574" y="538" font-size="12" fill="#0f2230">Lázaro Cárdenas, Michoacán</text>';
+  o += '<text x="574" y="561" font-size="11" fill="#5c7080">Fecha: ' + new Date().toLocaleDateString('es-MX') + '</text><text x="574" y="578" font-size="11" fill="#5c7080">Medidas por verificar en obra</text>';
+  var bar = sc, bx0 = 34, by0 = 462;
+  o += '<rect x="' + bx0 + '" y="' + by0 + '" width="' + (bar / 2).toFixed(1) + '" height="6" fill="#0f2230"/><rect x="' + (bx0 + bar / 2).toFixed(1) + '" y="' + by0 + '" width="' + (bar / 2).toFixed(1) + '" height="6" fill="#fff" stroke="#0f2230"/><text x="' + bx0 + '" y="' + (by0 + 18) + '" font-size="10" fill="#0f2230">0</text><text x="' + (bx0 + bar).toFixed(1) + '" y="' + (by0 + 18) + '" font-size="10" text-anchor="end" fill="#0f2230">1 m</text>';
+  return o + '</svg>';
+}
+function renderDoc(){
+  var q = quantities(S), h = '';
+  if (!S.closed){ $('pane-doc').innerHTML = '<div class="sheet"><p class="note">Cierra el cuarto en Planta para ver aquí el plano y las medidas.</p></div>'; return; }
+  var designed = !!(S.designed || S.style), STR = S.furn.filter(function(f){ return f.k === 'columna' || f.k === 'trabe'; }), MUE = S.furn.filter(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; });
+  h += '<div class="sheet">' + planSVG();
+  // 1) levantamiento: solo lo que existe hoy, sin acabados ni material
+  h += '<h3>Levantamiento</h3><table><thead><tr><th>Superficie</th><th class="l" style="text-align:left">Medida</th><th></th><th>m²</th></tr></thead><tbody>';
+  h += '<tr><td>Piso</td><td class="l">' + fmt(q.area) + ' m²</td><td></td><td>' + fmt(q.area) + '</td></tr>';
+  h += '<tr><td>Plafón</td><td class="l">' + fmt(q.area) + ' m²</td><td></td><td>' + fmt(q.area) + '</td></tr>';
+  q.walls.forEach(function(w){ h += '<tr><td>Muro ' + (w.i + 1) + '</td><td class="l">' + fmt(w.len) + ' × ' + fmt(S.H) + (w.open ? ' − vanos ' + fmt(w.open) : '') + '</td><td></td><td>' + fmt(w.net) + '</td></tr>'; });
+  var wallsNet = q.walls.reduce(function(s, w){ return s + w.net; }, 0);
+  h += '<tr><td><b>Muros netos</b></td><td></td><td></td><td><b>' + fmt(wallsNet) + '</b></td></tr></tbody></table>';
+  h += '<h3>Datos del espacio</h3><table><tbody><tr><td>Perímetro</td><td></td><td></td><td>' + fmt(q.perim) + ' ml</td></tr><tr><td>Altura</td><td></td><td></td><td>' + fmt(S.H) + ' m</td></tr><tr><td>Vanos (puertas y ventanas)</td><td></td><td></td><td>' + S.ops.length + ' · ' + fmt(q.opsArea) + ' m²</td></tr></tbody></table>';
+  if (S.ops.length){
+    h += '<h3>Puertas y ventanas</h3><table><thead><tr><th>Tipo</th><th></th><th>Ancho × alto</th><th>Antepecho</th></tr></thead><tbody>';
+    S.ops.forEach(function(o){ h += '<tr><td>' + (o.type === 'ventana' ? 'Ventana' : 'Puerta') + ' · M' + (o.wall + 1) + '</td><td></td><td>' + fmt(o.w) + ' × ' + fmt(o.h) + '</td><td>' + fmt(o.sill) + '</td></tr>'; });
+    h += '</tbody></table>';
+  }
+  if (STR.length){
+    h += '<h3>Columnas y trabes</h3><table><thead><tr><th>Elemento</th><th></th><th>Medida</th><th>Superficie</th></tr></thead><tbody>';
+    STR.forEach(function(f){ var it = furnOf(f);
+      if (f.k === 'columna'){ var hh = f.h || S.H; h += '<tr><td>Columna</td><td></td><td>' + fmt(it.w) + ' × ' + fmt(it.d) + ' × ' + fmt(hh) + ' m</td><td>' + fmt(2 * (it.w + it.d) * hh) + ' m²</td></tr>'; }
+      else { var dr = f.h || it.h; h += '<tr><td>Trabe</td><td></td><td>' + fmt(it.w) + ' m · ' + fmt(it.d) + ' ancho · ' + fmt(dr) + ' peralte</td><td>' + fmt((2 * dr + it.d) * it.w) + ' m²</td></tr>'; } });
+    h += '</tbody></table>';
+  }
+  if (S.brief && S.brief.ans) h += '<h3>Lo que pidió el cliente</h3><div class="brief-sum">' + briefSummary(S.brief.ans) + '</div>';
+  if (S.services && S.services.length) h += '<h3>Servicios CLC elegidos</h3><table><tbody>' + S.services.map(function(id){ var s = svcGet(id); return s ? '<tr><td>' + esc(s.n) + '</td><td></td><td></td><td></td></tr>' : ''; }).join('') + '</tbody></table>';
+  // 2) propuesta: solo cuando ya se eligió un diseño o un acabado
+  if (!designed){
+    h += '<div class="pend"><b>Aún no hay propuesta de remodelación</b><p>Esto es el levantamiento del espacio tal como está. Cuando elijas un diseño en el Diseñador CLC o cambies un acabado, aquí aparecen los acabados elegidos y el cálculo de material.</p><button class="btn p" data-docgo="diseno">Ir al diseñador</button></div>';
+  } else {
+    var byMat = {}; function add(id, m2){ byMat[id] = (byMat[id] || 0) + m2; }
+    h += '<h3>Propuesta · acabados</h3><table><thead><tr><th>Superficie</th><th class="l" style="text-align:left">Acabado</th><th></th><th>m²</th></tr></thead><tbody>';
+    h += '<tr><td>Piso</td><td class="l">' + esc(mn(q.floor)) + '</td><td></td><td>' + fmt(q.area) + '</td></tr>'; add(q.floor, q.area);
+    h += '<tr><td>Plafón</td><td class="l">' + esc(mn(q.ceil)) + (q.cajillo ? ' · cajillo ' + fmt(q.cajillo.ml) + ' ml' : '') + '</td><td></td><td>' + fmt(q.area) + '</td></tr>'; add(q.ceil, q.area);
+    q.walls.forEach(function(w){ h += '<tr><td>Muro ' + (w.i + 1) + '</td><td class="l">' + esc(mn(w.mat)) + '</td><td></td><td>' + fmt(w.net) + '</td></tr>'; add(w.mat, w.net); });
+    h += '</tbody></table><h3>Total por acabado</h3><table><tbody>';
+    Object.keys(byMat).forEach(function(id){ h += '<tr><td>' + esc(mn(id)) + '</td><td></td><td></td><td>' + fmt(byMat[id]) + ' m²</td></tr>'; });
+    h += '</tbody></table>';
+    var MT = materials(S);
+    if (MT.length){
+      h += '<h3>Cálculo de material</h3><p class="note">Cantidades con desperdicio incluido. Aún sin precios.</p><table><thead><tr><th>Concepto</th><th></th><th>Cantidad</th><th>Unidad</th></tr></thead><tbody>';
+      var gp = '';
+      MT.forEach(function(r){ if (r.g !== gp){ gp = r.g; h += '<tr><td colspan="4" style="font-weight:800;padding-top:12px">' + esc(gp) + '</td></tr>'; } h += '<tr><td>' + esc(r.c) + (r.n ? '<div class="note" style="margin:2px 0 0">' + esc(r.n) + '</div>' : '') + '</td><td></td><td>' + esc(String(r.q)) + '</td><td>' + esc(r.u) + '</td></tr>'; });
+      h += '</tbody></table>';
+    }
+    if (MUE.length){ h += '<h3>Muebles de la propuesta</h3><table><tbody>'; MUE.forEach(function(f){ var it = furnOf(f); h += '<tr><td>' + esc(it.n) + '</td><td></td><td>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</td><td></td></tr>'; }); h += '</tbody></table>'; }
+  }
+  $('pane-doc').innerHTML = h + '</div>';
+}
+function summaryText(){
+  var q = quantities(S), t = 'CLC STUDIO · ' + S.name + '\nSuperficie: ' + fmt(q.area) + ' m² · Perímetro: ' + fmt(q.perim) + ' ml · Altura: ' + fmt(S.H) + ' m\n';
+  q.walls.forEach(function(w){ t += 'Muro ' + (w.i + 1) + ': ' + fmt(w.len) + ' m · ' + mn(w.mat) + ' · ' + fmt(w.net) + ' m² netos\n'; });
+  t += 'Piso: ' + mn(q.floor) + ' · Plafón: ' + mn(q.ceil) + (q.cajillo ? ' con cajillo (' + fmt(q.cajillo.ml) + ' ml)' : ' liso');
+  S.ops.forEach(function(o){ t += '\n' + (o.type === 'ventana' ? 'Ventana' : 'Puerta') + ' M' + (o.wall + 1) + ': ' + fmt(o.w) + ' × ' + fmt(o.h); });
+  S.furn.forEach(function(f){ t += '\nMueble: ' + furnOf(f).n; });
+  return t;
+}
+var DL = null;
+function saveFile(name, data){
+  if (!DL){ toast('La descarga no está disponible aquí'); return; }
+  DL.save({filename: name, data: data}).then(function(){ toast('Guardado'); }, function(e){ if (!e || e.code !== 'declined') toast('No se pudo guardar'); });
+}
+
+/* ================= PANEL LATERAL ================= */
+function sec(title, body, cls){ return '<section class="sec' + (cls ? ' ' + cls : '') + '">' + (title ? '<h3>' + title + '</h3>' : '') + body + '</section>'; }
+function swGrid(cat, cur, act){
+  return '<div class="sw-grid">' + LIB.filter(function(m){ return m.cat === cat; }).map(function(m){
+    return '<button class="sw' + (m.id === cur ? ' on' : '') + '" data-act="' + act + '" data-id="' + m.id + '">' + swImg(m) + esc(m.n.replace('Lambrín PVC ', 'Lambrín ').replace('Placa PVC ', 'PVC ').replace('Plafón ', '')) + '</button>';
+  }).join('') + '</div>';
+}
+function swImg(m, cls){ // miniatura del material; si aún no existe se genera después sin trabar la pantalla
+  if (prevCache[m.id]) return '<img alt="" class="' + (cls || '') + '" src="' + prevCache[m.id] + '">';
+  return '<img alt="" class="' + (cls || '') + '" data-mat="' + m.id + '" style="background:' + (m.base || m.color) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">';
+}
+var hydT = 0;
+function hydrateSwatches(){
+  clearTimeout(hydT);
+  (function step(){ var im = document.querySelector('img[data-mat]'); if (!im) return; var m = libGet(im.dataset.mat); var u = m ? previewURL(m) : ''; document.querySelectorAll('img[data-mat="' + im.dataset.mat + '"]').forEach(function(x){ x.src = u; x.removeAttribute('data-mat'); }); hydT = setTimeout(step, 16); })();
+}
+function surfChooser(s3){
+  var t = s3 ? s3.t : '';
+  return '<div class="row gap12"><button class="btn' + (t === 'floor' ? ' p' : '') + '" data-act="sel" data-t="floor">Piso</button><button class="btn' + (t === 'ceil' ? ' p' : '') + '" data-act="sel" data-t="ceil">Plafón</button><button class="btn' + (t === 'wall' ? ' p' : '') + '" data-act="sel" data-t="wall" data-i="' + (s3 && s3.t === 'wall' ? s3.i : 0) + '">Muros</button></div>';
+}
+function furnEditor(){
+  var f = S.furn[UI.sel.n], it = furnOf(f);
+  return sec(esc(it.n) + '<small>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</small>',
+    '<div class="row"><button class="btn" data-act="frot">Girar 90°</button><button class="btn" data-act="fdup">Duplicar</button><button class="btn d" data-act="fdel">Quitar</button></div>' +
+    '<div class="row gap12"><label class="f">Ancho (m)<input data-fld="fw" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.w) + '"></label><label class="f">Fondo (m)<input data-fld="fd" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.d) + '"></label><label class="f">Alto (m)<input data-fld="fh" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.k === 'columna' && !f.h ? S.H : it.h) + '"></label></div>' +
+    '<p class="sub gap12">Mover 10 cm</p><div class="arrows"><span></span><button data-act="fmove" data-dx="0" data-dy="-0.1" aria-label="Arriba">↑</button><span></span><button data-act="fmove" data-dx="-0.1" data-dy="0" aria-label="Izquierda">←</button><button data-act="fmove" data-dx="0" data-dy="0.1" aria-label="Abajo">↓</button><button data-act="fmove" data-dx="0.1" data-dy="0" aria-label="Derecha">→</button></div>' +
+    '<p class="note gap8">También puedes arrastrarlo en la planta.</p>');
+}
+function furnCatalog(){
+  return sec('Muebles', '<div class="fgrid">' + FURN.map(function(it){ return '<button class="fi" data-act="addfurn" data-k="' + it.id + '"><b>' + esc(it.n) + '</b><span>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</span></button>'; }).join('') + '</div>');
+}
+function meshCard(){
+  if (!T.meshG) return '';
+  var md = meshModeNow();
+  function b(id, t){ return '<button class="btn' + (md === id ? ' p' : '') + '" data-act="meshmode" data-id="' + id + '">' + t + '</button>'; }
+  var st = T.meshTexturing ? '<p class="msg">Pegando las fotos del escaneo sobre la malla…</p>' : T.meshTextured ? '<p class="note gap8">Malla con textura real: las fotos de tu escaneo pegadas sobre la forma exacta del cuarto. El modelo es lo editable.</p>' : '<p class="note gap8">La malla muestra todo lo que vio el LiDAR: columnas, trabes y detalles. Para verla con fotos reales, escanea con la versión nueva de la app.</p>';
+  return sec('Escaneo real', '<div class="row gap8">' + b('scan', 'Escaneo') + b('model', 'Modelo') + b('ambos', 'Ambos') + '</div><div class="row gap8">' + (T.meshTextured ? '' : '<button class="btn" data-act="meshflip">Voltear caras</button>') + '<button class="btn d" data-act="meshrm">Quitar</button></div>' + st);
+}
+function propCard(st){
+  var on = S.style === st.id, pr = UI.props, url = pr ? propCache[pr.key + '|' + st.id] : '';
+  var ok = url && url !== 'x';
+  return '<button class="prop' + (on ? ' on' : '') + (ok ? ' ready' : '') + '" data-act="style" data-id="' + st.id + '"><span class="prop-img"><img alt="" data-prop="' + st.id + '" src="' + (ok ? url : 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==') + '"><i class="prop-sw">' + [st.floor, st.base, st.acc].map(function(id){ var m = libGet(id); return '<em style="background:' + ((m && (m.base || m.color)) || '#ccc') + '"></em>'; }).join('') + '</i>' + (on ? '<span class="prop-on">Aplicado</span>' : '') + '</span><b>' + esc(st.n) + '</b><span class="prop-d">' + esc(st.d) + '</span></button>';
+}
+function chatHTML(){
+  var h = '';
+  (UI.chat || []).forEach(function(m){
+    if (m.role === 'user') h += '<div class="bub me">' + esc(m.text) + '</div>';
+    else {
+      h += '<div class="bub ai' + (m.err ? ' err' : '') + '">' + esc(m.text);
+      if (m.changes && m.changes.length) h += '<ul class="chg">' + m.changes.map(function(c){ return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>';
+      if (m.undo) h += '<button class="lnk" data-act="undo">Deshacer estos cambios</button>';
+      h += '</div>';
+    }
+  });
+  if (aiBusy) h += '<div class="bub ai typing"><i></i><i></i><i></i></div>';
+  return h;
+}
+function aiCard(){
+  if (!S.closed) return '';
+  var kd = kindGet(S.kind) || kindGet('otro'), chat = !!sampleFn; propsFor();
+  var h = '<div class="dz-h"><h3>Diseñador CLC</h3><p>Propuestas hechas sobre tu cuarto real. Toca una y se aplica completa: muros, piso, plafón y luz.</p></div>';
+  h += '<div class="props">' + STYLES.map(propCard).join('') + '</div>';
+  h += '<div class="furnish"><label for="kindSel">Amueblar como</label><select id="kindSel">' + KINDS.map(function(k){ return '<option value="' + k.id + '"' + (k.id === kd.id ? ' selected' : '') + '>' + esc(k.n) + '</option>'; }).join('') + '</select><button class="btn" data-act="furnish">Amueblar</button></div>';
+  h += '<div class="ask"><div class="ask-h"><b>Pídeselo con tus palabras</b></div>';
+  if (chat){
+    if (UI.chat && UI.chat.length) h += '<div class="chat" id="chat">' + chatHTML() + '</div>';
+    h += '<div class="composer"><textarea id="aiText" rows="2" placeholder="Ej. muro de la cama en nogal ranurado y luz cálida indirecta"></textarea><div class="comp-a"><button class="ic mic hide" id="aiMic" data-act="mic" aria-label="Dictar"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button><button class="ic send" data-act="ai" id="aiGo" aria-label="Enviar"' + (aiBusy ? ' disabled' : '') + '><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div>';
+    h += '<div class="chips">' + AI_EX.map(function(t, i){ return '<button data-act="aiex" data-i="' + i + '">' + esc(t) + '</button>'; }).join('') + '</div>';
+  } else h += '<p class="note">La conversación con IA se activa en la app cuando CLC conecte su servidor. Las propuestas y el amueblado de arriba funcionan sin internet.</p>';
+  return sec('', h + '</div>', 'designer');
+}
+var AI_EX = ['Muro del fondo en panel ranurado nogal', 'Hazlo más luminoso y fresco', 'Piso de mármol y luz indirecta', 'Que se vea de lujo sin ser oscuro'];
+/* amueblado por tipo de espacio */
+function wallsByLen(P, free){ var r = []; for (var i = 0; i < P.pts.length; i++){ var has = P.ops.some(function(o){ return o.wall === i; }); if (!free || !has) r.push({i: i, len: edgeInfo(P.pts, i).len}); } return r.sort(function(a, b){ return b.len - a.len; }); }
+function oppositeWall(P, i){ var e = edgeInfo(P.pts, i), best = -1, bd = 1; for (var j = 0; j < P.pts.length; j++){ if (j === i) continue; var f = edgeInfo(P.pts, j), d = e.nx * f.nx + e.ny * f.ny; if (d < bd){ bd = d; best = j; } } return best; }
+function furnishKind(P, kind){
+  var kd = kindGet(kind); if (!kd || !kd.set.length) return [];
+  var added = [], fw = wallsByLen(P, true), main = (fw[0] || wallsByLen(P, false)[0]).i;
+  function put(k, w){ var f = placeFurn(P, k, w); P.furn.push(f); added.push(furnGet(k).n); return f; }
+  P.furn = P.furn.filter(function(f){ return f.k === 'columna' || f.k === 'trabe' || f.k === 'objeto'; });
+  if (kind === 'sala' || kind === 'terraza'){ put('tapete'); put('sofa', main); if (kind === 'sala'){ var op = oppositeWall(P, main); put('tv', op >= 0 ? op : undefined); put('lampara'); } put('planta'); if (kind === 'terraza') put('planta'); }
+  else if (kind === 'recamara'){
+    var bed = put('cama', main), e = edgeInfo(P.pts, main);
+    [-1, 1].forEach(function(sg){ var b = {k: 'buro', x: bed.x + e.ux * sg * 1.12, y: bed.y + e.uy * sg * 1.12, r: bed.r}; var it = furnGet('buro'); b.x = bed.x + e.ux * sg * 1.12 - e.nx * (1.025 - it.d / 2 - 0.04); b.y = bed.y + e.uy * sg * 1.12 - e.ny * (1.025 - it.d / 2 - 0.04); if (pip({x: b.x, y: b.y}, P.pts)){ P.furn.push(b); added.push('Buró'); } });
+    var w2 = (fw[1] || {}).i; put('ropero', typeof w2 === 'number' ? w2 : undefined); put('tapete');
+  }
+  else if (kind === 'comedor'){ put('mesa'); put('planta'); var wc = (fw[0] || {}).i; if (typeof wc === 'number') put('cuadro', wc); }
+  else if (kind === 'estudio'){ put('escritorio', main); put('silla'); var w3 = (fw[1] || {}).i; put('librero', typeof w3 === 'number' ? w3 : undefined); put('planta'); }
+  return added;
+}
+function viewerSide(){
+  var q = quantities(S), wa = 'https://wa.me/527531406086?text=' + encodeURIComponent('Hola CLC, vi la propuesta de ' + S.name + (S.obra ? ' (' + S.obra + ')' : '') + ' y me interesa.');
+  var h = '<div class="v-card"><h3>' + esc(S.name) + '</h3><p>' + (S.obra ? esc(S.obra) + ' · ' : '') + fmt(q.area, 1) + ' m² · ' + fmt(S.H) + ' m de alto<br>Propuesta de Constructora Ligera de la Costa. Gira el cuarto con el dedo, entra con «Dentro»' + (T.meshG ? ' y compara tu cuarto real con la propuesta en «Antes / Después»' : '') + '.</p><a class="v-wa" href="' + wa + '" target="_blank" rel="noopener">Escribir a CLC por WhatsApp</a></div>';
+  return sec('', h);
+}
+function renderSide(){
+  if (SHARE){ $('side').innerHTML = viewerSide(); return; }
+  var h = '', q = quantities(S), sel = UI.sel;
+  if (UI.tab === 'planta'){
+    if (S.closed) h += stageBar();
+    if (S.closed && stageOf(S) === 'levantamiento') h += '<p class="note" style="padding:0 18px">Etapa 1: revisa aquí la forma, medidas, puertas y ventanas. La lista para cerrar el levantamiento está en 3D.</p>';
+    if (S.closed){
+      h += sec('Cuarto', '<div class="nums"><div><b>' + fmt(q.area) + '</b><span>m²</span></div><div><b>' + fmt(q.perim) + '</b><span>m perímetro</span></div><div><b>' + S.pts.length + '</b><span>muros</span></div></div><label class="f">Altura del plafón (m)<input data-fld="H" type="number" step="0.05" inputmode="decimal" value="' + S.H + '"></label><div class="row gap12"><button class="btn" data-act="redraw">Trazar otro cuarto</button></div>');
+    } else if (S.pts.length){
+      h += sec('Dibujando', '<p class="note">' + S.pts.length + ' esquina' + (S.pts.length > 1 ? 's' : '') + ' marcada' + (S.pts.length > 1 ? 's' : '') + '.</p><div class="row gap12"><button class="btn" data-act="undopt">Quitar la última</button><button class="btn p" data-act="close"' + (S.pts.length >= 3 ? '' : ' disabled') + '>Cerrar cuarto</button></div>');
+    } else h += sec('Planta', '<p class="note">Crea el cuarto con medidas o dibújalo esquina por esquina. Cuando esté cerrado podrás agregar puertas, ventanas y muebles.</p>');
+    if (S.closed && sel && sel.k === 'wall'){
+      var e = edgeInfo(S.pts, sel.i);
+      h += sec('Muro ' + (sel.i + 1), '<label class="f">Longitud (m)<input data-fld="wlen" type="number" step="0.01" inputmode="decimal" value="' + fmt(e.len) + '"></label><p class="note gap8">Al cambiarla se recorre la esquina y el cuarto se ajusta.</p><div class="row gap12"><button class="btn" data-act="addop" data-type="puerta">Agregar puerta</button><button class="btn" data-act="addop" data-type="ventana">Agregar ventana</button></div>');
+    }
+    if (S.closed && sel && sel.k === 'op' && S.ops[sel.n]){
+      var o = S.ops[sel.n];
+      h += sec((o.type === 'ventana' ? 'Ventana' : 'Puerta') + '<small>muro ' + (o.wall + 1) + '</small>', '<div class="row"><label class="f">Ancho (m)<input data-fld="op.w" type="number" step="0.05" inputmode="decimal" value="' + fmt(o.w) + '"></label><label class="f">Alto (m)<input data-fld="op.h" type="number" step="0.05" inputmode="decimal" value="' + fmt(o.h) + '"></label></div><div class="row gap8"><label class="f">Antepecho (m)<input data-fld="op.sill" type="number" step="0.05" inputmode="decimal" value="' + fmt(o.sill) + '"></label><label class="f">Desde el inicio (m)<input data-fld="op.pos" type="number" step="0.05" inputmode="decimal" value="' + fmt(o.pos) + '"></label></div><div class="row gap12"><button class="btn d" data-act="delop">Quitar</button></div>');
+    }
+    if (S.closed && sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor();
+    if (S.closed) h += furnCatalog();
+    h += sec('', '<details><summary>Importar un escaneo</summary><div><p class="note">Escanea con la app CLC Scan (iPhone con LiDAR) y sube el archivo .clcscan: trae paredes, puertas, ventanas y muebles. También acepta GLB u OBJ de Polycam.</p><input type="file" id="scanFile" accept=".json,.clcscan,.clcmesh,.glb,.gltf,.obj" class="gap8" style="width:100%;font-size:13px;margin-top:8px">' + (UI.scan ? '<div class="nums gap12"><div><b>' + fmt(UI.scan.x) + '</b><span>m en X</span></div><div><b>' + fmt(UI.scan.z) + '</b><span>m en Z</span></div><div><b>' + fmt(UI.scan.y) + '</b><span>m de alto</span></div></div>' + (UI.scan.fp ? '<div class="row"><button class="btn p" data-act="scanfp">Usar la forma del cuarto (' + UI.scan.fp.length + ' esquinas)</button></div><div class="row gap8"><button class="btn" data-act="scanroom">Solo rectángulo</button></div>' : '<div class="row"><button class="btn p" data-act="scanroom">Crear cuarto con esto</button></div>') + '<div class="row gap8"><button class="btn" data-act="scanrot">Eje Z hacia arriba</button><button class="btn d" data-act="scanrm">Quitar</button></div>' : '') + '</div></details>');
+  } else if (UI.tab === 'diseno'){
+    if (S.closed) h += stageBar();
+    if (S.closed && stageOf(S) === 'levantamiento') h += surveyCard();
+    if (!S.closed || stageOf(S) !== 'diseno') h += meshCard();
+    if (!S.closed) h += sec('Diseño', '<p class="note">Primero crea el cuarto en Planta; aquí lo vas a ver en 3D y le cambias los acabados.</p>');
+    else if (stageOf(S) === 'levantamiento') {}
+    else {
+      h += surveyClosedCard();
+      var s3 = UI.sel3;
+      if (sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor();
+      if (!s3) h += finishSummary();
+      else {
+        h += sec('', surfChooser(s3).replace('gap12', 'gap0'));
+        h += finishPicker(s3);
+        if (s3.t === 'ceil' && S.cs.type === 'cajillo'){
+          var cb = '<div class="row"><label class="f">Caída (cm)<input data-fld="cs.drop" type="number" step="1" inputmode="numeric" value="' + Math.round(S.cs.drop * 100) + '"></label><label class="f">Ceja (cm)<input data-fld="cs.width" type="number" step="5" inputmode="numeric" value="' + Math.round(S.cs.width * 100) + '"></label></div><label class="gap12" style="display:block"><input type="checkbox" data-fld="cs.led"' + (S.cs.led ? ' checked' : '') + '> Tira LED indirecta</label>';
+          cb += '<label class="gap8" style="display:block"><input type="checkbox" data-fld="cs.spots"' + (S.cs.spots ? ' checked' : '') + '> Luces empotradas</label>';
+          h += sec('Medidas del cajillo', cb);
+        }
+        h += '<div class="row" style="padding:0 18px"><button class="btn" data-act="sel0">← Ver todos</button></div>';
+      }
+      if (T.meshG) h += meshCard();
+      h += sec('', '<details class="more"><summary>Ideas automáticas: entrevista al cliente, estilos y servicios</summary><div>' + briefCard() + aiCard() + servicesCard() + '</div></details>');
+      h += furnCatalog();
+    }
+  } else {
+    var tok = !!ghToken(), lk = UI.lastLink || (S.links && S.links.length ? S.links[S.links.length - 1].u : '');
+  h += sec('Enlace para el cliente', tok ? '<div class="row"><button class="btn p" data-act="link"' + (S.closed && !UI.linkBusy ? '' : ' disabled') + '>' + (UI.linkBusy ? 'Creando enlace…' : 'Crear enlace y compartir') + '</button></div>' + (lk ? '<p class="note gap8">Último enlace: <a href="' + esc(lk) + '" target="_blank" rel="noopener">abrir</a> · <button class="lnk" data-act="linkcopy">compartir otra vez</button></p>' : '') + '<p class="note gap8">Se manda por WhatsApp y el cliente lo abre con un toque: ve su cuarto en 3D, la propuesta y el antes y después. Va cifrado: solo quien tenga el enlace puede verlo.</p><p class="note"><button class="lnk" data-act="tokdel">Quitar la llave de enlaces</button></p>'
+    : '<p class="note">Para crear enlaces se necesita, una sola vez, la llave de GitHub del visor de CLC.</p><div class="row gap8"><input id="tokIn" type="password" autocomplete="off" placeholder="Pega aquí la llave (github_pat_…)" style="flex:1;min-width:0;padding:10px;border:1px solid var(--galv);border-radius:9px;font-size:15px"><button class="btn p" data-act="toksave">Guardar</button></div>');
+  h += sec('Entregables', '<div class="row"><button class="btn" data-act="share"' + (S.closed ? '' : ' disabled') + '>Archivo para el cliente</button></div><p class="note gap8">Un archivo que se abre en el navegador de una computadora. Para teléfonos usa el enlace.</p><div class="row gap12"><button class="btn" data-act="expsvg"' + (S.closed ? '' : ' disabled') + '>Descargar plano</button></div><div class="row gap8"><button class="btn" data-act="copysum"' + (S.closed ? '' : ' disabled') + '>Copiar resumen</button><button class="btn" data-act="expjson">Guardar proyecto</button></div><p class="note gap12">Estas cantidades son la base del presupuesto y del cálculo de material.</p>');
+    h += sec('', '<details><summary>Abrir un proyecto guardado</summary><div><input type="file" id="impJson" accept=".json" style="width:100%;font-size:13px"></div></details>');
+  }
+  var keepText = $('aiText') ? $('aiText').value : '', hadFocus = document.activeElement && document.activeElement.id === 'aiText';
+  $('side').innerHTML = h;
+  if ($('aiText')){ $('aiText').value = keepText; if (hadFocus) $('aiText').focus(); }
+  if (micAvail && $('aiMic')) $('aiMic').classList.remove('hide');
+  var ch = $('chat'); if (ch) ch.scrollTop = ch.scrollHeight;
+  hydrateSwatches();
+  if (UI.tab === 'diseno') setTimeout(propPump, 700);
+}
+
+/* ================= IA ================= */
+var sampleFn = null, dict = null, micAvail = false, aiBusy = false;
+function aiPrompt(user){
+  var q = quantities(S), walls = '';
+  q.walls.forEach(function(w){ var e = edgeInfo(S.pts, w.i); walls += 'Muro ' + w.i + ': ' + fmt(w.len) + ' m, lado ' + wallSide(e) + ', acabado ' + w.mat + S.ops.filter(function(o){ return o.wall === w.i; }).map(function(o){ return ', ' + o.type + ' ' + fmt(o.w) + 'x' + fmt(o.h); }).join('') + '\n'; });
+  var lib = LIB.map(function(m){ return m.id + ' (' + m.cat + ': ' + m.n + ')'; }).join('; '), fl = FURN.map(function(f){ return f.id + ' (' + f.n + ' ' + fmt(f.w) + 'x' + fmt(f.d) + ')'; }).join('; ');
+  var sty = STYLES.map(function(t){ return t.id + ' (' + t.n + ': ' + t.d + ')'; }).join('; ');
+  return 'Eres el diseñador de interiores de CLC Studio (constructora de tablaroca, plafones, lambrín PVC, panel ranurado y remodelaciones en Lázaro Cárdenas, clima de costa). Tu trabajo debe verse de revista: paletas coherentes de 2 o 3 tonos, máximo un muro de acento, maderas y piedras que combinen, luz cálida. Evita combinaciones chillonas o muchos colores distintos. Interpreta lo que pide el cliente y devuelve SOLO un JSON válido, sin texto adicional ni bloques de código, con la forma {"message":"explicación breve y cálida en español, 1 a 3 frases, sin tecnicismos","actions":[...]}.\n' +
+    'Si la petición encaja con un estilo completo, usa primero {"op":"applyStyle","id":"<id>"} y luego ajusta. Estilos: ' + sty + '.\n{"op":"furnish","kind":"sala"|"comedor"|"recamara"|"estudio"|"terraza"} amuebla el cuarto completo.\n' +
+    'Acciones permitidas:\n{"op":"setMaterial","target":"floor"|"ceiling"|"allWalls"|"wall:<n>","mat":"<id>"}\n{"op":"setCeiling","style":"liso"|"cajillo","dropCm":number,"widthCm":number,"led":boolean,"spots":boolean}\n{"op":"addOpening","wall":<n>,"type":"puerta"|"ventana","pos":<metros desde el inicio del muro>,"width":number,"height":number,"sill":number}\n{"op":"removeOpening","index":<n>}\n{"op":"setHeight","h":<metros 2.2 a 4>}\n{"op":"addFurniture","item":"<id>","wall":<n opcional: pega el mueble a ese muro mirando hacia adentro>}\n{"op":"clearFurniture"}\n' +
+    'Reglas: usa solo ids de esta biblioteca; muros solo categoría muro, piso solo piso, plafón solo plafon: ' + lib + '.\nMuebles disponibles: ' + fl + '.\nSi dicen "muro del fondo", elige el muro más lejos de la puerta. Si algo es ambiguo, haz lo razonable y explícalo en message. No inventes medidas del cuarto ni agregues más de 6 muebles por petición.\n' +
+    'Cuarto actual (altura ' + fmt(S.H) + ' m, ' + fmt(q.area) + ' m²). Piso: ' + S.floor + '. Plafón: ' + S.ceil + ' (' + S.cs.type + '). Muebles: ' + (S.furn.map(function(f){ return f.k; }).join(', ') || 'ninguno') + '.\n' + walls + 'Aberturas existentes (índice: tipo muro): ' + S.ops.map(function(o, i){ return i + ': ' + o.type + ' muro ' + o.wall; }).join('; ') + '\n\nPetición del usuario: ' + user;
+}
+function parseJSONLoose(t){
+  t = String(t).trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  var a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < 0) throw new Error('Respuesta sin JSON'); return JSON.parse(t.slice(a, b + 1));
+}
+function applyActions(list){
+  S.designed = true;
+  var done = [];
+  checkpoint();
+  list.forEach(function(a){
+    try {
+      if (a.op === 'setMaterial'){
+        var m = libGet(a.mat); if (!m) return;
+        if (a.target === 'floor' && m.cat === 'piso'){ S.floor = m.id; done.push('Piso: ' + m.n); }
+        else if (a.target === 'ceiling' && m.cat === 'plafon'){ S.ceil = m.id; done.push('Plafón: ' + m.n); }
+        else if (a.target === 'allWalls' && m.cat === 'muro'){ S.walls = S.pts.map(function(){ return m.id; }); done.push('Todos los muros: ' + m.n); }
+        else if (/^wall:\d+$/.test(a.target) && m.cat === 'muro'){ var wi = parseInt(a.target.split(':')[1], 10); if (wi >= 0 && wi < S.pts.length){ S.walls[wi] = m.id; done.push('Muro ' + (wi + 1) + ': ' + m.n); } }
+      } else if (a.op === 'setCeiling'){
+        if (a.style === 'liso' || a.style === 'cajillo') S.cs.type = a.style;
+        if (typeof a.dropCm === 'number') S.cs.drop = Math.max(0.05, Math.min(0.5, a.dropCm / 100));
+        if (typeof a.widthCm === 'number') S.cs.width = Math.max(0.15, Math.min(1.2, a.widthCm / 100));
+        if (typeof a.led === 'boolean') S.cs.led = a.led;
+        if (typeof a.spots === 'boolean') S.cs.spots = a.spots;
+        done.push('Plafón ' + S.cs.type);
+      } else if (a.op === 'addOpening'){
+        if (typeof a.wall === 'number' && a.wall >= 0 && a.wall < S.pts.length){
+          var v = a.type === 'ventana';
+          S.ops.push({wall: a.wall, pos: +a.pos || 1, w: +a.width || (v ? 1.2 : 0.9), h: +a.height || (v ? 1.1 : 2.1), sill: v ? (typeof a.sill === 'number' ? a.sill : 1.0) : 0, type: v ? 'ventana' : 'puerta'});
+          done.push((v ? 'Ventana' : 'Puerta') + ' en el muro ' + (a.wall + 1));
+        }
+      } else if (a.op === 'removeOpening'){
+        if (typeof a.index === 'number' && S.ops[a.index]){ S.ops.splice(a.index, 1); done.push('Abertura quitada'); }
+      } else if (a.op === 'setHeight'){
+        if (typeof a.h === 'number' && a.h >= 2.2 && a.h <= 4){ S.H = a.h; done.push('Altura ' + fmt(a.h) + ' m'); }
+      } else if (a.op === 'addFurniture'){
+        if (furnGet(a.item) && S.furn.length < 24){ S.furn.push(placeFurn(S, a.item, typeof a.wall === 'number' ? a.wall : undefined)); done.push(furnGet(a.item).n + (typeof a.wall === 'number' ? ' en el muro ' + (a.wall + 1) : '')); }
+      } else if (a.op === 'clearFurniture'){ if (S.furn.length){ S.furn = []; done.push('Muebles quitados'); } }
+      else if (a.op === 'applyStyle'){ var st = styleGet(a.id); if (st && applyStyle(S, st.id)) done.push('Estilo ' + st.n); }
+      else if (a.op === 'furnish'){ if (kindGet(a.kind)){ S.kind = a.kind; var ad = furnishKind(S, a.kind); if (ad.length) done.push('Amueblado: ' + ad.join(', ')); } }
+    } catch (e) {}
+  });
+  if (!done.length){ hist.pop(); $('bUndo').disabled = !hist.length; }
+  return done;
+}
+async function runAI(){
+  var txt = ($('aiText').value || '').trim();
+  if (!txt || aiBusy) return;
+  UI.chat = UI.chat || [];
+  if (!S.closed){ UI.chat.push({role: 'ai', text: 'Primero necesito el cuarto: escanéalo o créalo en Planta.', err: true}); renderSide(); return; }
+  if (!sampleFn){ UI.chat.push({role: 'ai', text: 'El chat no está disponible aquí. Usa los estilos de arriba.', err: true}); renderSide(); return; }
+  UI.chat.push({role: 'user', text: txt}); $('aiText').value = ''; aiBusy = true; renderSide();
+  try {
+    var r = await sampleFn(aiPrompt(txt), {modelTier: 'quick', cache: false});
+    var j = parseJSONLoose(r.text), done = applyActions(Array.isArray(j.actions) ? j.actions : []);
+    UI.chat.forEach(function(m){ m.undo = false; });
+    UI.chat.push({role: 'ai', text: j.message || 'Listo.', changes: done, undo: done.length > 0});
+    aiBusy = false; UI.sel = null; changed(true);
+  } catch (e) {
+    aiBusy = false;
+    UI.chat.push({role: 'ai', err: true, text: e && e.code === 'not_granted' ? 'Falta tu permiso para usar la IA. Envía otra vez y acepta.' : e && e.code === 'rate_limited' ? 'Demasiadas peticiones seguidas. Espera un momento.' : 'No entendí bien esa petición. ¿Me la dices de otra forma?'});
+    renderSide();
+  }
+  if (UI.chat.length > 30) UI.chat = UI.chat.slice(-30);
+}
+
+/* ================= ESCANEO ================= */
+function loadScript(src){ return new Promise(function(res, rej){ var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+function b64ToBuf(b){ var s = atob(b), n = s.length, u = new Uint8Array(n), i; for (i = 0; i < n; i++) u[i] = s.charCodeAt(i); return u.buffer; }
+function applyMeshJSON(J){
+  if (typeof J === 'string'){ try { J = JSON.parse(J); } catch (e) { toast('El escaneo no se puede leer'); return; } }
+  if (!J || J.format !== 'clcmesh' || !J.pos || !J.idx || !J.cls){ toast('No es un escaneo de malla de CLC'); return; }
+  var resumed = !!(T.meshJ && S.hasMesh && ((J.resumed && S.scanId && J.scanId === S.scanId) || (UI.mergeNext && UI.mergeNext === S.scanId))), alignInfo = null;
+  UI.mergeNext = null;
+  if (resumed){ try { J = alignAndMerge(T.meshJ, J); alignInfo = J.align; delete J.align; } catch (e) { resumed = false; toast('No se pudo unir: ' + e.message); } }
+  var keepWalls = resumed ? S.walls.slice() : null;
+  var pos = new Float32Array(b64ToBuf(J.pos)), idx = new Uint32Array(b64ToBuf(J.idx)), cls = new Uint8Array(b64ToBuf(J.cls));
+  var info = meshInfo(pos, idx, cls); if (!info.fp){ toast('No se pudo sacar la forma del cuarto de la malla'); return; }
+  var m = info.fp.meta, c = Math.cos(-m.th), s = Math.sin(-m.th);
+  function toPlan(x, z){ return {x: x * c - z * s - m.ox, y: x * s + z * c - m.oy}; }
+  var repl = false;
+  if (!resumed && !repl) startSpace('mesh'); else if (T.meshG) removeMeshLayer();
+  var P = newProject(); P.pts = info.fp.map(function(p){ return {x: p.x, y: p.y}; }); P.closed = true; P.walls = P.pts.map(function(){ return null; });
+  P.H = Math.max(2.2, Math.min(5, Math.round(info.H * 100) / 100));
+  var notes = {ops: 0, furn: 0, skipped: 0}; placeOpenings(P, meshOpenings(pos, idx, cls, info.floorY), toPlan, info.floorY, notes); clampOps(P);
+  var STR = []; try { STR = meshStructure(pos, idx, cls, info, P.pts); } catch (e) {}
+  checkpoint(); S.pts = P.pts; S.closed = true; S.walls = keepWalls && keepWalls.length === P.walls.length ? keepWalls : P.walls; S.H = P.H; S.ops = P.ops; S.furn = STR.concat(resumed ? S.furn.filter(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; }) : []); S.floor = S.floor || 'piso_madera'; if (J.scanId) S.scanId = J.scanId; S.surveyOk = false; S.stage = 'levantamiento'; S.chk = {};
+  S.hasMesh = true; S.src = 'mesh'; S.meshMeta = {th: m.th, ox: m.ox, oy: m.oy, floorY: info.floorY, ceilY: info.ceilY};
+  fitPlan(); setMode('edit'); changed();
+  if (T.ok){ T.meshJ = J; buildMeshClean(pos, idx, cls, info, J.frames); }
+  var sid = DB.cur; meshPut(sid, J).catch(function(){ S.hasMesh = false; dbSave(); toast('La malla no se pudo guardar en este equipo'); });
+  setTab('diseno'); var nc = STR.filter(function(q){ return q.k === 'columna'; }).length, nt = STR.length - nc;
+  if (resumed) S.scans = (S.scans || 1) + 1; else S.scans = 1;
+  toast((resumed ? 'Escaneo ' + S.scans + ' unido al anterior' + (alignInfo && !alignInfo.identity ? ' (acomodado solo)' : '') + ': ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + (nc ? ', ' + nc + ' columna' + (nc > 1 ? 's' : '') : '') + (nt ? ', ' + nt + ' trabe' + (nt > 1 ? 's' : '') : '')); if (!resumed && !repl) openNameSheet(true);
+  try { if (window.innerWidth < 900) setSheet('half'); } catch (e) {}
+}
+/* La app nativa entrega el escaneo aquí. Primero se muestra "Armando tu cuarto…" y luego se procesa,
+   para que la pantalla nunca se vea congelada. opt.lite = reintento con menos memoria. */
+function busyOn(t){ var b = $('busy'); if (!b){ b = document.createElement('div'); b.id = 'busy'; b.innerHTML = '<div><i></i><b></b><span></span></div>'; document.body.appendChild(b); } b.querySelector('b').textContent = t; b.querySelector('span').textContent = ''; b.classList.add('on'); }
+function busyOff(){ var b = $('busy'); if (b) b.classList.remove('on'); }
+window.clcImportMesh = function(J, opt){
+  TEX_BUDGET = opt && opt.lite ? 5e6 : 14e6;
+  busyOn(opt && opt.lite ? 'Recuperando tu escaneo…' : 'Armando tu cuarto…');
+  setTimeout(function(){
+    try { applyMeshJSON(J); } catch (e) { toast('No se pudo abrir el escaneo: ' + (e && e.message || e)); nativePost({type: 'meshOK'}); }
+    busyOff();
+    if (!T.meshTexturing) nativePost({type: 'meshOK'});
+  }, 60);
+};
+var NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.clc);
+function nativePost(m){ try { window.webkit.messageHandlers.clc.postMessage(m); } catch (e) {} }
+function applyScanJSON(J){
+  if (typeof J === 'string'){ try { J = JSON.parse(J); } catch (e) { toast('El escaneo no se puede leer'); return; } }
+  var R = roomFromScan(J); if (!R){ toast('No se pudo armar el cuarto con ese escaneo'); return; }
+  startSpace('scan'); checkpoint(); S.pts = R.pts; S.closed = true; S.walls = R.walls; S.H = R.H; S.ops = R.ops; S.furn = R.furn; S.floor = S.floor || 'piso_madera';
+  fitPlan(); setMode('edit'); changed(); setTab('planta');
+  toast('Cuarto escaneado: ' + R.pts.length + ' esquinas, ' + R.notes.ops + ' vanos, ' + R.notes.furn + ' muebles'); openNameSheet(true);
+}
+window.clcImportScan = applyScanJSON;
+function b64Of(data){
+  return new Promise(function(res, rej){
+    var blob = data instanceof Blob ? data : new Blob([data]), fr = new FileReader();
+    fr.onload = function(){ res(String(fr.result).split(',')[1] || ''); }; fr.onerror = rej; fr.readAsDataURL(blob);
+  });
+}
+async function importScan(file){
+  if (/\.(json|clcscan|clcmesh)$/i.test(file.name)){
+    var J; try { J = JSON.parse(await file.text()); } catch (e) { toast('El archivo no se puede leer'); return; }
+    if (J && J.format === 'clcmesh') applyMeshJSON(J); else applyScanJSON(J); return;
+  }
+  if (!T.ok){ toast('El visor 3D no está disponible'); return; }
+  var ext = file.name.split('.').pop().toLowerCase(), buf = await file.arrayBuffer(), obj;
+  try {
+    if (ext === 'obj'){ if (!THREE.OBJLoader) await loadScript('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js'); obj = new THREE.OBJLoader().parse(new TextDecoder().decode(buf)); }
+    else { if (!THREE.GLTFLoader) await loadScript('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js'); obj = await new Promise(function(res, rej){ new THREE.GLTFLoader().parse(buf, '', function(g){ res(g.scene); }, rej); }); }
+  } catch (e) { toast('No se pudo leer el archivo'); return; }
+  if (T.scanG){ T.scene.remove(T.scanG); T.scanG = null; }
+  T.scanG = new THREE.Group(); T.scanG.add(obj); measureScan(); toast('Escaneo leído');
+}
+function capturePNG(){
+  if (!T.ok || !S.closed){ toast('Primero crea el cuarto'); return; }
+  toast('Generando imagen 4K…');
+  setTimeout(function(){
+    var c = null; try { c = renderShot(3840, 2160, UI.tab !== 'diseno'); } catch (e) {}
+    if (!c){ toast('No se pudo crear la imagen'); return; }
+    var g = c.getContext('2d'), fs = 46; g.font = '600 ' + fs + 'px -apple-system, "Segoe UI", sans-serif'; g.fillStyle = 'rgba(15,34,48,.6)';
+    g.fillText((S.name || 'Proyecto') + '  ·  CLC Studio', 64, 2160 - 64);
+    c.toBlob(function(b){ if (b) saveFile((S.name || 'proyecto').replace(/[^\w\-]+/g, '_') + '-4K.jpg', b); else toast('No se pudo crear la imagen'); }, 'image/jpeg', 0.93);
+  }, 60);
+}
+function measureScan(){
+  var bxx = new THREE.Box3().setFromObject(T.scanG), sz = new THREE.Vector3(); bxx.getSize(sz);
+  UI.scan = {x: sz.x, y: sz.y, z: sz.z, fp: null};
+  try {
+    T.scanG.updateMatrixWorld(true); var pts = [], v = new THREE.Vector3(), lo = bxx.min.y + Math.min(0.4, sz.y * 0.15), hi = bxx.max.y - Math.min(0.4, sz.y * 0.15), tot = 0;
+    T.scanG.traverse(function(o){ if (o.isMesh && o.geometry && o.geometry.attributes.position) tot += o.geometry.attributes.position.count; });
+    var step = Math.max(1, Math.floor(tot / 80000));
+    T.scanG.traverse(function(o){ if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return; var pa = o.geometry.attributes.position; for (var i = 0; i < pa.count; i += step){ v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); if (v.y >= lo && v.y <= hi) pts.push([v.x, v.z]); } });
+    UI.scan.fp = footprintFromPoints(pts);
+  } catch (err) { UI.scan.fp = null; }
+  renderSide();
+}
+
+/* ================= EVENTOS ================= */
+function setTab(t){
+  UI.tab = t; if (typeof setSheet === 'function' && isPhone()) setSheet('peek');
+  document.querySelectorAll('#tabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.tab === t); });
+  ['planta', 'diseno', 'doc'].forEach(function(k){ $('pane-' + k).classList.toggle('hide', k !== t); });
+  $('c3d').style.visibility = t === 'diseno' ? 'visible' : 'hidden';
+  if (t === 'planta'){ lastPlanW = 0; fitIfNeeded(); drawPlan(); }
+  if (t === 'diseno'){
+    if (T.ok){ resize3D(); rebuild3D(); setView(UI.view || 'aerea'); }
+    else $('hint').textContent = T.err || '';
+  }
+  if (t === 'doc') renderDoc();
+  renderSide(); updateOverlay();
+  if (t === 'diseno' && !T.ok && T.err){ $('hint').textContent = T.err; $('hint').classList.remove('hide'); }
+}
+function onSideClick(e){
+  var b = e.target.closest('[data-act]'); if (!b) return;
+  var a = b.dataset.act, id = b.dataset.id;
+  if (onDesignClick(a, b)) return;
+  if (/^(mat|cs$|style$|furnish$)/.test(a)){ S.designed = true; } // a partir de aquí ya hay propuesta de remodelación
+  if (a === 'matwall'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); S.walls[UI.sel3.i] = id; changed(); } }
+  else if (a === 'matfloor'){ checkpoint(); S.floor = id; changed(); }
+  else if (a === 'matceil'){ checkpoint(); S.ceil = id; changed(); }
+  else if (a === 'matallwalls'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); var cur = S.walls[UI.sel3.i] || 'pared_blanco'; S.walls = S.pts.map(function(){ return cur; }); changed(); toast('Aplicado a todos los muros'); } }
+  else if (a === 'sel0'){ UI.sel3 = null; applyHighlight(); renderSide(); }
+  else if (a === 'sel'){ if (T.meshG && meshModeNow() === 'scan'){ T.meshMode = 'model'; applyMeshMode(); } UI.sel = null; UI.sel3 = b.dataset.t === 'wall' ? {t: 'wall', i: parseInt(b.dataset.i, 10) || 0} : {t: b.dataset.t}; applyHighlight(); renderSide(); }
+  else if (a === 'prevwall' || a === 'nextwall'){ var n = S.pts.length, i2 = UI.sel3.i + (a === 'nextwall' ? 1 : n - 1); UI.sel3 = {t: 'wall', i: i2 % n}; applyHighlight(); renderSide(); }
+  else if (a === 'cs'){ checkpoint(); S.cs.type = b.dataset.v; if (S.cs.type === 'cajillo' && !offsetPoly(S.pts, S.cs.width)) toast('El cuarto es muy chico para esa ceja'); changed(); }
+  else if (a === 'addfurn') addFurn(b.dataset.k);
+  else if (a === 'frot'){ checkpoint(); var f = S.furn[UI.sel.n]; f.r = ((f.r + Math.PI / 2) % (Math.PI * 2)); changed(); }
+  else if (a === 'fdup'){ checkpoint(); var f0 = S.furn[UI.sel.n]; S.furn.push({k: f0.k, x: f0.x + 0.3, y: f0.y + 0.3, r: f0.r}); UI.sel = {k: 'furn', n: S.furn.length - 1}; changed(); }
+  else if (a === 'fdel'){ checkpoint(); S.furn.splice(UI.sel.n, 1); UI.sel = null; changed(); }
+  else if (a === 'fmove'){ checkpoint(); var f1 = S.furn[UI.sel.n]; f1.x += parseFloat(b.dataset.dx); f1.y += parseFloat(b.dataset.dy); changed(); }
+  else if (a === 'undopt'){ checkpoint(); S.pts.pop(); S.walls.pop(); changed(false); }
+  else if (a === 'close') closeRoom();
+  else if (a === 'redraw'){ checkpoint(); S.pts = []; S.closed = false; S.ops = []; S.walls = []; S.furn = []; UI.sel = null; setMode('draw'); fitPlan(); changed(); }
+  else if (a === 'addop'){ if (UI.sel && UI.sel.k === 'wall'){ var e2 = edgeInfo(S.pts, UI.sel.i); addOpening(UI.sel.i, e2.len / 2, b.dataset.type); } }
+  else if (a === 'delop'){ if (UI.sel && UI.sel.k === 'op'){ checkpoint(); S.ops.splice(UI.sel.n, 1); UI.sel = null; changed(); } }
+  else if (a === 'expsvg'){ saveFile('plano-' + (S.name || 'clc').replace(/[^\w\-]+/g, '_') + '.svg', planSVG()); }
+  else if (a === 'copysum'){ try { navigator.clipboard.writeText(summaryText()).then(function(){ toast('Resumen copiado'); }, function(){ toast('No se pudo copiar'); }); } catch (x) { toast('No se pudo copiar'); } }
+  else if (a === 'expjson'){ saveFile('proyecto-' + (S.name || 'clc').replace(/[^\w\-]+/g, '_') + '.json', JSON.stringify(S, null, 1)); }
+  else if (a === 'style'){ checkpoint(); if (applyStyle(S, id)){ changed(); if (!T.inside) setView('aerea'); toast('Estilo ' + styleGet(id).n + ' aplicado'); } }
+  else if (a === 'furnish'){ var kk = $('kindSel').value; checkpoint(); S.kind = kk; var ad = furnishKind(S, kk); changed(); toast(ad.length ? 'Listo: ' + ad.length + ' muebles' : 'Para ese espacio no hay amueblado automático'); }
+  else if (a === 'undo') undo();
+  else if (a === 'ai') runAI();
+  else if (a === 'aiex'){ $('aiText').value = AI_EX[parseInt(b.dataset.i, 10)]; $('aiText').focus(); }
+  else if (a === 'mic') toggleMic(b);
+  else if (a === 'scanroom'){
+    var sc = UI.scan, L2 = Math.round(Math.max(sc.x, sc.z) * 100) / 100, W2 = Math.round(Math.min(sc.x, sc.z) * 100) / 100, H2 = Math.round(sc.y * 100) / 100;
+    checkpoint(); S.pts = rectPts(L2, W2); S.walls = S.pts.map(function(){ return null; }); S.closed = true; S.H = Math.max(2.2, Math.min(5, H2)); S.ops = []; S.furn = []; fitPlan(); setMode('edit'); changed(); toast('Cuarto creado con las medidas del escaneo');
+  }
+  else if (a === 'scanfp'){
+    var fp = UI.scan && UI.scan.fp; if (fp){ checkpoint(); S.pts = fp.map(function(p){ return {x: p.x, y: p.y}; }); S.walls = S.pts.map(function(){ return null; }); S.closed = true; S.H = Math.max(2.2, Math.min(5, Math.round(UI.scan.y * 100) / 100)); S.ops = []; S.furn = []; fitPlan(); setMode('edit'); changed(); toast('Forma del cuarto tomada del escaneo'); }
+  }
+  else if (a === 'png'){ capturePNG(); }
+  else if (a === 'share'){ shareClient(); }
+  else if (a === 'link'){ shareLink(); }
+  else if (a === 'linkcopy'){ var lk2 = UI.lastLink || (S.links && S.links.length ? S.links[S.links.length - 1].u : ''); if (lk2) shareText('Propuesta de CLC para ' + S.name + ': ' + lk2); }
+  else if (a === 'toksave'){ var tv = ($('tokIn').value || '').trim(); if (tv.length < 20){ toast('Esa llave está incompleta'); return; } setGhToken(tv); renderSide(); toast('Llave guardada en este teléfono'); }
+  else if (a === 'tokdel'){ setGhToken(''); renderSide(); }
+  else if (a === 'meshmode'){ T.meshMode = b.dataset.id; applyMeshMode(); renderSide(); }
+  else if (a === 'meshflip'){ flipMesh(); }
+  else if (a === 'meshrm'){ removeMeshLayer(); renderSide(); }
+  else if (a === 'scanrot'){ if (T.scanG){ T.scanG.rotation.x = T.scanG.rotation.x ? 0 : -Math.PI / 2; T.scanG.updateMatrixWorld(true); measureScan(); } }
+  else if (a === 'scanrm'){ T.scanG = null; UI.scan = null; renderSide(); }
+}
+function onStartClick(e){
+  var b = e.target.closest('[data-act]'); if (!b) return; var a = b.dataset.act;
+  if (a === 'nativescan'){ nativePost({type: 'scan'}); return; }
+  if (a === 'nativemesh'){ nativePost({type: 'mesh'}); return; }
+  if (a === 'rect' || a === 'lshape'){
+    var L = parseFloat($('tL').value), W = parseFloat($('tW').value);
+    if (!(L >= 1 && L <= 30 && W >= 1 && W <= 30)){ toast('Largo y ancho entre 1 y 30 m'); return; }
+    checkpoint(); S.pts = a === 'rect' ? rectPts(L, W) : lPts(L, W); S.walls = S.pts.map(function(){ return null; }); S.closed = true; S.furn = [];
+    S.ops = [{wall: 0, pos: Math.min(0.8, L / 3), w: 0.9, h: 2.1, sill: 0, type: 'puerta'}, {wall: 2, pos: L / 2, w: Math.min(1.4, L / 2), h: 1.1, sill: 1.0, type: 'ventana'}];
+    fitPlan(); setMode('edit'); changed(); setView('aerea');
+  }
+}
+function onSideInput(e){
+  var t = e.target, f = t.dataset && t.dataset.fld;
+  if (t.id === 'scanFile' && t.files[0]){ importScan(t.files[0]); return; }
+  if (t.id === 'impJson' && t.files[0]){
+    t.files[0].text().then(function(tx){ var p = JSON.parse(tx); if (!p || !Array.isArray(p.pts)) throw 0; checkpoint(); S = Object.assign(newProject(), p); DB.cur = uid(); UI.sel = null; UI.sel3 = null; fitPlan(); changed(); toast('Proyecto abierto'); }).catch(function(){ toast('Ese archivo no es un proyecto válido'); });
+    return;
+  }
+  if (!f) return;
+  var v = t.type === 'checkbox' ? t.checked : parseFloat(t.value);
+  if (t.type !== 'checkbox' && !(v === v)) return;
+  if (f === 'H'){ if (v >= 2.2 && v <= 5){ checkpoint(); S.H = v; changed(); } else toast('La altura va de 2.2 a 5 m'); }
+  else if (f === 'fw' || f === 'fd' || f === 'fh'){ if (UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]){ if (v >= 0.03 && v <= 12){ checkpoint(); S.furn[UI.sel.n][f === 'fw' ? 'w' : f === 'fd' ? 'd' : 'h'] = Math.round(v * 100) / 100; changed(); } else toast('Medida entre 0.03 y 12 m'); } }
+  else if (f === 'wlen'){ if (UI.sel && UI.sel.k === 'wall'){ if (v >= 0.3 && v <= 40) setWallLen(UI.sel.i, v); else toast('Medida no válida'); } }
+  else if (f.indexOf('op.') === 0){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); S.ops[UI.sel.n][f.slice(3)] = Math.max(0, v); changed(); } }
+  if (/^cs\./.test(f)) S.designed = true;
+  if (f === 'cs.drop'){ checkpoint(); S.cs.drop = Math.max(0.05, Math.min(0.5, v / 100)); changed(); }
+  else if (f === 'cs.width'){ checkpoint(); S.cs.width = Math.max(0.15, Math.min(1.2, v / 100)); changed(); }
+  else if (f === 'cs.led'){ checkpoint(); S.cs.led = v; changed(); }
+  else if (f === 'cs.spots'){ checkpoint(); S.cs.spots = v; changed(); }
+}
+function toggleMic(btn){ if (!dict) return; if (btn.classList.contains('on')){ dict.stop(); return; } dict.start().catch(function(){ toast('No se pudo activar el micrófono'); }); }
+
+function init(){
+  if (SHARE){ DB = {cur: 'share', list: {}, thumbs: {}, lastObra: ''}; dbWrite = function(){}; } else dbLoad();
+  if (SHARE){ DB.cur = 'share'; DB.list.share = SHARE.S; }
+  if (DB.cur && DB.list[DB.cur]) S = Object.assign(newProject(), DB.list[DB.cur]); else { DB.cur = uid(); S = newProject(); }
+  clampOps(S);
+  $('pname').value = S.name;
+  $('pname').addEventListener('change', function(){ S.name = this.value.trim() || 'Proyecto sin nombre'; dbSave(); if (UI.tab === 'doc') renderDoc(); });
+  $('pane-doc').addEventListener('click', function(e){ var g = e.target.closest('[data-docgo]'); if (g) setTab(g.dataset.docgo); });
+  $('bLib').onclick = openLib; $('bHome').onclick = showHome; $('home').addEventListener('click', onHomeClick); $('bObra').onclick = function(){ openNameSheet(false); };
+  $('lib').addEventListener('click', onLibClick); $('libQ').addEventListener('input', renderLib);
+  $('nsheet').addEventListener('click', onNsClick); $('nsName').addEventListener('keydown', function(e){ if (e.key === 'Enter') closeNameSheet(true); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ if (!$('nsheet').classList.contains('hide')) closeNameSheet(false); else closeLib(); } });
+  renderObra();
+  $('bUndo').onclick = undo;
+  document.querySelectorAll('#tabs button').forEach(function(b){ b.onclick = function(){ setTab(b.dataset.tab); }; });
+  document.querySelectorAll('#planTools [data-mode]').forEach(function(b){ b.onclick = function(){ if (!S.closed && b.dataset.mode !== 'draw'){ toast('Primero cierra el cuarto'); return; } setMode(b.dataset.mode); }; });
+  $('bFit').onclick = function(){ fitPlan(); drawPlan(); };
+  $('zIn').onclick = function(){ var z = planSize(); zoomAt(z.w / 2, z.h / 2, 1.25); };
+  $('zOut').onclick = function(){ var z = planSize(); zoomAt(z.w / 2, z.h / 2, 0.8); };
+  document.querySelectorAll('[data-view]').forEach(function(b){ b.onclick = function(){ setView(b.dataset.view); }; });
+  $('side').addEventListener('click', onSideClick); $('side').addEventListener('change', onSideInput);
+  $('empty').addEventListener('click', onStartClick); $('bPng').addEventListener('click', capturePNG); $('bMeas').onclick = function(){ measToggle(); }; $('bCmp').onclick = function(){ cmpToggle(); }; initCmpBar();
+  document.addEventListener('keydown', function(e){
+    var tg = e.target && e.target.tagName; if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT') return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z'){ e.preventDefault(); undo(); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && UI.sel && UI.sel.k === 'furn'){ checkpoint(); S.furn.splice(UI.sel.n, 1); UI.sel = null; changed(); }
+    else if (e.key === 'r' && UI.sel && UI.sel.k === 'furn'){ checkpoint(); S.furn[UI.sel.n].r = (S.furn[UI.sel.n].r + Math.PI / 2) % (Math.PI * 2); changed(); }
+  });
+  planPointer();
+  new ResizeObserver(function(){ if (UI.tab === 'planta'){ fitIfNeeded(); drawPlan(); } }).observe($('pane-planta'));
+  initThree();
+  $('c3d').style.visibility = 'hidden';
+  dbSave(); fitPlan(); setMode(S.closed ? 'edit' : 'draw'); renderSide(); drawPlan(); updateOverlay();
+  if (S.closed) rebuild3D();
+  restoreMesh(DB.cur);
+  if (NATIVE){
+    document.body.classList.add('native');
+    DL = {save: function(o){ return b64Of(o.data).then(function(b){ nativePost({type: 'save', filename: o.filename, b64: b}); }); }};
+    var ai = $('aiGo'); 
+  }
+  if (window.claude && window.claude.use){
+    window.claude.use('sample').then(function(s){ sampleFn = s; }).catch(function(){});
+    window.claude.use('downloads').then(function(d){ DL = d; }).catch(function(){});
+    window.claude.use('dictation').then(function(d){
+      if (!d) return; dict = d; micAvail = true; if ($('aiMic')) $('aiMic').classList.remove('hide');
+      d.onFinal(function(r){ var t = $('aiText'); if (t) t.value = (t.value ? t.value + ' ' : '') + r.text; });
+      d.onState(function(s){ var m = $('aiMic'); if (m) m.classList.toggle('on', s.state === 'listening'); });
+    }).catch(function(){});
+  }
+}
+function boot(){
+init();
+initSheet();
+if (SHARE){
+  var qf = document.getElementById('qlFallback'); if (qf) qf.remove();
+  document.body.classList.add('viewer'); $('pname').readOnly = true;
+  setTab('diseno');
+  if (SHARE.mesh && T.ok){ var M0 = decodeMesh(SHARE.mesh), i0 = S.meshMeta && S.meshMeta.ceilY != null ? {fp: {meta: S.meshMeta}, floorY: S.meshMeta.floorY, ceilY: S.meshMeta.ceilY} : meshInfo(M0.pos, M0.idx, M0.cls); if (i0 && i0.fp){ T.meshJ = SHARE.mesh; buildMeshClean(M0.pos, M0.idx, M0.cls, i0, SHARE.mesh.frames); T.meshMode = 'model'; applyMeshMode(); } }
+} else { renderHome(); $('home').classList.remove('hide'); }
+setTimeout(function(){ var sp = $('splash'); if (!sp) return; sp.classList.add('out'); setTimeout(function(){ sp.remove(); }, 500); }, 700);
+}
+(function(){
+  var mv = !SHARE && /[?&]v=([\w-]+)/.exec(location.search), kk = location.hash.slice(1);
+  if (mv && kk){ loadRemoteShare(mv[1], kk).then(function(d){ SHARE = d; boot(); }, function(){ var sp = document.querySelector('#splash b'); if (sp) sp.textContent = 'No se encontró esta propuesta. Pide a CLC un enlace nuevo.'; var sc = document.querySelector('#splash .sp-scan'); if (sc) sc.remove(); }); }
+  else boot();
+})();
