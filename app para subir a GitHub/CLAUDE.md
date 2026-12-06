@@ -47,8 +47,15 @@ con los servicios de CLC. Javier solo tiene Windows y un iPhone 15 Pro Max: **no
 - **Recuperar un cuarto desde su enlace** (Plano → `importFromLink`): baja y descifra el .bin del enlace y lo guarda como cuarto nuevo con su escaneo.
 - Probado con consultorio sintético en L (baño, pasillo, almacén, 2 puertas con ceja, vano a la calle), girado y con ruido, y 310 mil caras (0.3 s). Cuarto sencillo 4×3 sigue igual.
 
+## Hecho (6-dic-2026, tarde) — probado con el escaneo REAL del consultorio
+- Enlace de respaldo del consultorio: `?v=7tTbr9BUU0ud` (la llave la tiene Javier en su enlace). 433 mil caras, 80 fotos. Planta real: L de 7.69 × 4.21, baño con puerta y ceja, muro pasillo/almacén con paso y ceja hasta la fachada, muro corto (machón) en el almacén.
+- Escaneo real trae basura: muebles, hojas de puerta abiertas y remates cortos que parecían muros. Arreglos en `meshPartitions`: un tramo cuenta como muro solo si ≥60 % de su largo tiene muro alto (> 1.8 m, `HI_MIN`); quita remates cortos (< 0.7 m) atravesados por la punta de otro muro; recorta esquinas en L que se pasan ≤ 30 cm; ceja también entre la punta de un muro y la pared de afuera (no solo entre dos tramos).
+- `meshStructure`: trabe chueca (> 5° de los muros) no cuenta. `applyMeshJSON`: sin columna pegada a muro divisorio, sin columna/trabe donde abre una puerta, y ventana encimada en puerta se quita.
+- Botón **Rehacer planta con el escaneo** también en Planta → Cuarto, y funciona aunque el 3D no haya cargado la malla (la lee de IndexedDB).
+- Sideloadly: la app original del iPhone de Javier va firmada con SU Apple ID (bundle `mx.clcconstructora.studio.DT5RPHG6L8`). Si instala con otro Apple ID sale una segunda app vacía.
+
 ## Pendientes (en orden)
-1. Escaneo real del consultorio: Javier crea el enlace para el cliente con la app actual (respaldo) y lo pasa; probarlo con el código nuevo ANTES de que instale. Luego: instalar encima (sin borrar la app) y tocar "Rehacer planta con el escaneo".
+1. Javier instala encima con su Apple ID y toca "Rehacer planta con el escaneo" en el consultorio (o lo recupera desde el enlace).
 2. Probar el modelo fiel con un escaneo real del iPhone (nombres de objetos son por tamaño/altura: Mesa, Asiento, Clima, Mueble alto, Objeto).
 3. Diseñador de clóset a la medida (idea de Javier, por perfeccionar): elegir pared, entrevista (personas, colgado/doblado, cajones, zapatera, puertas, acabado, luces), módulos editables, LED por cajón/repisa/cajillo.
 4. Después: precios de proveedores en línea para cotizar; cuenta de Apple Developer al final.
