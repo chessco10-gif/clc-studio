@@ -219,7 +219,7 @@ function renderSide(){
     if (S.closed) h += stageBar();
     if (S.closed && stageOf(S) === 'levantamiento') h += '<p class="note" style="padding:0 18px">Etapa 1: revisa aquí la forma, medidas, puertas y ventanas. La lista para cerrar el levantamiento está en 3D.</p>';
     if (S.closed){
-      h += sec('Cuarto', '<div class="nums"><div><b>' + fmt(q.area) + '</b><span>m²</span></div><div><b>' + fmt(q.perim) + '</b><span>m perímetro</span></div><div><b>' + S.pts.length + '</b><span>muros</span></div></div><label class="f">Altura del plafón (m)<input data-fld="H" type="number" step="0.05" inputmode="decimal" value="' + S.H + '"></label><div class="row gap12"><button class="btn" data-act="redraw">Trazar otro cuarto</button></div>');
+      h += sec('Cuarto', '<div class="nums"><div><b>' + fmt(q.area) + '</b><span>m²</span></div><div><b>' + fmt(q.perim) + '</b><span>m perímetro</span></div><div><b>' + S.pts.length + '</b><span>muros</span></div></div><label class="f">Altura del plafón (m)<input data-fld="H" type="number" step="0.05" inputmode="decimal" value="' + S.H + '"></label><div class="row gap12">' + (S.hasMesh ? '<button class="btn p" data-act="replan">Rehacer planta con el escaneo</button>' : '') + '<button class="btn" data-act="redraw">Trazar otro cuarto</button></div>');
     } else if (S.pts.length){
       h += sec('Dibujando', '<p class="note">' + S.pts.length + ' esquina' + (S.pts.length > 1 ? 's' : '') + ' marcada' + (S.pts.length > 1 ? 's' : '') + '.</p><div class="row gap12"><button class="btn" data-act="undopt">Quitar la última</button><button class="btn p" data-act="close"' + (S.pts.length >= 3 ? '' : ' disabled') + '>Cerrar cuarto</button></div>');
     } else h += sec('Planta', '<p class="note">Crea el cuarto con medidas o dibújalo esquina por esquina. Cuando esté cerrado podrás agregar puertas, ventanas y muebles.</p>');
@@ -357,7 +357,13 @@ async function runAI(){
 function loadScript(src){ return new Promise(function(res, rej){ var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
 function b64ToBuf(b){ var s = atob(b), n = s.length, u = new Uint8Array(n), i; for (i = 0; i < n; i++) u[i] = s.charCodeAt(i); return u.buffer; }
 /* rehace la planta del cuarto abierto con su escaneo guardado (sin volver a escanear) */
-function replanFromMesh(){ if (T.meshJ) applyMeshJSON(T.meshJ, {replan: true}); }
+function replanFromMesh(){
+  if (T.meshJ){ applyMeshJSON(T.meshJ, {replan: true}); return; }
+  // el escaneo todavía no se carga (o no cupo en 3D): se lee directo de lo guardado
+  var id = DB.cur; toast('Leyendo el escaneo guardado…');
+  meshGet(id).then(function(J){ if (DB.cur !== id) return; if (!J){ toast('Este cuarto no tiene escaneo guardado'); return; } applyMeshJSON(J, {replan: true}); })
+    .catch(function(e){ toast('No se pudo leer el escaneo: ' + String(e && e.message || e).slice(0, 60)); });
+}
 function applyMeshJSON(J, opt){
   if (typeof J === 'string'){ try { J = JSON.parse(J); } catch (e) { toast('El escaneo no se puede leer'); return; } }
   if (!J || J.format !== 'clcmesh' || !J.pos || !J.idx || !J.cls){ toast('No es un escaneo de malla de CLC'); return; }
@@ -374,17 +380,25 @@ function applyMeshJSON(J, opt){
   var P = newProject(); P.pts = info.fp.map(function(p){ return {x: p.x, y: p.y}; }); P.closed = true; P.walls = P.pts.map(function(){ return null; });
   P.H = Math.max(2.2, Math.min(5, Math.round(info.H * 100) / 100));
   var notes = {ops: 0, furn: 0, skipped: 0}; placeOpenings(P, meshOpenings(pos, idx, cls, info.floorY), toPlan, info.floorY, notes); clampOps(P);
+  // ventana y puerta encimadas en el mismo lugar: se deja la puerta
+  P.ops = P.ops.filter(function(o){ return o.type !== 'ventana' || !P.ops.some(function(p){ return p.type === 'puerta' && p.wall === o.wall && Math.abs(p.pos - o.pos) < Math.min(p.w, o.w) * 0.5; }); });
   var STR = []; try { STR = meshStructure(pos, idx, cls, info, P.pts); } catch (e) {}
   var PART = {furn: [], ops: []}; try { PART = meshPartitions(pos, idx, cls, info, P.pts); } catch (e) {}
   // un muro divisorio detectado puede parecer "columna" o "trabe": se quitan las que caen encima de un muro
   STR = STR.filter(function(q){ return !PART.furn.some(function(w){
     if (w.k === 'muro' && furnHit(w, q.x, q.y)) return true;
+    // columna que toca un muro divisorio: es la punta del muro (u objeto pegado), no columna
+    if (w.k === 'muro' && q.k === 'columna'){ var qa = (q.w || 0.3) / 2 + 0.05, qb = (q.d || 0.3) / 2 + 0.05;
+      for (var sx = -1; sx <= 1; sx++) for (var sy = -1; sy <= 1; sy++) if (furnHit(w, q.x + sx * qa, q.y + sy * qb)) return true; }
     // trabe sobre la línea de un muro divisorio (su parte alta o la ceja): no es trabe
     var da = Math.abs(((q.r - w.r) % Math.PI + Math.PI) % Math.PI); da = Math.min(da, Math.PI - da);
     var ux = Math.cos(-w.r), uy = Math.sin(-w.r), off = Math.abs(-(q.x - w.x) * uy + (q.y - w.y) * ux);
     return q.k === 'trabe' && da < 0.15 && off < 0.2;
   }); });
   PART.ops.forEach(function(o){ if (!P.ops.some(function(p){ return p.wall === o.wall && Math.abs(p.pos - o.pos) < (p.w + o.w) / 2; })){ P.ops.push(o); notes.ops++; } }); clampOps(P);
+  // lo que cae donde abre una puerta (la hoja abierta) no es columna ni trabe
+  STR = STR.filter(function(q){ return !P.ops.some(function(o){ if (o.type !== 'puerta' || o.vano) return false; var e = edgeInfo(P.pts, o.wall), dx = q.x - e.a.x, dy = q.y - e.a.y, t = dx * e.ux + dy * e.uy - o.pos, nn = Math.abs(-dx * e.uy + dy * e.ux);
+    return Math.abs(t) <= o.w / 2 + 0.1 && nn <= o.w + 0.1; }); });
   STR = PART.furn.concat(STR);
   var keepFurn = resumed || repl ? S.furn.filter(function(f){ return !STRUCT[f.k] || !f.auto; }) : [];
   checkpoint(); S.pts = P.pts; S.closed = true; S.walls = keepWalls && keepWalls.length === P.walls.length ? keepWalls : P.walls; S.H = P.H; S.ops = P.ops; S.furn = STR.concat(keepFurn); S.floor = S.floor || 'piso_madera'; if (J.scanId) S.scanId = J.scanId; S.surveyOk = false; S.stage = 'levantamiento'; S.chk = {};

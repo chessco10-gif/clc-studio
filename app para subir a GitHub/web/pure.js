@@ -714,7 +714,7 @@ function meshPartitions(pos, idx, cls, info, pts){
   // muros interiores: celdas de muro dentro de la planta, lejos del contorno
   var im = new Uint8Array(W * H);
   for (j = 0; j < H; j++) for (i = 0; i < W; i++){ var k = j * W + i; if (wm[k] && inside(i, j, 0.2)) im[k] = 1; }
-  var furn = [], segs = [];
+  var furn = [], segs = [], cejas = [], HI_MIN = 0.6;
   function scan(horiz){
     var N1 = horiz ? W : H, N2 = horiz ? H : W, cov = new Int32Array(N2), work = im.slice(), a, b;
     function at(u, v){ return horiz ? v * W + u : u * W + v; } // u a lo largo del muro, v de lado
@@ -734,6 +734,10 @@ function meshPartitions(pos, idx, cls, info, pts){
       if (s0 >= 0) runs.push([s0, last]);
       runs = runs.filter(function(r){ return (r[1] - r[0] + 1) * c >= 0.35; });
       if (!runs.length || yhi - ylo < 1.0) continue;
+      // muro de verdad llega arriba: parte del tramo con muro alto (> 1.8 m); muebles, puertas abiertas y repisas no
+      runs.forEach(function(r){ var ok = 0, vv = Math.round(vmid);
+        for (var a2 = r[0]; a2 <= r[1]; a2++) for (var b2 = Math.max(0, vv - 3); b2 <= Math.min(N2 - 1, vv + 3); b2++){ if (hiW[at(a2, b2)] > 1.8){ ok++; break; } }
+        r.hi = ok / (r[1] - r[0] + 1); });
       // alargar las puntas hasta el contorno, solo si el contorno queda a menos de 45 cm
       runs.forEach(function(r){
         [-1, 1].forEach(function(dir){
@@ -742,7 +746,7 @@ function meshPartitions(pos, idx, cls, info, pts){
             if (!pip(p0, pts) || distToPoly(p0, pts) < 0.03){ if (dir < 0) r[0] = uu + 1; else r[1] = uu - 1; break; } }
         });
       });
-      var lineSegs = runs.map(function(r){ return {horiz: horiz, a0: r[0], a1: r[1], v: vmid, t: thick}; });
+      var lineSegs = runs.map(function(r){ return {horiz: horiz, a0: r[0], a1: r[1], v: vmid, t: thick, hi: r.hi}; });
       // pasos entre tramos: si el escaneo cruzó (hay piso) es un paso; muro alto encima = ceja
       for (var s = 0; s + 1 < lineSegs.length; s++){
         var A = lineSegs[s], B = lineSegs[s + 1], g0 = A.a1 + 1, g1 = B.a0 - 1, gw = (g1 - g0 + 1) * c;
@@ -751,18 +755,31 @@ function meshPartitions(pos, idx, cls, info, pts){
         for (a = g0; a <= g1; a++){ cells++; for (b = vv - 1; b <= vv + 1; b++){ var k2 = at(a, b); if (flo[k2]) { fl++; break; } }
           var mn2 = 99; for (b = vv - 3; b <= vv + 3; b++){ var k3 = at(a, b); if (hiY[k3] < mn2) mn2 = hiY[k3]; } if (mn2 < 99) hv.push(mn2); }
         if (gw < 0.55 || fl < cells * 0.4){ // no se cruzó: es muro que no se alcanzó a escanear, se une
-          if (gw <= 1.5){ B.a0 = A.a0; A.dead = true; }
+          if (gw <= 1.5){ var la = A.a1 - A.a0 + 1, lb = B.a1 - B.a0 + 1; B.hi = (A.hi * la + B.hi * lb) / (la + lb); B.a0 = A.a0; A.dead = true; }
           continue;
         }
-        A.door = true;
+        A.doorR = B; B.doorL = A;
         if (hv.length >= cells * 0.4){ hv.sort(function(x, y){ return x - y; }); var bot = hv[Math.floor(hv.length * 0.2)], drop = (cyy - fy) - bot;
           if (drop > 0.05 && drop < (cyy - fy) - 1.7){ var mid = (g0 + g1) / 2, pc = horiz ? toPlanXY(mid, vmid) : toPlanXY(vmid, mid);
-            furn.push({k: 'ceja', x: +pc.x.toFixed(3), y: +pc.y.toFixed(3), r: horiz ? 0 : -Math.PI / 2, w: Math.round(gw * 100) / 100, d: Math.round(thick * 100) / 100, h: Math.round(drop * 100) / 100, auto: 1}); } }
+            cejas.push({A: A, B: B, f: {k: 'ceja', x: +pc.x.toFixed(3), y: +pc.y.toFixed(3), r: horiz ? 0 : -Math.PI / 2, w: Math.round(gw * 100) / 100, d: Math.round(thick * 100) / 100, h: Math.round(drop * 100) / 100, auto: 1}}); } }
       }
       lineSegs.forEach(function(sg){ if (!sg.dead) segs.push(sg); });
     }
   }
   scan(true); scan(false);
+  meshPartitions.dbg = segs.map(function(sg){ return {horiz: sg.horiz, a0: sg.a0, a1: sg.a1, v: sg.v, hi: sg.hi}; });
+  segs = segs.filter(function(sg){ return sg.hi >= HI_MIN; });
+  segs.forEach(function(sg){ sg.door = (sg.doorR && segs.indexOf(sg.doorR) >= 0) || (sg.doorL && segs.indexOf(sg.doorL) >= 0); });
+  // tramo corto atravesado por la punta de un muro perpendicular: es el remate de ese muro, no otro muro
+  segs = segs.filter(function(sg){
+    if ((sg.a1 - sg.a0 + 1) * c >= 0.7 || sg.door) return true;
+    return !segs.some(function(o){
+      if (o === sg || o.horiz === sg.horiz || (o.a1 - o.a0 + 1) <= (sg.a1 - sg.a0 + 1)) return false;
+      var inner = o.v > sg.a0 + 2 && o.v < sg.a1 - 2, endNear = Math.min(Math.abs(o.a0 - sg.v), Math.abs(o.a1 - sg.v)) <= 3;
+      return inner && endNear;
+    });
+  });
+  cejas.forEach(function(q){ if (segs.indexOf(q.A) >= 0 && segs.indexOf(q.B) >= 0) furn.push(q.f); });
   // puntas que casi tocan un muro perpendicular se pegan a él (hasta 40 cm)
   segs.forEach(function(sg){
     segs.forEach(function(o){
@@ -771,6 +788,35 @@ function meshPartitions(pos, idx, cls, info, pts){
       var e0 = o.v - sg.a0, e1 = o.v - sg.a1;
       if (e0 < 0 && e0 > -9 && Math.abs(e0) < Math.abs(e1)) sg.a0 = Math.round(o.v); // punta inicial
       else if (e1 > 0 && e1 < 9) sg.a1 = Math.round(o.v);
+      // esquina en L: la punta que se pasa del otro muro (hasta 30 cm) se recorta
+      var oEnd = Math.min(Math.abs(o.a0 - sg.v), Math.abs(o.a1 - sg.v)) <= 6;
+      if (oEnd && o.v > sg.a0 && o.v < sg.a1){
+        var dA = o.v - sg.a0, dB = sg.a1 - o.v, keepA = sg.doorL && segs.indexOf(sg.doorL) >= 0, keepB = sg.doorR && segs.indexOf(sg.doorR) >= 0;
+        if (dA <= 6 && !keepA && (dA < dB || keepB)) sg.a0 = Math.round(o.v);
+        else if (dB <= 6 && !keepB && (dB < dA || keepA)) sg.a1 = Math.round(o.v);
+      }
+    });
+  });
+  // paso entre la punta de un muro y la pared de afuera (o otro muro): si se cruzó y hay muro alto encima, es ceja
+  function cellK(horiz, u, v){ var gx = horiz ? u : v, gy = horiz ? v : u; return gx < 0 || gy < 0 || gx >= W || gy >= H ? -1 : gy * W + gx; }
+  function hitsSeg(horiz, u, v){ return segs.some(function(o){ return o.horiz !== horiz && Math.abs(o.v - u) <= 2 && v >= o.a0 - 2 && v <= o.a1 + 2; }); }
+  segs.forEach(function(sg){
+    [-1, 1].forEach(function(dir){
+      var u0 = dir < 0 ? sg.a0 : sg.a1, vv = Math.round(sg.v), d, end = 0;
+      for (d = 1; d <= 34; d++){ var uu = u0 + dir * d, p0 = sg.horiz ? toPlanXY(uu, vv) : toPlanXY(vv, uu);
+        if (segs.some(function(o){ return o !== sg && o.horiz === sg.horiz && Math.abs(o.v - sg.v) <= 3 && uu >= o.a0 && uu <= o.a1; })){ end = 0; break; } // otro tramo del mismo muro: ese paso ya se vio
+        if (!pip(p0, pts) || distToPoly(p0, pts) < 0.06 || hitsSeg(sg.horiz, uu, vv)){ end = d - 1; break; } }
+      if (!end) return;
+      var gw = end * c; if (gw < 0.55 || gw > 1.6) return;
+      var fl = 0, hv = [], cells = 0, a, b;
+      for (d = 1; d <= end; d++){ a = u0 + dir * d; cells++;
+        for (b = vv - 1; b <= vv + 1; b++){ var k2 = cellK(sg.horiz, a, b); if (k2 >= 0 && flo[k2]){ fl++; break; } }
+        var mn2 = 99; for (b = vv - 3; b <= vv + 3; b++){ var k3 = cellK(sg.horiz, a, b); if (k3 >= 0 && hiY[k3] < mn2) mn2 = hiY[k3]; } if (mn2 < 99) hv.push(mn2); }
+      if (fl < cells * 0.4 || hv.length < cells * 0.4) return;
+      hv.sort(function(x, y){ return x - y; }); var bot = hv[Math.floor(hv.length * 0.2)], drop = (cyy - fy) - bot;
+      if (!(drop > 0.05 && drop < (cyy - fy) - 1.7)) return;
+      var mid = u0 + dir * (end + 1) / 2, pc = sg.horiz ? toPlanXY(mid, sg.v) : toPlanXY(sg.v, mid);
+      furn.push({k: 'ceja', x: +pc.x.toFixed(3), y: +pc.y.toFixed(3), r: sg.horiz ? 0 : -Math.PI / 2, w: Math.round(gw * 100) / 100, d: Math.round(sg.t * 100) / 100, h: Math.round(drop * 100) / 100, auto: 1});
     });
   });
   segs.forEach(function(sg){
@@ -838,6 +884,7 @@ function meshStructure(pos, idx, cls, info, pts){
     comp.forEach(function(q){ var a = (q.x - mx) * ux + (q.y - my) * uy, bb = -(q.x - mx) * uy + (q.y - my) * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, bb); b1 = Math.max(b1, bb); });
     var L = a1 - a0 + G + 0.24, W = b1 - b0, drop = cyy - lo;
     if (L < 0.9 || W < 0.12 || W > 0.7 || L < W * 3 || drop < 0.08) return;
+    var off = Math.abs(ang) % (Math.PI / 2); if (Math.min(off, Math.PI / 2 - off) > 0.09) return; // chueca respecto a los muros: hoja de puerta abierta u objeto, no trabe
     var cxp = mx + ux * (a0 + a1) / 2 - uy * (b0 + b1) / 2, cyp = my + uy * (a0 + a1) / 2 + ux * (b0 + b1) / 2;
     out.push({k: 'trabe', x: +cxp.toFixed(3), y: +cyp.toFixed(3), r: -ang, w: Math.round(L * 100) / 100, d: Math.round(W * 100) / 100, h: Math.round(drop * 100) / 100, auto: 1});
   });
