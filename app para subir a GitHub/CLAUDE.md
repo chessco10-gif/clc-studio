@@ -7,6 +7,7 @@ con los servicios de CLC. Javier solo tiene Windows y un iPhone 15 Pro Max: **no
 ## Reglas de trabajo (pedidas por Javier)
 - **Probar todo antes de pedirle que actualice.** Nada de "ya quedó" sin prueba. Él solo instala cuando ya compiló y se probó.
 - Hablarle en español sencillo; no preguntarle datos técnicos de construcción que ya se deberían saber.
+- **La app lista para instalar (.ipa) va SIEMPRE en `Desktop\CLC\CLC STUDIO\APP para celular`** (nunca en el Escritorio suelto). Las versiones viejas se pasan a una subcarpeta `anteriores (fecha)`.
 - Intervención mínima de su parte. Nunca pedirle contraseñas ni la llave de GitHub (él la pega en la app: Plano → Enlace para el cliente).
 - Nombres de acabados de CLC: **Lambrín** = panel ranurado de varillas (ids `wpc_*`). **Panel PVC** = duela lisa de PVC, también va en plafones en lugar de tablaroca (ids `lambrin_*`, `plafon_pvc_blanco`, `plafon_roble`, `plafon_nogal`). Placa PVC tipo mármol = 1.22 × 2.44. Porcelanato 60 × 60 y 60 × 120.
 
@@ -30,6 +31,7 @@ con los servicios de CLC. Javier solo tiene Windows y un iPhone 15 Pro Max: **no
 2. **Etapa 2 · Remodelación**: tocar muro/plafón/piso → elegir acabado CLC → color. Entrevista y estilos automáticos en "Ideas automáticas". Plano con material solo cuando ya hay diseño.
 
 ## Cómo probar sin iPhone
+- **No usar `confirm()`, `alert()` ni `prompt()` en la web**: la app (WKWebView sin WKUIDelegate) no los muestra y `confirm()` regresa "no" siempre → el botón "no hace nada". Al probar en navegador, poner `window.confirm = () => false` para imitar al iPhone. (Así falló "Rehacer planta" el 6-dic.)
 - Web: Chrome/Playwright headless con Three r128 local; importar mallas de prueba con `window.clcImportMesh(json)`. Probar mallas pesadas (≈200 mil caras, 80 fotos) para memoria.
 - Swift: la compilación de GitHub Actions es la prueba; agregar pruebas puras a `Tests/main.swift` cuando se pueda.
 
