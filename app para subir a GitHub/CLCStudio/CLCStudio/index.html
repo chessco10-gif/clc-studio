@@ -1080,6 +1080,90 @@ function cleanMesh(pos, idx, cls, info, pts){
   return {pos: P, idx: idx2, cls: cls2, removed: nf - keep.length, moved: moved};
 }
 
+/* ================= UNIR ESCANEOS: alinea el escaneo nuevo con el anterior =================
+   El iPhone deja el piso horizontal, así que solo hay que encontrar el giro (alrededor de Y) y el desplazamiento.
+   Se buscan los muros del nuevo sobre los muros del viejo (vista de planta), primero grueso y luego fino. */
+function scanWallPts(pos, idx, cls, floorY, ceilY, maxN){ // puntos de muros, puertas, ventanas y objetos: x, altura sobre el piso, z
+  var pts = [], nf = cls.length, f, k, step = Math.max(1, Math.floor(nf / (maxN || 4000)));
+  for (f = 0; f < nf; f += step){ var c = cls[f]; if (c === 2 || c === 3) continue;
+    var x = 0, y = 0, z = 0; for (k = 0; k < 3; k++){ var v = idx[3 * f + k] * 3; x += pos[v]; y += pos[v + 1]; z += pos[v + 2]; }
+    y /= 3; if (y < floorY + 0.08 || y > ceilY - 0.08) continue; pts.push(x / 3, y - floorY, z / 3); }
+  return pts;
+}
+function scanDomYaw(pos, idx, cls){ // dirección dominante de los muros (0..90°)
+  var H = new Float32Array(90), nf = cls.length, f;
+  for (f = 0; f < nf; f++){ if (cls[f] !== 1) continue;
+    var a = idx[3 * f] * 3, b = idx[3 * f + 1] * 3, c = idx[3 * f + 2] * 3;
+    var ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, ar = Math.sqrt(nx * nx + ny * ny + nz * nz); if (ar < 1e-9 || Math.abs(ny) / ar > 0.3) continue;
+    var t = Math.atan2(nz, nx) * 180 / Math.PI; t = ((t % 90) + 90) % 90; H[Math.floor(t) % 90] += ar; }
+  var best = 0, bv = -1; for (var i = 0; i < 90; i++){ var s = H[i] + 0.5 * (H[(i + 1) % 90] + H[(i + 89) % 90]); if (s > bv){ bv = s; best = i; } }
+  return (best + 0.5) * Math.PI / 180;
+}
+function rotXZ(a, x, z){ var c = Math.cos(a), s = Math.sin(a); return [c * x + s * z, -s * x + c * z]; }
+function scanAlign(Mo, Mn, io, inf, opt){
+  opt = opt || {};
+  var A = scanWallPts(Mo.pos, Mo.idx, Mo.cls, io.floorY, io.ceilY, 9000), B = scanWallPts(Mn.pos, Mn.idx, Mn.cls, inf.floorY, inf.ceilY, 9000);
+  if (A.length < 90 || B.length < 60) return null;
+  var K = 100003, KY = 1000;
+  function grid3(P, G, dil){ var g = new Set(); for (var i = 0; i < P.length; i += 3){ var gx = Math.floor(P[i] / G), gy = Math.floor(P[i + 1] / G), gz = Math.floor(P[i + 2] / G);
+    for (var dx = -dil; dx <= dil; dx++) for (var dy = -dil; dy <= dil; dy++) for (var dz = -dil; dz <= dil; dz++) g.add(((gx + dx) * K + (gz + dz)) * KY + (gy + dy)); } return g; }
+  function grid2(P, G, dil, st){ var g = new Set(); for (var i = 0; i < P.length; i += st){ var gx = Math.floor(P[i] / G), gz = Math.floor(P[i + st - 1] / G); for (var dx = -dil; dx <= dil; dx++) for (var dz = -dil; dz <= dil; dz++) g.add((gx + dx) * K + (gz + dz)); } return g; }
+  function floorPts(M){ var F = [], n = M.cls.length; for (var f = 0; f < n; f += 2){ if (M.cls[f] !== 2) continue; var v = M.idx[3 * f] * 3; F.push(M.pos[v], M.pos[v + 2]); } return F; }
+  // espacio libre que vio cada escaneo: piso lejos de muros. Un muro de uno no puede caer en el espacio libre del otro.
+  var fA = grid2(floorPts(Mo), 0.2, 0, 2), nA = grid2(A, 0.1, 3, 3), fB = grid2(floorPts(Mn), 0.2, 0, 2), nB = grid2(B, 0.1, 3, 3);
+  function sub(P, n){ var o = [], st = 3 * Math.max(1, Math.floor(P.length / 3 / n)); for (var i = 0; i < P.length; i += st) o.push(P[i], P[i + 1], P[i + 2]); return o; }
+  var Bs = sub(B, 900), As = sub(A, 900), Bf = sub(B, 1200);
+  function score(g, G, a, tx, tz, pts){
+    var c = Math.cos(a), s = Math.sin(a), hit = 0, bad = 0, i, x, z;
+    for (i = 0; i < pts.length; i += 3){ x = c * pts[i] + s * pts[i + 2] + tx; z = -s * pts[i] + c * pts[i + 2] + tz;
+      if (g.has((Math.floor(x / G) * K + Math.floor(z / G)) * KY + Math.floor(pts[i + 1] / G))) hit++;
+      else if (fA.has(Math.floor(x / 0.2) * K + Math.floor(z / 0.2)) && !nA.has(Math.floor(x / 0.1) * K + Math.floor(z / 0.1))) bad++; }
+    // al revés: lo del escaneo anterior llevado al nuevo
+    for (i = 0; i < As.length; i += 3){ var dx = As[i] - tx, dz = As[i + 2] - tz; x = c * dx - s * dz; z = s * dx + c * dz;
+      if (fB.has(Math.floor(x / 0.2) * K + Math.floor(z / 0.2)) && !nB.has(Math.floor(x / 0.1) * K + Math.floor(z / 0.1))) bad++; }
+    return (hit - 1.5 * bad) / (pts.length / 3);
+  }
+  var yo = scanDomYaw(Mo.pos, Mo.idx, Mo.cls), yn = scanDomYaw(Mn.pos, Mn.idx, Mn.cls), cands = [];
+  for (var k = 0; k < 4; k++) cands.push(yn - yo + k * Math.PI / 2);
+  var g1 = grid3(A, 0.15, 1), tops = [], R0 = opt.near ? (opt.r || 0.6) : 6, S0 = opt.near ? 0.1 : 0.15;
+  function cen(P){ var x = 0, z = 0; for (var i = 0; i < P.length; i += 3){ x += P[i]; z += P[i + 2]; } return [x / (P.length / 3), z / (P.length / 3)]; }
+  var cA = cen(A), cB = cen(Bs);
+  if (opt.near){ cands = []; var M = opt.deg || 3; for (var dg = -M; dg <= M + 1e-6; dg += Math.max(1, M / 5)) cands.push(dg * Math.PI / 180); }
+  function push(c){ for (var i = 0; i < tops.length; i++){ var t = tops[i]; if (Math.abs(t.a - c.a) < 0.05 && Math.hypot(t.tx - c.tx, t.tz - c.tz) < 0.35){ if (c.s > t.s) tops[i] = c; return; } } tops.push(c); tops.sort(function(x, y){ return y.s - x.s; }); if (tops.length > 6) tops.length = 6; }
+  cands.forEach(function(a){
+    var r = rotXZ(a, cB[0], cB[1]), bx = opt.near ? 0 : cA[0] - r[0], bz = opt.near ? 0 : cA[1] - r[1];
+    for (var tx = -R0; tx <= R0 + 1e-6; tx += S0) for (var tz = -R0; tz <= R0 + 1e-6; tz += S0){
+      var s = score(g1, 0.15, a, bx + tx, bz + tz, Bs);
+      if (tops.length < 6 || s > tops[tops.length - 1].s) push({s: s, a: a, tx: bx + tx, tz: bz + tz}); }
+  });
+  // fino y estricto (4 cm): cada candidato se afina y gana el que de verdad empalma
+  var gT = grid3(A, 0.04, 0), gL = grid3(A, 0.04, 1);
+  function tight(a, tx, tz){ return score(gT, 0.04, a, tx, tz, Bf) + 0.3 * score(gL, 0.04, a, tx, tz, Bf); }
+  var best = null, bs = -9;
+  tops.forEach(function(t0){
+    var cur = {a: t0.a, tx: t0.tx, tz: t0.tz}, cs = tight(cur.a, cur.tx, cur.tz);
+    for (var it = 0; it < 5; it++){
+      var b0 = cur, st = [0.08, 0.04, 0.02, 0.01, 0.005][it], da = [1.2, 0.6, 0.3, 0.15, 0.08][it];
+      for (var ai = -2; ai <= 2; ai++) for (var xi = -2; xi <= 2; xi++) for (var zi = -2; zi <= 2; zi++){
+        var a2 = b0.a + ai * da * Math.PI / 180, X2 = b0.tx + xi * st, Z2 = b0.tz + zi * st, s2 = tight(a2, X2, Z2);
+        if (s2 > cs){ cs = s2; cur = {a: a2, tx: X2, tz: Z2}; } }
+    }
+    if (cs > bs){ bs = cs; best = cur; }
+  });
+  scanAlign.dbg = function(a, tx, tz){ return [tight(a, tx, tz), score(g1, 0.15, a, tx, tz, Bs)]; };
+  var id0 = tight(0, 0, 0);
+  if (id0 >= bs - 0.02) return {a: 0, tx: 0, ty: io.floorY - inf.floorY, tz: 0, fit: id0, identity: true};
+  return {a: best.a, tx: best.tx, ty: io.floorY - inf.floorY, tz: best.tz, fit: bs};
+}
+function applyAlign(pos, R){ var c = Math.cos(R.a), s = Math.sin(R.a); for (var i = 0; i < pos.length; i += 3){ var x = pos[i], z = pos[i + 2]; pos[i] = c * x + s * z + R.tx; pos[i + 1] += R.ty; pos[i + 2] = -s * x + c * z + R.tz; } return pos; }
+function alignFrameT(t, R){ // t: matriz 4×4 por columnas (cámara → mundo)
+  var c = Math.cos(R.a), s = Math.sin(R.a), o = t.slice();
+  for (var col = 0; col < 4; col++){ var x = t[col * 4], y = t[col * 4 + 1], z = t[col * 4 + 2], w = t[col * 4 + 3];
+    o[col * 4] = c * x + s * z + R.tx * w; o[col * 4 + 1] = y + R.ty * w; o[col * 4 + 2] = -s * x + c * z + R.tz * w; }
+  return o;
+}
+
 var S = newProject();
 var UI = {tab: 'planta', mode: 'draw', sel: null, sel3: null, view: 'aerea', ai: null, scan: null};
 var hist = [];
@@ -2849,7 +2933,7 @@ function onDesignClick(a, b){
   if (a === 'svreopen'){ if (!confirm('¿Reabrir el levantamiento? La remodelación se queda guardada, pero no podrás seguir diseñando hasta volver a cerrarlo.')) return true; checkpoint(); S.surveyOk = false; S.stage = 'levantamiento'; T.meshMode = null; changed(); applyMeshMode(); renderSide(); return true; }
   if (a === 'fin'){ finApply(b.dataset.cat, b.dataset.f); return true; }
   if (a === 'gotab'){ setTab(b.dataset.v); return true; }
-  if (a === 'rescan'){ if (S.scanId) nativePost({type: 'mesh', resume: S.scanId}); else { UI.replaceScan = true; nativePost({type: 'mesh'}); } return true; }
+  if (a === 'rescan'){ if (!S.scanId) S.scanId = 'r' + Date.now().toString(36); UI.mergeNext = S.scanId; dbSave(); nativePost({type: 'mesh', resume: S.scanId}); return true; }
   if (a === 'svc'){ UI.svc = {id: b.dataset.id, walls: [], mat: null}; var s = svcGet(b.dataset.id); if (s && s.kind !== 'wall' && s.mats) UI.svc.mat = s.mats[0]; if (s && s.kind === 'wall') UI.svc.walls = [accentWall(S)]; renderSide(); return true; }
   if (a === 'svcback'){ UI.svc = null; renderSide(); return true; }
   if (a === 'svcwall'){ var o = UI.svc, i = b.dataset.i; if (i === 'all') o.walls = o.walls.length === S.pts.length ? [] : S.pts.map(function(p, k){ return k; }); else { i = +i; var p = o.walls.indexOf(i); if (p >= 0) o.walls.splice(p, 1); else o.walls.push(i); } renderSide(); return true; }
@@ -2864,6 +2948,23 @@ function onDesignClick(a, b){
 
 /* ================= SEGUIR ESCANEANDO: unir el escaneo nuevo con el anterior ================= */
 function u8b64(u8){ var s = '', CH = 0x8000; for (var i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH)); return btoa(s); }
+function alignAndMerge(Jo, Jn){
+  var Mo = decodeMesh(Jo), Mn = decodeMesh(Jn), io = meshInfo(Mo.pos, Mo.idx, Mo.cls), inf = meshInfo(Mn.pos, Mn.idx, Mn.cls), R = null;
+  try {
+    // el iPhone se ubicó con el mapa guardado: ya están casi alineados, solo se afina
+    if (Jn.relocalized) R = scanAlign(Mo, Mn, io, inf, {near: true, r: 0.4, deg: 3});
+    else {
+      // sin mapa: primero cerca de donde empezó el escaneo anterior; si no empalma, búsqueda completa
+      var Rn = scanAlign(Mo, Mn, io, inf, {near: true, r: 1.2, deg: 20}), Rf = null;
+      if (!Rn || Rn.fit < 0.3){ Rf = scanAlign(Mo, Mn, io, inf); R = Rn && (!Rf || Rn.fit >= Rf.fit * 0.6) ? Rn : Rf; } else R = Rn;
+    }
+  } catch (e) { R = null; }
+  if (R && !R.identity){
+    applyAlign(Mn.pos, R);
+    Jn = Object.assign({}, Jn, {pos: u8b64(new Uint8Array(Mn.pos.buffer)), frames: (Jn.frames || []).map(function(f){ return Object.assign({}, f, {t: alignFrameT(f.t, R)}); })});
+  }
+  var J = mergeMesh(Jo, Jn); J.align = R; return J;
+}
 function mergeMesh(Jo, Jn){
   var po = new Float32Array(b64ToBuf(Jo.pos)), io = new Uint32Array(b64ToBuf(Jo.idx)), co = new Uint8Array(b64ToBuf(Jo.cls));
   var pn = new Float32Array(b64ToBuf(Jn.pos)), inn = new Uint32Array(b64ToBuf(Jn.idx)), cn = new Uint8Array(b64ToBuf(Jn.cls)), G = 0.08, occ = {}, i, f;
@@ -3278,14 +3379,15 @@ function b64ToBuf(b){ var s = atob(b), n = s.length, u = new Uint8Array(n), i; f
 function applyMeshJSON(J){
   if (typeof J === 'string'){ try { J = JSON.parse(J); } catch (e) { toast('El escaneo no se puede leer'); return; } }
   if (!J || J.format !== 'clcmesh' || !J.pos || !J.idx || !J.cls){ toast('No es un escaneo de malla de CLC'); return; }
-  var resumed = !!(J.resumed && S.scanId && J.scanId === S.scanId && T.meshJ);
-  if (resumed){ try { J = mergeMesh(T.meshJ, J); } catch (e) { resumed = false; } }
+  var resumed = !!(T.meshJ && S.hasMesh && ((J.resumed && S.scanId && J.scanId === S.scanId) || (UI.mergeNext && UI.mergeNext === S.scanId))), alignInfo = null;
+  UI.mergeNext = null;
+  if (resumed){ try { J = alignAndMerge(T.meshJ, J); alignInfo = J.align; delete J.align; } catch (e) { resumed = false; toast('No se pudo unir: ' + e.message); } }
   var keepWalls = resumed ? S.walls.slice() : null;
   var pos = new Float32Array(b64ToBuf(J.pos)), idx = new Uint32Array(b64ToBuf(J.idx)), cls = new Uint8Array(b64ToBuf(J.cls));
   var info = meshInfo(pos, idx, cls); if (!info.fp){ toast('No se pudo sacar la forma del cuarto de la malla'); return; }
   var m = info.fp.meta, c = Math.cos(-m.th), s = Math.sin(-m.th);
   function toPlan(x, z){ return {x: x * c - z * s - m.ox, y: x * s + z * c - m.oy}; }
-  var repl = !!UI.replaceScan; UI.replaceScan = false;
+  var repl = false;
   if (!resumed && !repl) startSpace('mesh'); else if (T.meshG) removeMeshLayer();
   var P = newProject(); P.pts = info.fp.map(function(p){ return {x: p.x, y: p.y}; }); P.closed = true; P.walls = P.pts.map(function(){ return null; });
   P.H = Math.max(2.2, Math.min(5, Math.round(info.H * 100) / 100));
@@ -3297,7 +3399,8 @@ function applyMeshJSON(J){
   if (T.ok){ T.meshJ = J; buildMeshClean(pos, idx, cls, info, J.frames); }
   var sid = DB.cur; meshPut(sid, J).catch(function(){ S.hasMesh = false; dbSave(); toast('La malla no se pudo guardar en este equipo'); });
   setTab('diseno'); var nc = STR.filter(function(q){ return q.k === 'columna'; }).length, nt = STR.length - nc;
-  toast((resumed ? 'Escaneo completado y unido: ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + (nc ? ', ' + nc + ' columna' + (nc > 1 ? 's' : '') : '') + (nt ? ', ' + nt + ' trabe' + (nt > 1 ? 's' : '') : '')); if (!resumed && !repl) openNameSheet(true);
+  if (resumed) S.scans = (S.scans || 1) + 1; else S.scans = 1;
+  toast((resumed ? 'Escaneo ' + S.scans + ' unido al anterior' + (alignInfo && !alignInfo.identity ? ' (acomodado solo)' : '') + ': ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + (nc ? ', ' + nc + ' columna' + (nc > 1 ? 's' : '') : '') + (nt ? ', ' + nt + ' trabe' + (nt > 1 ? 's' : '') : '')); if (!resumed && !repl) openNameSheet(true);
   try { if (window.innerWidth < 900) setSheet('half'); } catch (e) {}
 }
 /* La app nativa entrega el escaneo aquí. Primero se muestra "Armando tu cuarto…" y luego se procesa,
