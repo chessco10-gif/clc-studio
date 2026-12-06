@@ -265,6 +265,11 @@ html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}i
 .stg.done i{background:var(--mare-l);border-color:var(--mare);color:var(--mare-d)}
 .stg:disabled{opacity:.5}
 .btn.big{padding:13px 16px;font-size:15px;width:100%}
+.objs{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}
+.obj{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:9px}
+.obj.on{background:#fff3d6}.obj.off .lnk{color:#8a979e;text-decoration:line-through}
+.obj .lnk{border:0;background:none;color:var(--ink);font-weight:700;font-size:13.5px;padding:4px 0;text-align:left}
+.objsel{border:2px solid var(--sol);border-radius:12px;padding:10px 12px;margin-bottom:10px}.objsel b{display:block;font-size:15px}.objsel span{font-size:12.5px;color:#5b6b73}
 .lab{font-size:12.5px;font-weight:700;color:var(--mute);margin:0 0 6px}
 .svcs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .svc{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:1px solid var(--galv2);background:#fff;border-radius:14px;padding:0 0 10px;overflow:hidden;color:var(--ink)}
@@ -572,9 +577,12 @@ var FURN = [
   {id:'cortina', n:'Cortina', w:1.8, d:0.1, h:2.4},
   {id:'objeto', n:'Objeto', w:0.6, d:0.6, h:0.8},
   {id:'columna', n:'Columna', w:0.3, d:0.3, h:2.6},
-  {id:'trabe', n:'Trabe', w:2.0, d:0.25, h:0.3, top:1}
+  {id:'trabe', n:'Trabe', w:2.0, d:0.25, h:0.3, top:1},
+  {id:'muro', n:'Muro divisorio', w:2.0, d:0.12, h:2.6},
+  {id:'ceja', n:'Ceja', w:0.9, d:0.12, h:0.4, top:1}
 ];
-var NOOVER = {tapete: 1, cuadro: 1, cortina: 1, trabe: 1};
+var NOOVER = {tapete: 1, cuadro: 1, cortina: 1, trabe: 1, ceja: 1, muro: 1};
+var STRUCT = {columna: 1, trabe: 1, muro: 1, ceja: 1}; // partes del cuarto (no son muebles)
 var WALLY = {columna: 1, trabe: 1, sofa: 1, cama: 1, ropero: 1, tv: 1, escritorio: 1, librero: 1, buro: 1, cuadro: 1, cortina: 1};
 function furnGet(id){ for (var i = 0; i < FURN.length; i++) if (FURN[i].id === id) return FURN[i]; return null; }
 
@@ -770,6 +778,11 @@ function materials(P){
   }
   // pintura
   var paintM2 = forro, slatM2 = 0, plateM2 = 0;
+  (P.furn || []).forEach(function(f){ // muros divisorios y cejas ya existen: se pintan por las dos caras
+    var it = furnOf(f);
+    if (f.k === 'muro') paintM2 += 2 * it.w * (f.h || P.H);
+    else if (f.k === 'ceja') paintM2 += (2 * (f.h || it.h) + it.d) * it.w;
+  });
   var wpcM2 = 0, microM2 = 0;
   q.walls.forEach(function(w){ var m = libGet(w.mat) || libGet('pared_blanco'); if (m.sys === 'paint') paintM2 += w.net; else if (m.sys === 'lambrin') slatM2 += w.net; else if (m.sys === 'wpc') wpcM2 += w.net; else if (m.sys === 'micro') microM2 += w.net; else plateM2 += w.net; });
   var cm = libGet(P.ceil) || libGet('plafon_blanco'); if (cm.sys === 'paint') paintM2 += plafArea; else if (cm.sys === 'wpc') wpcM2 += area; else slatM2 += area;
@@ -971,7 +984,8 @@ function meshInfo(pos, idx, cls){
     c = cls[f]; if (c !== 1 && c !== 6 && c !== 7) continue;
     for (k = 0; k < 3; k++){ v = idx[3 * f + k] * 3; var y = pos[v + 1]; if (y >= lo && y <= hi) pts.push([pos[v], pos[v + 2]]); }
   }
-  var fp = footprintFromPoints(pts, {R: 2, minEdge: 0.12, tol: 0.08});
+  var fp = null; try { fp = meshFootprint(pos, idx, cls, floorY, ceilY); } catch (e) { fp = null; }
+  if (!fp) fp = footprintFromPoints(pts, {R: 2, minEdge: 0.12, tol: 0.08});
   return {fp: fp, floorY: floorY, ceilY: ceilY, H: Math.round((ceilY - floorY) * 100) / 100, nPts: pts.length};
 }
 
@@ -1001,6 +1015,247 @@ function meshOpenings(pos, idx, cls, floorY){ // grupos de caras clasificadas co
   });
   return out;
 }
+
+/* ================= PLANTA DESDE LA MALLA (varios cuartos, forma en L, muros divisorios) =================
+   Se trabaja en una cuadrícula de 5 cm girada con los muros. El contorno sale del piso + muros + objetos que vio
+   el escaneo, y siempre es ortogonal (L, U, T…): ya no cae al rectángulo envolvente. */
+function domYawWalls(pos, idx, cls){
+  var H = new Float32Array(90), nf = cls.length, f;
+  for (f = 0; f < nf; f++){ if (cls[f] !== 1) continue;
+    var a = idx[3 * f] * 3, b = idx[3 * f + 1] * 3, c = idx[3 * f + 2] * 3;
+    var ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, ar = Math.sqrt(nx * nx + ny * ny + nz * nz); if (ar < 1e-9 || Math.abs(ny) / ar > 0.3) continue;
+    var t = Math.atan2(nz, nx) * 180 / Math.PI; t = ((t % 90) + 90) % 90; H[Math.floor(t) % 90] += ar; }
+  var best = 0, bv = -1, i; for (i = 0; i < 90; i++){ var s = H[i] + 0.5 * (H[(i + 1) % 90] + H[(i + 89) % 90]); if (s > bv){ bv = s; best = i; } }
+  // afinar con el promedio ponderado alrededor del pico
+  var sw = 0, sa = 0; for (i = -2; i <= 2; i++){ var k = (best + i + 90) % 90; sw += H[k]; sa += H[k] * (best + i + 0.5); }
+  return (sw > 0 ? sa / sw : best + 0.5) * Math.PI / 180;
+}
+function planGrid(pos, idx, cls, fy, cyy, th){
+  var ct = Math.cos(-th), sn = Math.sin(-th), nf = cls.length, f, k, c = 0.05, P = [], x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+  // tipo: 1 piso, 2 muro (banda media), 3 muro alto (para cejas), 4 objeto, 5 puerta/ventana
+  for (f = 0; f < nf; f++){
+    var cl = cls[f]; if (cl === 3) continue;
+    for (k = 0; k < 4; k++){
+      var x, y, z;
+      if (k < 3){ var v = idx[3 * f + k] * 3; x = pos[v]; y = pos[v + 1]; z = pos[v + 2]; }
+      else { var a = idx[3 * f] * 3, b = idx[3 * f + 1] * 3, d = idx[3 * f + 2] * 3; x = (pos[a] + pos[b] + pos[d]) / 3; y = (pos[a + 1] + pos[b + 1] + pos[d + 1]) / 3; z = (pos[a + 2] + pos[b + 2] + pos[d + 2]) / 3; }
+      var t = 0;
+      if (cl === 2){ if (Math.abs(y - fy) < 0.12) t = 1; }
+      else if (cl === 1 || cl === 0){ if (y > fy + 0.3 && y < cyy - 0.3) t = cl === 1 ? 2 : 4; else if (cl === 1 && y >= cyy - 0.3 && y < cyy - 0.02) t = 3; else if (cl === 1 && y > fy + 0.05) t = 2; }
+      else if (cl === 6 || cl === 7){ if (y > fy + 0.2 && y < cyy - 0.1) t = 5; }
+      else if (y > fy + 0.05 && y < cyy - 0.3) t = 4;
+      if (!t) continue;
+      var px = x * ct - z * sn, pz = x * sn + z * ct; P.push(px, pz, y - fy, t);
+      if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+    }
+  }
+  if (!P.length || x1 - x0 > 60 || z1 - z0 > 60) return null;
+  var PAD = 12, W = Math.ceil((x1 - x0) / c) + 2 * PAD, Hh = Math.ceil((z1 - z0) / c) + 2 * PAD;
+  return {P: P, c: c, W: W, H: Hh, ox: x0 - PAD * c, oz: z0 - PAD * c, th: th};
+}
+function gMorph(G, src, r, erode){
+  var W = G.W, H = G.H;
+  function pass(s, horiz){
+    var o = new Uint8Array(W * H), N1 = horiz ? W : H, N2 = horiz ? H : W, pre = new Int32Array(N1 + 1);
+    for (var j = 0; j < N2; j++){
+      for (var i = 0; i < N1; i++) pre[i + 1] = pre[i] + (s[horiz ? j * W + i : i * W + j] ? 1 : 0);
+      for (i = 0; i < N1; i++){ var lo = Math.max(0, i - r), hi = Math.min(N1 - 1, i + r), n = pre[hi + 1] - pre[lo];
+        if (erode ? n === hi - lo + 1 && hi - lo === 2 * r : n > 0) o[horiz ? j * W + i : i * W + j] = 1; }
+    }
+    return o;
+  }
+  return pass(pass(src, true), false);
+}
+function gFillOutside(G, wall){ // celdas alcanzables desde el borde sin cruzar "wall"
+  var W = G.W, H = G.H, out = new Uint8Array(W * H), st = [], i;
+  for (i = 0; i < W; i++){ st.push(i, (H - 1) * W + i); } for (i = 0; i < H; i++){ st.push(i * W, i * W + W - 1); }
+  st = st.filter(function(q){ if (wall[q] || out[q]) return false; out[q] = 1; return true; });
+  while (st.length){ var q = st.pop(), x = q % W, y = (q - x) / W;
+    if (x > 0 && !out[q - 1] && !wall[q - 1]){ out[q - 1] = 1; st.push(q - 1); } if (x < W - 1 && !out[q + 1] && !wall[q + 1]){ out[q + 1] = 1; st.push(q + 1); }
+    if (y > 0 && !out[q - W] && !wall[q - W]){ out[q - W] = 1; st.push(q - W); } if (y < H - 1 && !out[q + W] && !wall[q + W]){ out[q + W] = 1; st.push(q + W); } }
+  return out;
+}
+function gLargest(G, m){
+  var W = G.W, H = G.H, lab = new Int32Array(W * H), best = 0, bn = 0, cur = 0, i;
+  for (i = 0; i < W * H; i++) if (m[i] && !lab[i]){ cur++; var n = 0, st = [i]; lab[i] = cur;
+    while (st.length){ var q = st.pop(), x = q % W, y = (q - x) / W; n++;
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function(d){ var nx = x + d[0], ny = y + d[1], k = ny * W + nx; if (nx >= 0 && ny >= 0 && nx < W && ny < H && m[k] && !lab[k]){ lab[k] = cur; st.push(k); } }); }
+    if (n > bn){ bn = n; best = cur; } }
+  var o = new Uint8Array(W * H); for (i = 0; i < W * H; i++) o[i] = lab[i] === best && best ? 1 : 0; return {m: o, n: bn};
+}
+/* contorno ortogonal: quita escalones chicos uniendo las aristas paralelas vecinas */
+function orthoSimplify(V, minEdge){
+  var n = V.length, E = [], i;
+  for (i = 0; i < n; i++){ var a = V[i], b = V[(i + 1) % n], h = Math.abs(a.y - b.y) < 1e-6; E.push({h: h, v: h ? a.y : a.x, w: Math.hypot(b.x - a.x, b.y - a.y)}); }
+  // unir aristas consecutivas con la misma orientación
+  var M = []; E.forEach(function(e){ var l = M[M.length - 1]; if (l && l.h === e.h){ l.v = (l.v * l.w + e.v * e.w) / (l.w + e.w || 1); l.w += e.w; } else M.push({h: e.h, v: e.v, w: e.w}); });
+  while (M.length > 1 && M[0].h === M[M.length - 1].h){ var z = M.pop(); M[0].v = (M[0].v * M[0].w + z.v * z.w) / (M[0].w + z.w || 1); M[0].w += z.w; }
+  function verts(){ var out = []; for (var k = 0; k < M.length; k++){ var p = M[(k + M.length - 1) % M.length], c = M[k]; out.push(c.h ? {x: p.v, y: c.v} : {x: c.v, y: p.v}); } return out; }
+  function lens(){ var P = verts(); for (var k = 0; k < M.length; k++){ var a = P[k], b = P[(k + 1) % M.length]; M[k].w = Math.hypot(b.x - a.x, b.y - a.y); } }
+  lens();
+  for (var guard = 0; guard < 400 && M.length > 4; guard++){
+    var mi = -1, mw = minEdge; for (i = 0; i < M.length; i++) if (M[i].w < mw){ mw = M[i].w; mi = i; }
+    if (mi < 0) break;
+    var L = M.length, a0 = (mi + L - 1) % L, b0 = (mi + 1) % L, A = M[a0], B = M[b0];
+    A.v = (A.v * A.w + B.v * B.w) / (A.w + B.w || 1);
+    var rm = [mi, b0].sort(function(x, y){ return y - x; }); rm.forEach(function(k){ M.splice(k, 1); });
+    lens();
+  }
+  if (M.length < 4 || M.length % 2) return null;
+  return verts();
+}
+/* salientes o entrantes chicos (≤1.8 m de ancho, ≤1.5 m de fondo) sin muro al fondo: es piso visto por una puerta
+   o un rincón que no se escaneó. Se quitan y el muro queda derecho. */
+function cutBumps(V, wallAt){
+  for (var guard = 0; guard < 30 && V.length > 4; guard++){
+    var n = V.length, done = false;
+    for (var i = 0; i < n && !done; i++){
+      var A = V[i], B = V[(i + 1) % n], Cq = V[(i + 2) % n], D = V[(i + 3) % n], E = V[(i + 4) % n], F = V[(i + 5) % n];
+      var hAB = Math.abs(A.y - B.y) < 1e-6, hCD = Math.abs(Cq.y - D.y) < 1e-6, hEF = Math.abs(E.y - F.y) < 1e-6;
+      if (hAB !== hCD || hAB !== hEF) continue;
+      var line = hAB ? A.y : A.x, line2 = hEF ? E.y : E.x, far = hCD ? Cq.y : Cq.x;
+      if (Math.abs(line - line2) > 0.08) continue;
+      var depth = Math.abs(far - line), width = Math.hypot(D.x - Cq.x, D.y - Cq.y);
+      if (depth < 0.08 || depth > 1.5 || width < 0.4 || width > 1.8) continue;
+      // dirección: B->C y D->E opuestas (forma de U)
+      var s1 = hAB ? Cq.y - B.y : Cq.x - B.x, s2 = hAB ? E.y - D.y : E.x - D.x; if (s1 * s2 >= 0) continue;
+      var cov = 0, ns = 0, L = width, k;
+      for (k = 0.1; k < L - 0.05; k += 0.05){ var t = k / L; ns++; if (wallAt(Cq.x + (D.x - Cq.x) * t, Cq.y + (D.y - Cq.y) * t)) cov++; }
+      if (ns && cov / ns > 0.3) continue; // tiene muro al fondo: es un nicho real
+      // A se queda; se quitan B, C, D, E; F se queda (A y F quedan alineados)
+      var out = []; for (k = 0; k < n; k++){ var r = (k - (i + 1) + n) % n; if (r < 4) continue; out.push(V[k]); }
+      if (hAB) out.forEach(function(p){ if (p === F) p.y = A.y; }); else out.forEach(function(p){ if (p === F) p.x = A.x; });
+      // quitar vértices alineados que quedan
+      var clean = []; for (k = 0; k < out.length; k++){ var p0 = out[(k + out.length - 1) % out.length], p1 = out[k], p2 = out[(k + 1) % out.length];
+        var col = (Math.abs(p0.y - p1.y) < 1e-6 && Math.abs(p1.y - p2.y) < 1e-6) || (Math.abs(p0.x - p1.x) < 1e-6 && Math.abs(p1.x - p2.x) < 1e-6); if (!col) clean.push(p1); }
+      if (clean.length >= 4){ V = clean; done = true; }
+    }
+    if (!done) break;
+  }
+  return V;
+}
+function meshFootprint(pos, idx, cls, fy, cyy){
+  var th = domYawWalls(pos, idx, cls), G = planGrid(pos, idx, cls, fy, cyy, th); if (!G) return null;
+  var W = G.W, H = G.H, P = G.P, c = G.c, occ = new Uint8Array(W * H), wal = new Uint8Array(W * H), i, nF = 0;
+  for (i = 0; i < P.length; i += 4){ var gx = Math.floor((P[i] - G.ox) / c), gz = Math.floor((P[i + 1] - G.oz) / c), q = gz * W + gx; occ[q] = 1; if (P[i + 3] === 2 || P[i + 3] === 5) wal[q] = 1; if (P[i + 3] === 1) nF++; }
+  if (nF < 100) return null;
+  var cl = gMorph(G, gMorph(G, occ, 3, false), 3, true);          // cierra rendijas de 15 cm (grueso de muros divisorios)
+  var out = gFillOutside(G, cl), inn = new Uint8Array(W * H);
+  for (i = 0; i < W * H; i++) inn[i] = out[i] ? 0 : 1;                // huecos rellenos
+  inn = gMorph(G, gMorph(G, inn, 5, true), 5, false);                 // quita salientes de menos de 50 cm (lo que se ve por puertas y ventanas)
+  var big = gLargest(G, inn); if (big.n * c * c < 1.5) return null;
+  var tr = traceMask(big.m, W, H); if (!tr || tr.length < 4) return null;
+  var poly = tr.map(function(p){ return {x: G.ox + p.x * c, y: G.oz + p.y * c}; });
+  var sp = orthoSimplify(poly, 0.22); if (!sp) return null;
+  sp = cutBumps(sp, function(x, z){ // ¿hay muro cerca de este punto?
+    var gx = Math.floor((x - G.ox) / c), gz = Math.floor((z - G.oz) / c);
+    for (var a = -2; a <= 2; a++) for (var b = -2; b <= 2; b++){ var xx = gx + a, zz = gz + b; if (xx >= 0 && zz >= 0 && xx < W && zz < H && wal[zz * W + xx]) return true; }
+    return false; });
+  var inset = offsetPoly(sp, c / 2); if (inset) sp = inset;            // el contorno de celdas sobra media celda
+  var bn = bbox(sp), fp = sp.map(function(p){ return {x: Math.round((p.x - bn.x0) * 100) / 100, y: Math.round((p.y - bn.y0) * 100) / 100}; });
+  if (polyArea(fp) < 1) return null;
+  fp.meta = {th: th, ox: bn.x0, oy: bn.y0};
+  return fp;
+}
+/* muros divisorios, cejas sobre los pasos y vanos sin puerta, a partir de la malla y de la planta ya armada */
+function meshPartitions(pos, idx, cls, info, pts){
+  var m = info.fp.meta, fy = info.floorY, cyy = info.ceilY, G = planGrid(pos, idx, cls, fy, cyy, m.th); if (!G) return {furn: [], ops: []};
+  var W = G.W, H = G.H, c = G.c, P = G.P, i, j;
+  function toCell(px, pz){ return {x: Math.floor((px - G.ox) / c), y: Math.floor((pz - G.oz) / c)}; }
+  function toPlanXY(gx, gy){ return {x: G.ox + (gx + 0.5) * c - m.ox, y: G.oz + (gy + 0.5) * c - m.oy}; }
+  var wm = new Uint8Array(W * H), hiY = new Float32Array(W * H).fill(99), flo = new Uint8Array(W * H), loW = new Float32Array(W * H).fill(99), hiW = new Float32Array(W * H).fill(-1);
+  for (i = 0; i < P.length; i += 4){ var g = toCell(P[i], P[i + 1]), q = g.y * W + g.x, t = P[i + 3], yy = P[i + 2];
+    if (t === 2 || t === 3){
+      if (yy < 1.6){ wm[q] = 1; if (yy < loW[q]) loW[q] = yy; }          // muro "de abajo": el que tapa el paso
+      if (yy > hiW[q]) hiW[q] = yy;
+      if (yy > 1.8 && yy < hiY[q]) hiY[q] = yy;                          // muro alto: ceja sobre un paso
+    }
+    else if (t === 1) flo[q] = 1; }
+  function inside(gx, gy, mg){ var p = toPlanXY(gx, gy); return pip(p, pts) && distToPoly(p, pts) > mg; }
+  // muros interiores: celdas de muro dentro de la planta, lejos del contorno
+  var im = new Uint8Array(W * H);
+  for (j = 0; j < H; j++) for (i = 0; i < W; i++){ var k = j * W + i; if (wm[k] && inside(i, j, 0.2)) im[k] = 1; }
+  var furn = [], segs = [];
+  function scan(horiz){
+    var N1 = horiz ? W : H, N2 = horiz ? H : W, cov = new Int32Array(N2), work = im.slice(), a, b;
+    function at(u, v){ return horiz ? v * W + u : u * W + v; } // u a lo largo del muro, v de lado
+    for (var guard = 0; guard < 40; guard++){
+      for (b = 0; b < N2; b++){ cov[b] = 0; for (a = 0; a < N1; a++) if (work[at(a, b)]) cov[b]++; }
+      var bb = -1, bc = 9; for (b = 0; b < N2; b++) if (cov[b] > bc){ bc = cov[b]; bb = b; }
+      if (bb < 0) break;
+      var rows = []; for (b = Math.max(0, bb - 5); b <= Math.min(N2 - 1, bb + 5); b++) if (cov[b] >= bc * 0.3) rows.push(b);
+      var r0 = rows[0], r1 = rows[rows.length - 1], un = new Uint8Array(N1), vmid = 0, vn = 0, ylo = 99, yhi = -1;
+      for (b = r0; b <= r1; b++) for (a = 0; a < N1; a++){ var kk = at(a, b); if (work[kk]){ un[a] = 1; vmid += b; vn++; ylo = Math.min(ylo, loW[kk]); yhi = Math.max(yhi, hiW[kk]); } work[kk] = 0; }
+      vmid = vmid / vn; var thick = Math.max(0.08, Math.min(0.25, (r1 - r0) * c));
+      if (r1 - r0 < 1) thick = 0.12;
+      if (r1 - r0 >= 1) vmid = (r0 + r1) / 2; // centro entre las dos caras
+      // tramos con huecos de hasta 15 cm unidos
+      var runs = [], s0 = -1, last = -9;
+      for (a = 0; a < N1; a++){ if (!un[a]) continue; if (s0 < 0){ s0 = a; } else if (a - last > 3){ runs.push([s0, last]); s0 = a; } last = a; }
+      if (s0 >= 0) runs.push([s0, last]);
+      runs = runs.filter(function(r){ return (r[1] - r[0] + 1) * c >= 0.35; });
+      if (!runs.length || yhi - ylo < 1.0) continue;
+      // alargar las puntas hasta el contorno, solo si el contorno queda a menos de 45 cm
+      runs.forEach(function(r){
+        [-1, 1].forEach(function(dir){
+          var u = dir < 0 ? r[0] : r[1], v = Math.round(vmid);
+          for (var d = 1; d <= 10; d++){ var uu = u + dir * d, p0 = horiz ? toPlanXY(uu, v) : toPlanXY(v, uu);
+            if (!pip(p0, pts) || distToPoly(p0, pts) < 0.03){ if (dir < 0) r[0] = uu + 1; else r[1] = uu - 1; break; } }
+        });
+      });
+      var lineSegs = runs.map(function(r){ return {horiz: horiz, a0: r[0], a1: r[1], v: vmid, t: thick}; });
+      // pasos entre tramos: si el escaneo cruzó (hay piso) es un paso; muro alto encima = ceja
+      for (var s = 0; s + 1 < lineSegs.length; s++){
+        var A = lineSegs[s], B = lineSegs[s + 1], g0 = A.a1 + 1, g1 = B.a0 - 1, gw = (g1 - g0 + 1) * c;
+        if (gw > 2.4) continue;
+        var vv = Math.round(vmid), fl = 0, hv = [], cells = 0;
+        for (a = g0; a <= g1; a++){ cells++; for (b = vv - 1; b <= vv + 1; b++){ var k2 = at(a, b); if (flo[k2]) { fl++; break; } }
+          var mn2 = 99; for (b = vv - 3; b <= vv + 3; b++){ var k3 = at(a, b); if (hiY[k3] < mn2) mn2 = hiY[k3]; } if (mn2 < 99) hv.push(mn2); }
+        if (gw < 0.55 || fl < cells * 0.4){ // no se cruzó: es muro que no se alcanzó a escanear, se une
+          if (gw <= 1.5){ B.a0 = A.a0; A.dead = true; }
+          continue;
+        }
+        A.door = true;
+        if (hv.length >= cells * 0.4){ hv.sort(function(x, y){ return x - y; }); var bot = hv[Math.floor(hv.length * 0.2)], drop = (cyy - fy) - bot;
+          if (drop > 0.05 && drop < (cyy - fy) - 1.7){ var mid = (g0 + g1) / 2, pc = horiz ? toPlanXY(mid, vmid) : toPlanXY(vmid, mid);
+            furn.push({k: 'ceja', x: +pc.x.toFixed(3), y: +pc.y.toFixed(3), r: horiz ? 0 : -Math.PI / 2, w: Math.round(gw * 100) / 100, d: Math.round(thick * 100) / 100, h: Math.round(drop * 100) / 100, auto: 1}); } }
+      }
+      lineSegs.forEach(function(sg){ if (!sg.dead) segs.push(sg); });
+    }
+  }
+  scan(true); scan(false);
+  // puntas que casi tocan un muro perpendicular se pegan a él (hasta 40 cm)
+  segs.forEach(function(sg){
+    segs.forEach(function(o){
+      if (o.horiz === sg.horiz) return;
+      if (sg.v < o.a0 - 2 || sg.v > o.a1 + 2) return;          // el otro muro pasa por esta línea
+      var e0 = o.v - sg.a0, e1 = o.v - sg.a1;
+      if (e0 < 0 && e0 > -9 && Math.abs(e0) < Math.abs(e1)) sg.a0 = Math.round(o.v); // punta inicial
+      else if (e1 > 0 && e1 < 9) sg.a1 = Math.round(o.v);
+    });
+  });
+  segs.forEach(function(sg){
+    var L = (sg.a1 - sg.a0 + 1) * c, mid = (sg.a0 + sg.a1 + 1) / 2 - 0.5, pc = sg.horiz ? toPlanXY(mid, sg.v) : toPlanXY(sg.v, mid);
+    furn.push({k: 'muro', x: +pc.x.toFixed(3), y: +pc.y.toFixed(3), r: sg.horiz ? 0 : -Math.PI / 2, w: Math.round(L * 100) / 100, d: Math.round(sg.t * 100) / 100, auto: 1});
+  });
+  // vanos en el contorno sin puerta clasificada: tramo sin muro con piso visto del otro lado
+  var ops = [], n = pts.length;
+  for (var e = 0; e < n; e++){
+    var ed = edgeInfo(pts, e), steps = Math.floor(ed.len / c), gap = -1, ct = Math.cos(m.th), st = Math.sin(m.th);
+    function cellAt(px, py){ var wx = px + m.ox, wz = py + m.oy; return toCell(wx, wz); } // plano -> celda (mismo marco girado)
+    var has = []; for (var s2 = 0; s2 < steps; s2++){ var u2 = (s2 + 0.5) * c, w0 = 0, fo = 0;
+      for (var dd = -0.2; dd <= 0.15; dd += c){ var gq = cellAt(ed.a.x + ed.ux * u2 - ed.nx * dd, ed.a.y + ed.uy * u2 - ed.ny * dd), kq = gq.y * W + gq.x; if (gq.x >= 0 && gq.y >= 0 && gq.x < W && gq.y < H && wm[kq] && loW[kq] < 1.6) w0 = 1; }
+      for (dd = 0.15; dd <= 0.8; dd += c){ var go = cellAt(ed.a.x + ed.ux * u2 - ed.nx * dd, ed.a.y + ed.uy * u2 - ed.ny * dd), ko = go.y * W + go.x; if (go.x >= 0 && go.y >= 0 && go.x < W && go.y < H && flo[ko]) fo = 1; }
+      has.push({w: w0, f: fo}); }
+    for (s2 = 0; s2 <= steps; s2++){ var open = s2 < steps && !has[s2].w;
+      if (open && gap < 0) gap = s2;
+      if (!open && gap >= 0){ var gw2 = (s2 - gap) * c, nfo = 0; for (var z = gap; z < s2; z++) if (has[z].f) nfo++;
+        if (gw2 >= 0.6 && gw2 <= 1.8 && nfo >= (s2 - gap) * 0.5 && gap > 0 && s2 < steps) ops.push({wall: e, pos: Math.round((gap + s2) / 2 * c * 100) / 100, w: Math.round(gw2 * 100) / 100, h: 2.1, sill: 0, type: 'puerta', vano: 1});
+        gap = -1; } }
+  }
+  return {furn: furn, ops: ops};
+}
 /*ENDPURE*/
 
 /* ---------- columnas y trabes desde la malla (se vuelven elementos editables del plano) ---------- */
@@ -1025,7 +1280,7 @@ function meshStructure(pos, idx, cls, info, pts){
     var p = toPlan(x, z); if (!pip(p, pts)) continue;
     var key = Math.floor(p.x / G) + '_' + Math.floor(p.y / G), dw = distToPoly(p, pts);
     if (cl !== 3 && y > fy + 0.3 && y < cyy - 0.3 && dw > 0.18){ var cc = colCells[key] || (colCells[key] = {x: p.x, y: p.y, n: 0, y0: 1e9, y1: -1e9, px0: 1e9, px1: -1e9, py0: 1e9, py1: -1e9}); cc.n++; cc.y0 = Math.min(cc.y0, y); cc.y1 = Math.max(cc.y1, y); cc.px0 = Math.min(cc.px0, p.x); cc.px1 = Math.max(cc.px1, p.x); cc.py0 = Math.min(cc.py0, p.y); cc.py1 = Math.max(cc.py1, p.y); }
-    if (y < cyy - 0.08 && y > cyy - 0.8 && dw > 0.12){ var bc = beamCells[key] || (beamCells[key] = {x: p.x, y: p.y, n: 0, ylo: 1e9}); bc.n++; bc.ylo = Math.min(bc.ylo, y); }
+    if (y < cyy - 0.08 && y > cyy - 0.8 && dw > 0.12){ var bc = beamCells[key] || (beamCells[key] = {x: p.x, y: p.y, n: 0, ylo: 1e9, yhi: -1e9}); bc.n++; bc.ylo = Math.min(bc.ylo, y); bc.yhi = Math.max(bc.yhi, y); }
   }
   function box(comp){ var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; comp.forEach(function(q){ x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }); return {x0: x0 - G / 2, x1: x1 + G / 2, y0: y0 - G / 2, y1: y1 + G / 2}; }
   gridComps(colCells).forEach(function(comp){
@@ -1038,7 +1293,8 @@ function meshStructure(pos, idx, cls, info, pts){
   });
   gridComps(beamCells).forEach(function(comp){
     if (comp.length < 8) return;
-    var mx = 0, my = 0, lo = 1e9; comp.forEach(function(q){ mx += q.x; my += q.y; lo = Math.min(lo, q.ylo); }); mx /= comp.length; my /= comp.length;
+    var mx = 0, my = 0, lo = 1e9, hi = -1e9; comp.forEach(function(q){ mx += q.x; my += q.y; lo = Math.min(lo, q.ylo); hi = Math.max(hi, q.yhi); }); mx /= comp.length; my /= comp.length;
+    if (hi < cyy - 0.2) return; // cuelga lejos del techo: es un objeto (clima, repisa), no una trabe
     var sxx = 0, syy = 0, sxy = 0; comp.forEach(function(q){ var dx = q.x - mx, dy = q.y - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; });
     var ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(ang), uy = Math.sin(ang), a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
     comp.forEach(function(q){ var a = (q.x - mx) * ux + (q.y - my) * uy, bb = -(q.x - mx) * uy + (q.y - my) * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, bb); b1 = Math.max(b1, bb); });
@@ -1078,6 +1334,65 @@ function cleanMesh(pos, idx, cls, info, pts){
     var wx = bx + m.ox, wz = by + m.oy; P[3 * i] = wx * cb - wz * sb; P[3 * i + 2] = wx * sb + wz * cb; moved++;
   }
   return {pos: P, idx: idx2, cls: cls2, removed: nf - keep.length, moved: moved};
+}
+
+/* ================= MODELO FIEL: objetos reales del escaneo y colores reales =================
+   Objetos = caras que no son muro, piso, techo, puerta ni ventana y que se despegan del muro
+   (clima, computadora, frascos, consola…). Se agrupan por cercanía y cada grupo es un objeto que se puede quitar. */
+function meshObjects(pos, idx, cls, info, pts){
+  var m = info.fp.meta, c = Math.cos(-m.th), s = Math.sin(-m.th), fy = info.floorY, cyy = info.ceilY, nf = cls.length, G = 0.07, cells = {}, f, k;
+  function toPlan(x, z){ return {x: x * c - z * s - m.ox, y: x * s + z * c - m.oy}; }
+  for (f = 0; f < nf; f++){
+    var cl = cls[f]; if (cl !== 0 && cl !== 4 && cl !== 5) continue;
+    var x = 0, y = 0, z = 0; for (k = 0; k < 3; k++){ var v = idx[3 * f + k] * 3; x += pos[v]; y += pos[v + 1]; z += pos[v + 2]; } x /= 3; y /= 3; z /= 3;
+    if (y < fy + 0.025 || y > cyy - 0.05) continue;
+    var p = toPlan(x, z); if (!pip(p, pts)) continue;
+    var dw = distToPoly(p, pts); if (dw < 0.045) continue;
+    var key = Math.floor(x / G) + '_' + Math.floor(y / G) + '_' + Math.floor(z / G);
+    (cells[key] || (cells[key] = {i: Math.floor(x / G), j: Math.floor(y / G), k: Math.floor(z / G), f: []})).f.push(f);
+  }
+  var seen = {}, out = [];
+  Object.keys(cells).forEach(function(key){
+    if (seen[key]) return; var comp = [], st = [key]; seen[key] = 1;
+    while (st.length){ var cc = cells[st.pop()]; comp.push(cc);
+      for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) for (var d = -1; d <= 1; d++){ var kk = (cc.i + a) + '_' + (cc.j + b) + '_' + (cc.k + d); if (cells[kk] && !seen[kk]){ seen[kk] = 1; st.push(kk); } } }
+    var F = []; comp.forEach(function(q){ F = F.concat(q.f); });
+    if (F.length < 24) return;
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, n4 = 0, n5 = 0;
+    F.forEach(function(f2){ if (cls[f2] === 4) n4++; else if (cls[f2] === 5) n5++; for (var q = 0; q < 3; q++){ var v = idx[3 * f2 + q] * 3, p2 = toPlan(pos[v], pos[v + 2]), yy = pos[v + 1]; x0 = Math.min(x0, p2.x); x1 = Math.max(x1, p2.x); z0 = Math.min(z0, p2.y); z1 = Math.max(z1, p2.y); y0 = Math.min(y0, yy); y1 = Math.max(y1, yy); } });
+    var w = x1 - x0, dd = z1 - z0, h = y1 - y0;
+    if (Math.max(w, dd, h) < 0.1) return;
+    var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, dwc = distToPoly({x: cx, y: cz}, pts), lo = y0 - fy;
+    var name = n4 > F.length * 0.4 ? 'Mesa' : n5 > F.length * 0.4 ? 'Asiento'
+      : lo > 1.5 && dwc < 0.5 && h < 0.6 && Math.max(w, dd) > 0.45 ? 'Clima'
+      : h > 1.2 && dwc < 0.8 ? 'Mueble alto'
+      : Math.max(w, dd, h) < 0.4 ? 'Objeto chico' : 'Objeto';
+    out.push({id: 'o' + Math.round(cx * 10) + '_' + Math.round(cz * 10) + '_' + Math.round(lo * 10), name: name, faces: F, x: cx, y: cz, w: w, d: dd, h: h, lo: lo});
+  });
+  out.sort(function(a, b){ return b.faces.length - a.faces.length; });
+  var cnt = {}, seenId = {};
+  out.forEach(function(o){ cnt[o.name] = (cnt[o.name] || 0) + 1; if (cnt[o.name] > 1) o.name += ' ' + cnt[o.name]; while (seenId[o.id]) o.id += 'b'; seenId[o.id] = 1; });
+  return out;
+}
+/* color real de cada muro, piso, plafón y puertas: mediana de los colores de cara (lineales) que vienen de las fotos */
+function realColors(pos, idx, cls, info, pts, FC, has, skip){
+  var m = info.fp.meta, c = Math.cos(-m.th), s = Math.sin(-m.th), fy = info.floorY, cyy = info.ceilY, nf = cls.length, f, k, n = pts.length;
+  function toPlan(x, z){ return {x: x * c - z * s - m.ox, y: x * s + z * c - m.oy}; }
+  var W = [], all = [], fl = [], ce = [], dr = [];
+  for (k = 0; k < n; k++) W.push([]);
+  for (f = 0; f < nf; f++){
+    if (!has[f] || (skip && skip[f])) continue; var cl = cls[f], col = [FC[3 * f], FC[3 * f + 1], FC[3 * f + 2]];
+    if (cl === 2){ fl.push(col); continue; } if (cl === 3){ ce.push(col); continue; } if (cl === 7){ dr.push(col); continue; }
+    if (cl !== 1) continue;
+    var x = 0, y = 0, z = 0; for (k = 0; k < 3; k++){ var v = idx[3 * f + k] * 3; x += pos[v]; y += pos[v + 1]; z += pos[v + 2]; } x /= 3; y /= 3; z /= 3;
+    if (y < fy + 0.25 || y > cyy - 0.25) continue;
+    var p = toPlan(x, z), bi = -1, bd = 0.15;
+    for (k = 0; k < n; k++){ var A = pts[k], B = pts[(k + 1) % n], dx = B.x - A.x, dy = B.y - A.y, L = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((p.x - A.x) * dx + (p.y - A.y) * dy) / L)), d = Math.hypot(A.x + dx * t - p.x, A.y + dy * t - p.y); if (d < bd){ bd = d; bi = k; } }
+    if (bi < 0) continue; W[bi].push(col); all.push(col);
+  }
+  function med(L){ if (L.length < 12) return null; return [0, 1, 2].map(function(q){ return median(L.map(function(cc){ return cc[q]; })); }); }
+  var wAll = med(all);
+  return {walls: W.map(function(L){ return med(L) || wAll; }), wall: wAll, floor: med(fl), ceil: med(ce), door: med(dr)};
 }
 
 /* ================= UNIR ESCANEOS: alinea el escaneo nuevo con el anterior =================
@@ -1466,6 +1781,8 @@ function drawPlan(){
   S.furn.forEach(function(f, k){
     var cs = furnCorners(f), it = furnOf(f), sel = UI.sel && UI.sel.k === 'furn' && UI.sel.n === k;
     g.beginPath(); cs.forEach(function(p, j){ var q = w2s(p.x, p.y); j ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
+    if (f.k === 'muro'){ g.fillStyle = sel ? COL.sol : COL.ink; g.fill(); if (it.w * PV.s > 60){ var cm = w2s(f.x, f.y), ang = -f.r; g.save(); g.translate(cm.x, cm.y); g.rotate(Math.abs(ang) > 1.2 ? -Math.PI / 2 : 0); g.font = '700 11px -apple-system,"Segoe UI",Roboto,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillStyle = COL.ink3; g.fillText(fmt(it.w), 0, -Math.max(4, it.d * PV.s / 2 + 2)); g.restore(); } return; }
+    if (f.k === 'ceja'){ g.setLineDash([5, 4]); g.strokeStyle = sel ? COL.sol : COL.ink3; g.lineWidth = sel ? 3 : 1.5; g.stroke(); g.setLineDash([]); return; }
     g.fillStyle = f.k === 'tapete' ? 'rgba(14,138,140,.12)' : '#f7f8f6'; g.fill();
     g.strokeStyle = sel ? COL.sol : '#7b8d99'; g.lineWidth = sel ? 3 : 1.5; g.stroke();
     // marca del frente
@@ -1830,7 +2147,7 @@ function setView(v){
   T.dirty = true;
 }
 function disposeGroup(g){
-  while (g.children.length){ var o = g.children.pop(); o.traverse(function(n){ if (n.geometry) n.geometry.dispose(); if (n.material){ (Array.isArray(n.material) ? n.material : [n.material]).forEach(function(m){ if (!m.userData.shared) m.dispose(); }); } }); }
+  while (g.children.length){ var o = g.children.pop(); o.traverse(function(n){ if (n.geometry) n.geometry.dispose(); [n.material, n.userData.realMat].forEach(function(mm){ if (mm){ (Array.isArray(mm) ? mm : [mm]).forEach(function(m){ if (!m.userData.shared) m.dispose(); }); } }); }); }
 }
 function buildMeshLayer(pos, idx, cls, info, F){
   if (!T.ok) return;
@@ -1853,9 +2170,66 @@ function buildMeshLayer(pos, idx, cls, info, F){
   var meta = info.fp.meta, grp = new THREE.Group(), ceil = new THREE.Group();
   grp.add(make(nMain, false)); ceil.add(make(nCeil, true));
   [grp, ceil].forEach(function(g){ g.rotation.y = meta.th; g.position.set(-meta.ox, -info.floorY, -meta.oy); T.scene.add(g); });
-  T.meshG = grp; T.meshCeil = ceil; T.meshMode = 'scan'; T.meshTextured = false; applyMeshMode(); T.dirty = true; $('bCmp').classList.remove('hide');
+  T.meshG = grp; T.meshCeil = ceil; T.meshMode = 'scan'; T.meshTextured = false;
+  T.objs = null; T.objSrc = {pos: pos, idx: idx, cls: cls, info: info};
+  try { if (S.closed && S.pts && S.pts.length > 2) T.objs = meshObjects(pos, idx, cls, info, S.pts); } catch (e) { T.objs = null; }
+  buildObjLayer(null);
+  applyMeshMode(); T.dirty = true; $('bCmp').classList.remove('hide');
   if (F && F.length) texturedMeshLayer(pos, idx, cls, info, F);
 }
+/* ---------- objetos reales del escaneo (se pueden quitar uno por uno) ---------- */
+function linHex(c){ return c ? '#' + new THREE.Color(c[0], c[1], c[2]).convertLinearToSRGB().getHexString() : null; }
+function objOff(id){ return !!(S.objOff && S.objOff[id]); }
+function buildObjLayer(td){
+  if (T.objG){ T.scene.remove(T.objG); T.objG.traverse(function(n){ if (n.geometry) n.geometry.dispose(); disposeMat(n.material, false); }); T.objG = null; }
+  var O = T.objs, src = T.objSrc; if (!O || !O.length || !src) return;
+  var pos = src.pos, idx = src.idx, cls = src.cls, meta = src.info.fp.meta, g0 = new THREE.Group();
+  var HEX = ['#b9b4ac', '#dde1e2', '#b5a48b', '#eef0f0', '#9b7650', '#6b7f95', '#8cc4e8', '#a9825a'], RGB = HEX.map(function(h){ var c = lin(h); return [c.r, c.g, c.b]; });
+  O.forEach(function(ob){
+    var lists = {}, F = ob.faces;
+    F.forEach(function(f){ var k = td && td.best[f] >= 0 && td.CV[td.best[f]] ? td.best[f] : -1; (lists[k] = lists[k] || []).push(f); });
+    var n = F.length, P = new Float32Array(n * 9), UV = new Float32Array(n * 6), C = new Float32Array(n * 9), g = new THREE.BufferGeometry(), mats = [], o = 0, mi = 0;
+    Object.keys(lists).forEach(function(key){
+      var k = +key, L = lists[key], start = o, B = k >= 0 ? td.BB[k] : null;
+      L.forEach(function(f){
+        var rgb = td && td.has[f] ? [td.FC[3 * f], td.FC[3 * f + 1], td.FC[3 * f + 2]] : (RGB[cls[f]] || RGB[0]);
+        for (var j = 0; j < 3; j++){
+          var v = idx[3 * f + j] * 3, q = o * 3, r = o * 2;
+          P[q] = pos[v]; P[q + 1] = pos[v + 1]; P[q + 2] = pos[v + 2]; C[q] = rgb[0]; C[q + 1] = rgb[1]; C[q + 2] = rgb[2];
+          if (B){ UV[r] = (td.uvp[f * 6 + j * 2] - B.x0) / B.cw; UV[r + 1] = 1 - (td.uvp[f * 6 + j * 2 + 1] - B.y0) / B.ch; }
+          o++;
+        }
+      });
+      g.addGroup(start, o - start, mi++);
+      mats.push(k >= 0 ? new THREE.MeshBasicMaterial({map: td.tex(k), color: new THREE.Color().setScalar(Math.pow(td.GAIN[k], 2.2)), side: THREE.DoubleSide})
+                       : new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide}));
+    });
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(UV, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.computeVertexNormals(); g.computeBoundingBox();
+    var me = new THREE.Mesh(g, mats); me.userData.surf = {t: 'obj', id: ob.id}; me.userData.oid = ob.id; g0.add(me);
+  });
+  g0.rotation.y = meta.th; g0.position.set(-meta.ox, -src.info.floorY, -meta.oy); T.scene.add(g0); T.objG = g0;
+  applyLook(); T.dirty = true;
+}
+/* marca el objeto elegido con una caja naranja */
+function objHighlight(){
+  if (T.objBox){ T.scene.remove(T.objBox); T.objBox.geometry.dispose(); T.objBox.material.dispose(); T.objBox = null; }
+  if (!T.objG || !UI.selObj) { T.dirty = true; return; }
+  var me = null; T.objG.children.forEach(function(c){ if (c.userData.oid === UI.selObj) me = c; });
+  if (!me || !me.visible){ T.dirty = true; return; }
+  T.objG.updateMatrixWorld(true); T.objBox = new THREE.BoxHelper(me, 0xf0a23b); T.objBox.material.depthTest = false; T.objBox.renderOrder = 22; T.scene.add(T.objBox); T.dirty = true;
+}
+/* "fiel" = el modelo con los colores reales del escaneo y todos los objetos; si no, el diseño con los objetos que se quedan */
+function setLook(real){
+  if (!T.ok || !T.grp) return; real = !!real && !!T.real;
+  T.grp.traverse(function(o){
+    var u = o.userData;
+    if (u.realMat){ if (real && !u.isReal){ u.dsgMat = o.material; o.material = u.realMat; u.isReal = true; } else if (!real && u.isReal){ o.material = u.dsgMat; u.isReal = false; } }
+    if (u.dsgOnly) o.visible = !real; if (u.realOnly) o.visible = real;
+  });
+  if (T.objG){ T.objG.visible = T.grp.visible && meshModeNow() !== 'ambos'; T.objG.children.forEach(function(c){ c.visible = real || !objOff(c.userData.oid); }); }
+  T.look = real; T.dirty = true;
+}
+function applyLook(){ setLook(!!T.meshG && meshModeNow() === 'real'); objHighlight(); }
 /* caras orientadas hacia el centro del cuarto: se ven desde dentro y desde afuera desaparecen (corte tipo maqueta) */
 function meshCenter(pos){ var a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9], i, k; for (i = 0; i < pos.length; i += 3) for (k = 0; k < 3; k++){ var v = pos[i + k]; if (v < a[k]) a[k] = v; if (v > b[k]) b[k] = v; } return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; }
 function faceOrder(pos, idx, f, C){
@@ -2042,6 +2416,14 @@ function texturedMeshLayer(pos, idx, cls, info, F){
         while (grp.children.length){ var o2 = grp.children.pop(); o2.geometry.dispose(); disposeMat(o2.material, true); }
         grp.add(make(p[1]));
       });
+      // modelo fiel: color real de muros, piso, plafón y puertas + objetos con su foto
+      try {
+        var skip = new Uint8Array(nf0); (T.objs || []).forEach(function(ob){ ob.faces.forEach(function(f){ skip[f] = 1; }); });
+        var RC = S.closed && S.pts.length > 2 ? realColors(pos, idx, cls, info, S.pts, FC, has, skip) : null;
+        T.real = RC && RC.wall ? {walls: RC.walls.map(linHex), wall: linHex(RC.wall), floor: linHex(RC.floor), ceil: linHex(RC.ceil), door: linHex(RC.door), n: S.pts.length} : null;
+        buildObjLayer({best: best, uvp: uvp, BB: BB, CV: CV, tex: tex, GAIN: GAIN, FC: FC, has: has});
+        if (T.real && typeof rebuild3D === 'function') rebuild3D();
+      } catch (e) { T.real = null; }
       var covered = 0; for (var i = 0; i < best.length; i++) if (best[i] >= 0) covered++;
       T.texPx = 0; CV.forEach(function(c){ if (c) T.texPx += c.width * c.height; });
       T.meshTextured = true; T.meshTexturing = false; T.dirty = true; applyMeshMode(); nativePost({type: 'meshOK'});
@@ -2056,12 +2438,14 @@ function removeMeshLayer(){
   [T.meshG, T.meshCeil].forEach(function(g){ if (!g) return; T.scene.remove(g); g.traverse(function(n){ if (n.geometry) n.geometry.dispose(); disposeMat(n.material, true); }); });
   if (T.cmp && T.cmp.on){ T.cmp.on = false; $('cmpBar').classList.add('hide'); $('bCmp').classList.remove('on'); } $('bCmp').classList.add('hide');
   T.meshG = T.meshCeil = null; T.meshTok = (T.meshTok || 0) + 1; T.meshTextured = T.meshTexturing = false; if (T.grp) T.grp.visible = true; T.dirty = true;
+  T.objs = null; T.objSrc = null; UI.selObj = null; buildObjLayer(null); setLook(false); T.real = null; objHighlight();
 }
-function meshModeNow(){ return T.meshMode || (typeof stageOf === 'function' && stageOf(S) === 'diseno' ? 'model' : 'scan'); }
+function meshModeNow(){ var m = T.meshMode || (typeof stageOf === 'function' && stageOf(S) === 'diseno' ? 'model' : 'scan'); return m === 'real' && !T.real ? 'model' : m; }
 function applyMeshMode(){
   if (!T.meshG) return; var m = meshModeNow();
-  T.grp.visible = m !== 'scan'; T.meshG.visible = m !== 'model'; T.dirty = true;
-  if (T.meshCeil) T.meshCeil.userData.hideAll = m === 'model';
+  T.grp.visible = m !== 'scan'; T.meshG.visible = m === 'scan' || m === 'ambos'; T.dirty = true;
+  if (T.meshCeil) T.meshCeil.userData.hideAll = m === 'model' || m === 'real';
+  applyLook();
 }
 function flipMesh(){
   if (!T.meshG) return; T.flip = !T.flip;
@@ -2164,6 +2548,8 @@ function buildFurn(k){
     rb(g, it.w, it.h, it.d, 0, it.h / 2, 0, 'mate:#d4d4d0', 0.004);
   } else if (k === 'trabe'){
     rb(g, it.w, it.h, it.d, 0, it.h / 2, 0, 'mate:#d9d9d5', 0.004);
+  } else if (k === 'muro' || k === 'ceja'){
+    rb(g, it.w, it.h, it.d, 0, it.h / 2, 0, 'mate:#ecebe6', 0.002);
   } else if (k === 'objeto'){
     rb(g, it.w, it.h, it.d, 0, it.h / 2, 0, 'lac:#e4e7e9', 0.02);
   } else if (k === 'cortina'){
@@ -2175,16 +2561,20 @@ function buildFurn(k){
 }
 function rebuild3D(){
   if (!T.ok) return;
+  if (T.look) setLook(false);
   disposeGroup(T.grp); T.walls = [];
   var H = S.H, n = S.pts.length, i;
   if (!S.closed || n < 3){ T.dirty = true; return; }
+  // colores reales del escaneo (modelo fiel / "antes")
+  var RL = T.real && T.meshG ? T.real : null;
+  function realM(hex, fb){ var m = sm(hex || fb, {roughness: 0.9}); return m; }
   var bb = bbox(S.pts), m = Math.max(bb.x1 - bb.x0, bb.y1 - bb.y0), cx = (bb.x0 + bb.x1) / 2, cz = (bb.y0 + bb.y1) / 2;
   // luces
   T.dl.position.set(cx + m * 0.6, m * 1.6 + H, cz + m * 0.5); T.dl.target.position.set(cx, 0, cz);
   var sc = T.dl.shadow.camera, R = m * 1.2 + 2; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 0.5; sc.far = m * 4 + 20; sc.updateProjectionMatrix();
   T.pl.position.set(cx, H - 0.3, cz);
   // piso + losa + sombra de contacto
-  var fl = new THREE.Mesh(flatGeo(S.pts, null, false), threeMat(S.floor, 'floor')); fl.receiveShadow = true; tag(fl, {t: 'floor'}); T.grp.add(fl);
+  var fl = new THREE.Mesh(flatGeo(S.pts, null, false), threeMat(S.floor, 'floor')); fl.receiveShadow = true; tag(fl, {t: 'floor'}); if (RL) fl.userData.realMat = realM(RL.floor, '#b9ab96'); T.grp.add(fl);
   var slabGeo = new THREE.ExtrudeGeometry(shapeOf(S.pts.map(function(p){ return {x: p.x, y: -p.y}; })), {depth: 0.14, bevelEnabled: false}); slabGeo.rotateX(-Math.PI / 2); slabGeo.translate(0, -0.145, 0);
   var slab = new THREE.Mesh(slabGeo, sm('#d5dadc')); slab.receiveShadow = true; T.grp.add(slab);
   var gp = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({opacity: 0.16})); gp.rotation.x = -Math.PI / 2; gp.position.set(cx, -0.141, cz); gp.receiveShadow = true; T.grp.add(gp);
@@ -2201,6 +2591,7 @@ function rebuild3D(){
     var geo = new THREE.ExtrudeGeometry(sh, {depth: WT, bevelEnabled: false}); geo.translate(0, 0, -WT);
     var faceMat = threeMat(S.walls[i] || 'pared_blanco', 'wall'), sideMat = sm('#e9ecee', {roughness: 0.9});
     var wm = new THREE.Mesh(geo, [faceMat, sideMat]); wm.castShadow = true; wm.receiveShadow = true; tag(wm, {t: 'wall', i: i});
+    var realFace = RL ? realM(RL.n === n ? RL.walls[i] : RL.wall, '#e4e1da') : null; if (realFace) wm.userData.realMat = [realFace, sideMat];
     var gr = new THREE.Group(); gr.position.set(fr.sx, 0, fr.sy); gr.rotation.y = Math.atan2(-fr.dy, fr.dx); gr.add(wm);
     var extras = [];
     // rodapié (se interrumpe en las puertas)
@@ -2229,27 +2620,28 @@ function rebuild3D(){
         fb(o.w + 0.1, 0.03, 0.14, u, y0 - 0.015, -WT / 2 + 0.04);
       } else {
         fb(0.05, hh, WT, u - o.w / 2 + 0.025, y0 + hh / 2, zc); fb(0.05, hh, WT, u + o.w / 2 - 0.025, y0 + hh / 2, zc); fb(o.w, 0.05, WT, u, y0 + hh - 0.025, zc);
-        var lfm = new THREE.Mesh(rboxGeo(o.w - 0.12, hh - 0.06, 0.04, 0.004), fm('wood:nogal')); lfm.position.set(u, y0 + (hh - 0.06) / 2, zc + 0.02); lfm.castShadow = true; lfm.receiveShadow = true; lfm.userData.noPick = true; gr.add(lfm); extras.push(lfm);
+        var lfm = new THREE.Mesh(rboxGeo(o.w - 0.12, hh - 0.06, 0.04, 0.004), fm('wood:nogal')); lfm.position.set(u, y0 + (hh - 0.06) / 2, zc + 0.02); lfm.castShadow = true; lfm.receiveShadow = true; lfm.userData.noPick = true; if (RL && RL.door) lfm.userData.realMat = realM(RL.door); gr.add(lfm); extras.push(lfm);
         var kn = new THREE.Mesh(rboxGeo(0.14, 0.018, 0.018, 0.008), fm('met:negro')); kn.position.set(u + o.w / 2 - 0.16, y0 + 1.0, zc + 0.065); kn.userData.noPick = true; gr.add(kn); extras.push(kn);
       }
     });
-    T.walls.push({g: gr, mats: [faceMat, sideMat], extras: extras, hidden: false, mx: e.mx, my: e.my, nx: e.nx, ny: e.ny, face: faceMat});
+    T.walls.push({g: gr, mats: realFace ? [faceMat, sideMat, realFace] : [faceMat, sideMat], extras: extras, hidden: false, mx: e.mx, my: e.my, nx: e.nx, ny: e.ny, face: faceMat});
     T.grp.add(gr);
   }
   // plafón
   var ceilG = new THREE.Group(); T.ceilG = ceilG; T.grp.add(ceilG);
   var cm = threeMat(S.ceil, 'ceil'), cs = S.cs, ip = cs.type === 'cajillo' ? offsetPoly(S.pts, cs.width) : null, topY = H, k;
-  function ceilMesh(geo, mat, y){ var mm = new THREE.Mesh(geo, mat); mm.position.y = y; mm.receiveShadow = false; tag(mm, {t: 'ceil'}); ceilG.add(mm); return mm; }
+  function ceilMesh(geo, mat, y){ var mm = new THREE.Mesh(geo, mat); mm.position.y = y; mm.receiveShadow = false; tag(mm, {t: 'ceil'}); if (RL) mm.userData.realMat = realM(RL.ceil, '#eceae4'); ceilG.add(mm); return mm; }
   if (ip){
     var dropY = H - cs.drop;
-    ceilMesh(flatGeo(S.pts, ip, true), cm, dropY); ceilMesh(flatGeo(ip, null, true), cm.clone(), H);
+    ceilMesh(flatGeo(S.pts, ip, true), cm, dropY).userData.dsgOnly = true; ceilMesh(flatGeo(ip, null, true), cm.clone(), H).userData.dsgOnly = true;
+    if (RL){ var flatC = ceilMesh(flatGeo(S.pts, null, true), realM(RL.ceil, '#eceae4'), H); flatC.userData.realOnly = true; flatC.visible = false; delete flatC.userData.realMat; }
     for (k = 0; k < ip.length; k++){
       var a = ip[k], b = ip[(k + 1) % ip.length], gg = new THREE.BufferGeometry();
       gg.setAttribute('position', new THREE.Float32BufferAttribute([a.x, dropY, a.y, b.x, dropY, b.y, b.x, H, b.y, a.x, dropY, a.y, b.x, H, b.y, a.x, H, a.y], 3)); gg.computeVertexNormals();
-      var ml = cm.clone(); ml.side = THREE.DoubleSide; var sidem = new THREE.Mesh(gg, ml); tag(sidem, {t: 'ceil'}); ceilG.add(sidem);
+      var ml = cm.clone(); ml.side = THREE.DoubleSide; var sidem = new THREE.Mesh(gg, ml); tag(sidem, {t: 'ceil'}); sidem.userData.dsgOnly = true; ceilG.add(sidem);
       if (cs.led){
         var ie = edgeInfo(ip, k), led = new THREE.Mesh(new THREE.BoxGeometry(ie.len - 0.02, 0.016, 0.035), new THREE.MeshBasicMaterial({color: 0xfff1cf}));
-        led.position.set((a.x + b.x) / 2 + ie.nx * 0.03, H - 0.014, (a.y + b.y) / 2 + ie.ny * 0.03); led.rotation.y = Math.atan2(-ie.uy, ie.ux); ceilG.add(led);
+        led.position.set((a.x + b.x) / 2 + ie.nx * 0.03, H - 0.014, (a.y + b.y) / 2 + ie.ny * 0.03); led.rotation.y = Math.atan2(-ie.uy, ie.ux); led.userData.dsgOnly = true; ceilG.add(led);
       }
     }
   } else { ceilMesh(flatGeo(S.pts, null, true), cm, H); }
@@ -2260,24 +2652,25 @@ function rebuild3D(){
     var poly = ip || offsetPoly(S.pts, 0.3) || S.pts, bq = bbox(poly), area = polyArea(poly), sp = Math.max(0.9, Math.sqrt(area / 12)), cnt = 0, x, y, smt = new THREE.MeshBasicMaterial({color: 0xfff6dc}), rim = sm('#dfe2e4');
     for (x = bq.x0 + sp / 2; x < bq.x1 && cnt < 48; x += sp) for (y = bq.y0 + sp / 2; y < bq.y1 && cnt < 48; y += sp){
       if (!pip({x: x, y: y}, poly)) continue;
-      var sd = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 20), smt); sd.position.set(x, topY - 0.006, y); ceilG.add(sd); spotPos.push([x, y]);
-      var rg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 24), rim); rg.position.set(x, topY - 0.004, y); ceilG.add(rg); cnt++;
+      var sd = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 20), smt); sd.position.set(x, topY - 0.006, y); sd.userData.dsgOnly = true; ceilG.add(sd); spotPos.push([x, y]);
+      var rg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 24), rim); rg.position.set(x, topY - 0.004, y); rg.userData.dsgOnly = true; ceilG.add(rg); cnt++;
     }
   }
   if (spotPos.length){ var stp = Math.max(1, Math.floor(spotPos.length / 4)); for (var q = 0, li = 0; q < spotPos.length && li < 4; q += stp, li++){ var L0 = T.spots[li]; L0.position.set(spotPos[q][0], topY - 0.08, spotPos[q][1]); L0.intensity = 0.32; L0.distance = Math.max(3.5, H * 1.7); L0.userData.on = true; } }
   if (cs.type === 'cajillo' && cs.led && ip){ var L1 = T.spots[3]; if (!L1.userData.on){ var ci = findInside(ip); L1.position.set(ci.x, H - 0.1, ci.y); L1.intensity = 0.25; L1.userData.on = true; } }
   // muebles
-  var NOSHADOW = {cuadro: 1, cortina: 1, trabe: 1, tapete: 1};
+  var NOSHADOW = {cuadro: 1, cortina: 1, trabe: 1, tapete: 1, muro: 1, ceja: 1};
   S.furn.forEach(function(f, idx){
-    var fg = buildFurn(f.k), base = furnGet(f.k); var hh = f.h || (f.k === 'columna' ? S.H : base.h); fg.scale.set((f.w || base.w) / base.w, hh / base.h, (f.d || base.d) / base.d); fg.position.set(f.x, base.top ? S.H - hh : (base.elev || 0), f.y); fg.rotation.y = f.r; fg.userData.fi = idx;
+    var fg = buildFurn(f.k), base = furnGet(f.k); var hh = f.h || (f.k === 'columna' || f.k === 'muro' ? S.H : base.h); fg.scale.set((f.w || base.w) / base.w, hh / base.h, (f.d || base.d) / base.d); fg.position.set(f.x, base.top ? S.H - hh : (base.elev || 0), f.y); fg.rotation.y = f.r; fg.userData.fi = idx;
     if (!NOSHADOW[f.k] && !base.top && !base.elev){
       var cs0 = new THREE.Mesh(new THREE.PlaneGeometry(base.w + 0.22, base.d + 0.22), new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: gradTex('rad'), transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3}));
       cs0.rotation.x = -Math.PI / 2; cs0.position.y = 0.004; cs0.renderOrder = 3; fg.add(cs0);
     }
     fg.traverse(function(o){ if (o.isMesh){ o.userData.surf = {t: 'furn', n: idx}; } });
+    if (RL && !f.auto && !STRUCT[f.k] && f.k !== 'objeto') fg.userData.dsgOnly = true; // en el "antes" solo va lo que ya existe
     T.grp.add(fg);
   });
-  applyHighlight(); T.dirty = true;
+  applyHighlight(); applyLook(); T.dirty = true;
 }
 function applyHighlight(){
   if (!T.ok) return;
@@ -2305,10 +2698,13 @@ function pick(e){
   var cv = $('c3d'), r = cv.getBoundingClientRect(), mv = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   var rc = new THREE.Raycaster(); rc.setFromCamera(mv, T.cam);
   var objs = []; T.grp.traverse(function(o){ if (o.isMesh && o.userData.surf){ var hid = o.parent && T.walls.some(function(w){ return w.g === o.parent && w.hidden; }); if (!hid && !(o.parent === T.ceilG && !T.ceilG.visible)) objs.push(o); } });
+  if (T.objG && T.objG.visible && T.grp.visible) T.objG.children.forEach(function(c){ if (c.visible) objs.push(c); });
   var hit = rc.intersectObjects(objs, false)[0], s = hit ? hit.object.userData.surf : null;
-  if (s && s.t === 'furn'){ UI.sel = {k: 'furn', n: s.n}; UI.sel3 = null; }
+  UI.selObj = null;
+  if (s && s.t === 'obj'){ UI.selObj = s.id; UI.sel3 = null; if (UI.sel && UI.sel.k === 'furn') UI.sel = null; }
+  else if (s && s.t === 'furn'){ UI.sel = {k: 'furn', n: s.n}; UI.sel3 = null; }
   else { UI.sel3 = s; if (UI.sel && UI.sel.k === 'furn') UI.sel = null; }
-  applyHighlight(); renderSide(); if (s && isPhone() && SHEET.st === 'peek') setSheet('half');
+  applyHighlight(); objHighlight(); renderSide(); if (s && isPhone() && SHEET.st === 'peek') setSheet('half');
 }
 /* ---------- render a cualquier resolución (miniaturas y 4K) ---------- */
 function renderShot(W, H, aerial){
@@ -2354,6 +2750,7 @@ function measHitObjects(){
   var objs = [];
   if (T.meshG && T.meshG.visible) T.meshG.traverse(function(o){ if (o.isMesh) objs.push(o); });
   if (T.meshCeil && T.meshCeil.visible) T.meshCeil.traverse(function(o){ if (o.isMesh) objs.push(o); });
+  if (T.objG && T.objG.visible && T.grp.visible) T.objG.children.forEach(function(o){ if (o.visible) objs.push(o); });
   if (T.grp.visible) T.grp.traverse(function(o){
     if (!o.isMesh || o.userData.noPick && !(o.parent && o.parent.userData && o.parent.userData.fi !== undefined)) return;
     var hid = o.parent && T.walls.some(function(w){ return w.g === o.parent && w.hidden; }); if (hid) return;
@@ -2405,11 +2802,20 @@ function renderMain(){
   var r = T.ren;
   if (T.cmp.on && T.meshG){
     var sz = new THREE.Vector2(); r.getSize(sz); var w = sz.x, h = sz.y, x = Math.round(w * T.cmp.x);
-    var gv = T.grp.visible, mv = T.meshG.visible, cv = T.meshCeil ? T.meshCeil.visible : false;
+    var gv = T.grp.visible, mv = T.meshG.visible, cv = T.meshCeil ? T.meshCeil.visible : false, look = T.look, bx0 = T.objBox ? T.objBox.visible : false;
     r.setScissorTest(true);
-    r.setScissor(0, 0, x, h); T.grp.visible = false; T.meshG.visible = true; r.render(T.scene, T.cam);
-    r.setScissor(x, 0, w - x, h); T.grp.visible = true; T.meshG.visible = false; if (T.meshCeil) T.meshCeil.visible = false; r.render(T.scene, T.cam);
+    if (T.real){ // antes = modelo fiel (colores reales y todos los objetos); después = acabados nuevos sin los objetos quitados
+      if (T.objBox) T.objBox.visible = false;
+      T.grp.visible = true; T.meshG.visible = false; if (T.meshCeil) T.meshCeil.visible = false;
+      r.setScissor(0, 0, x, h); setLook(true); if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
+      r.setScissor(x, 0, w - x, h); setLook(false); if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
+      setLook(look); if (T.objBox) T.objBox.visible = bx0;
+    } else {
+      r.setScissor(0, 0, x, h); T.grp.visible = false; T.meshG.visible = true; if (T.objG) T.objG.visible = false; r.render(T.scene, T.cam);
+      r.setScissor(x, 0, w - x, h); T.grp.visible = true; T.meshG.visible = false; if (T.meshCeil) T.meshCeil.visible = false; if (T.objG) T.objG.visible = true; r.render(T.scene, T.cam);
+    }
     r.setScissorTest(false); r.setScissor(0, 0, w, h); T.grp.visible = gv; T.meshG.visible = mv; if (T.meshCeil) T.meshCeil.visible = cv;
+    if (T.objG) T.objG.visible = gv && meshModeNow() !== 'ambos';
   } else r.render(T.scene, T.cam);
   measLabels();
 }
@@ -2768,6 +3174,26 @@ function shareText(t){
   if (navigator.clipboard) navigator.clipboard.writeText(t).then(function(){ toast('Enlace copiado'); }, function(){});
 }
 function renderDocSafe(){ if (UI.tab === 'doc'){ renderDoc(); renderSide(); } }
+/* recuperar un cuarto completo (con su escaneo) desde un enlace para el cliente: respaldo si el teléfono pierde los datos */
+async function importFromLink(url){
+  url = String(url || '').trim();
+  var mv = /[?&]v=([\w-]+)/.exec(url), kk = (url.split('#')[1] || '').trim();
+  if (!mv || !kk){ toast('Pega el enlace completo de CLC, con todo lo que va después del #'); return; }
+  toast('Bajando el cuarto del enlace…');
+  var d = null;
+  try {
+    var r = await fetch(VIS.url + 'v/' + mv[1] + '.bin', {cache: 'no-store'}); if (!r.ok) throw new Error('no se encontró (' + r.status + ')');
+    var buf = new Uint8Array(await r.arrayBuffer()), key = await crypto.subtle.importKey('raw', unb64url(kk), {name: 'AES-GCM'}, false, ['decrypt']);
+    d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: buf.slice(0, 12)}, key, buf.slice(12))));
+  } catch (e) { toast('No se pudo recuperar: ' + String(e && e.message || e).slice(0, 80)); return; }
+  if (!d || !d.S){ toast('Ese enlace no trae un cuarto'); return; }
+  snapThumb(); dbSave(); if (T.meshG) removeMeshLayer();
+  var id = uid(), S2 = Object.assign(newProject(), d.S); S2.name = (S2.name || 'Cuarto') + ' (recuperado)'; S2.hasMesh = !!d.mesh; S2.created = Date.now();
+  DB.cur = id; S = S2; dbSave();
+  if (d.mesh){ try { await meshPut(id, d.mesh); } catch (e) { S.hasMesh = false; dbSave(); toast('El escaneo no cupo en este equipo'); } }
+  openRoom(id);
+  toast('Cuarto recuperado' + (d.mesh ? ' con su escaneo' : '') + ': ' + S.name);
+}
 /* el visor: abre ?v=<id>#<llave>, baja el archivo cifrado y lo descifra en el teléfono del cliente */
 async function loadRemoteShare(id, keyS){
   var sp = document.querySelector('#splash b'), tries = 0;
@@ -2794,7 +3220,7 @@ var SURVEY = [
   {k: 'planta', n: 'Forma del cuarto', d: 'La planta coincide con el cuarto real: esquinas y muros en su lugar.'},
   {k: 'medidas', n: 'Medidas y altura', d: 'Largo de cada muro y altura al techo. Puedes corregirlas en Planta.'},
   {k: 'vanos', n: 'Puertas y ventanas', d: 'Están todas, en su muro y con su tamaño.'},
-  {k: 'estructura', n: 'Columnas y trabes', d: 'Las que salen de los muros o del techo quedaron marcadas.'}
+  {k: 'estructura', n: 'Muros divisorios, cejas, columnas y trabes', d: 'Los muros de en medio, las cejas sobre los pasos y lo que sale de muros o techo quedaron marcados.'}
 ];
 function surveyCard(){
   var q = quantities(S), C = S.chk = S.chk || {};
@@ -2809,7 +3235,8 @@ function surveyCard(){
     if (x.k === 'planta') extra = '<button class="btn sm" data-act="gotab" data-v="planta">Ver planta</button>';
     if (x.k === 'medidas') extra = '<span class="svinfo">' + S.pts.length + ' muros · ' + fmt(q.area) + ' m² · alto ' + fmt(S.H) + ' m</span><button class="btn sm" data-act="gotab" data-v="planta">Corregir</button>';
     if (x.k === 'vanos') extra = '<span class="svinfo">' + S.ops.filter(function(o){ return o.type === 'puerta'; }).length + ' puertas · ' + S.ops.filter(function(o){ return o.type === 'ventana'; }).length + ' ventanas</span><button class="btn sm" data-act="gotab" data-v="planta">Revisar</button>';
-    if (x.k === 'estructura') extra = '<span class="svinfo">' + nc + ' columnas · ' + nt + ' trabes</span>';
+    if (x.k === 'estructura'){ var nmu = S.furn.filter(function(f){ return f.k === 'muro'; }).length, nce = S.furn.filter(function(f){ return f.k === 'ceja'; }).length;
+      extra = '<span class="svinfo">' + nmu + ' muros · ' + nce + ' cejas · ' + nc + ' columnas · ' + nt + ' trabes</span><button class="btn sm" data-act="gotab" data-v="planta">Revisar</button>' + (S.hasMesh && T.meshJ ? '<button class="btn sm" data-act="replan">Rehacer planta con el escaneo</button>' : ''); }
     h += '<div class="svitem' + (C[x.k] ? ' ok' : '') + '"><button class="svchk" data-act="svchk" data-k="' + x.k + '" aria-pressed="' + !!C[x.k] + '">' + (C[x.k] ? '✓' : '') + '</button><div><b>' + x.n + '</b><p>' + x.d + '</p>' + (extra ? '<div class="svx">' + extra + '</div>' : '') + '</div></div>';
   });
   h += '<div class="row gap12"><button class="btn p big" data-act="svclose"' + (all ? '' : ' disabled') + '>' + (all ? 'Cerrar levantamiento' : 'Faltan ' + (SURVEY.length - nOk) + ' por revisar') + '</button></div>';
@@ -2922,7 +3349,7 @@ function briefFinish(){
     if (s.id === 'plafon_lambrin') S.ceil = A.colores === 'Oscuros' ? 'plafon_nogal' : 'plafon_roble';
   });
   S.services = want.map(function(n){ var s = SERVICES.filter(function(x){ return x.n === n; })[0]; return s && s.id; }).filter(Boolean);
-  if (!S.furn.some(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; })) furnishKind(S, S.kind);
+  if (!S.furn.some(function(f){ return !STRUCT[f.k]; })) furnishKind(S, S.kind);
   changed(); if (!T.inside) setView('aerea');
   toast('Propuesta lista: ' + styleGet(sid).n + (extra.length ? ' con ' + extra.join(' y ') : ''));
 }
@@ -2933,6 +3360,7 @@ function onDesignClick(a, b){
   if (a === 'svreopen'){ if (!confirm('¿Reabrir el levantamiento? La remodelación se queda guardada, pero no podrás seguir diseñando hasta volver a cerrarlo.')) return true; checkpoint(); S.surveyOk = false; S.stage = 'levantamiento'; T.meshMode = null; changed(); applyMeshMode(); renderSide(); return true; }
   if (a === 'fin'){ finApply(b.dataset.cat, b.dataset.f); return true; }
   if (a === 'gotab'){ setTab(b.dataset.v); return true; }
+  if (a === 'replan'){ if (!T.meshJ){ toast('Este cuarto no tiene escaneo guardado'); return true; } if (!confirm('¿Rehacer la planta con el escaneo guardado? Se vuelven a sacar la forma, muros divisorios, cejas, puertas y ventanas. Puedes deshacerlo.')) return true; replanFromMesh(); return true; }
   if (a === 'rescan'){ if (!S.scanId) S.scanId = 'r' + Date.now().toString(36); UI.mergeNext = S.scanId; dbSave(); nativePost({type: 'mesh', resume: S.scanId}); return true; }
   if (a === 'svc'){ UI.svc = {id: b.dataset.id, walls: [], mat: null}; var s = svcGet(b.dataset.id); if (s && s.kind !== 'wall' && s.mats) UI.svc.mat = s.mats[0]; if (s && s.kind === 'wall') UI.svc.walls = [accentWall(S)]; renderSide(); return true; }
   if (a === 'svcback'){ UI.svc = null; renderSide(); return true; }
@@ -3053,7 +3481,10 @@ function planSVG(){
     if (op.type === 'ventana'){ [0.25, 0.5, 0.75].forEach(function(f){ o += '<line x1="' + (A.x - e.nx * WT * f * sc).toFixed(1) + '" y1="' + (A.y - e.ny * WT * f * sc).toFixed(1) + '" x2="' + (B.x - e.nx * WT * f * sc).toFixed(1) + '" y2="' + (B.y - e.ny * WT * f * sc).toFixed(1) + '" stroke="#2b78c2" stroke-width="1.4"/>'; }); }
     else { var rr = op.w * sc, cross = e.ux * e.ny - e.uy * e.nx; o += '<line x1="' + A.x.toFixed(1) + '" y1="' + A.y.toFixed(1) + '" x2="' + (A.x + e.nx * rr).toFixed(1) + '" y2="' + (A.y + e.ny * rr).toFixed(1) + '" stroke="#9a5b1e" stroke-width="1.6"/><path d="M' + (A.x + e.nx * rr).toFixed(1) + ' ' + (A.y + e.ny * rr).toFixed(1) + ' A' + rr.toFixed(1) + ' ' + rr.toFixed(1) + ' 0 0 ' + (cross > 0 ? 0 : 1) + ' ' + B.x.toFixed(1) + ' ' + B.y.toFixed(1) + '" fill="none" stroke="#9a5b1e" stroke-width="1"/>'; }
   });
-  S.furn.forEach(function(f){ o += '<path d="' + path(furnCorners(f)) + '" fill="' + (f.k === 'tapete' ? '#e3f1f1' : '#fafbfa') + '" stroke="#7b8d99" stroke-width="1.2"/>'; var c = {x: X(f.x), y: Y(f.y)}; o += '<text x="' + c.x.toFixed(1) + '" y="' + (c.y + 3).toFixed(1) + '" text-anchor="middle" font-size="9" fill="#2c4a5f">' + esc(furnOf(f).n) + '</text>'; });
+  S.furn.forEach(function(f){
+    if (f.k === 'muro'){ o += '<path d="' + path(furnCorners(f)) + '" fill="#0f2230"/>'; return; }
+    if (f.k === 'ceja'){ o += '<path d="' + path(furnCorners(f)) + '" fill="none" stroke="#2c4a5f" stroke-width="1.2" stroke-dasharray="4 3"/>'; return; }
+    o += '<path d="' + path(furnCorners(f)) + '" fill="' + (f.k === 'tapete' ? '#e3f1f1' : '#fafbfa') + '" stroke="#7b8d99" stroke-width="1.2"/>'; var c = {x: X(f.x), y: Y(f.y)}; o += '<text x="' + c.x.toFixed(1) + '" y="' + (c.y + 3).toFixed(1) + '" text-anchor="middle" font-size="9" fill="#2c4a5f">' + esc(furnOf(f).n) + '</text>'; });
   for (i = 0; i < n; i++){
     var ee = edgeInfo(S.pts, i), off = WT + 0.34, ax = X(ee.a.x - ee.nx * off), ay = Y(ee.a.y - ee.ny * off), bxx = X(ee.b.x - ee.nx * off), byy = Y(ee.b.y - ee.ny * off);
     var ang = Math.atan2(byy - ay, bxx - ax) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
@@ -3077,7 +3508,7 @@ function planSVG(){
 function renderDoc(){
   var q = quantities(S), h = '';
   if (!S.closed){ $('pane-doc').innerHTML = '<div class="sheet"><p class="note">Cierra el cuarto en Planta para ver aquí el plano y las medidas.</p></div>'; return; }
-  var designed = !!(S.designed || S.style), STR = S.furn.filter(function(f){ return f.k === 'columna' || f.k === 'trabe'; }), MUE = S.furn.filter(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; });
+  var designed = !!(S.designed || S.style), STR = S.furn.filter(function(f){ return STRUCT[f.k]; }), MUE = S.furn.filter(function(f){ return !STRUCT[f.k]; });
   h += '<div class="sheet">' + planSVG();
   // 1) levantamiento: solo lo que existe hoy, sin acabados ni material
   h += '<h3>Levantamiento</h3><table><thead><tr><th>Superficie</th><th class="l" style="text-align:left">Medida</th><th></th><th>m²</th></tr></thead><tbody>';
@@ -3093,9 +3524,11 @@ function renderDoc(){
     h += '</tbody></table>';
   }
   if (STR.length){
-    h += '<h3>Columnas y trabes</h3><table><thead><tr><th>Elemento</th><th></th><th>Medida</th><th>Superficie</th></tr></thead><tbody>';
+    h += '<h3>Muros divisorios, cejas, columnas y trabes</h3><table><thead><tr><th>Elemento</th><th></th><th>Medida</th><th>Superficie</th></tr></thead><tbody>';
     STR.forEach(function(f){ var it = furnOf(f);
-      if (f.k === 'columna'){ var hh = f.h || S.H; h += '<tr><td>Columna</td><td></td><td>' + fmt(it.w) + ' × ' + fmt(it.d) + ' × ' + fmt(hh) + ' m</td><td>' + fmt(2 * (it.w + it.d) * hh) + ' m²</td></tr>'; }
+      if (f.k === 'muro'){ var hm = f.h || S.H; h += '<tr><td>Muro divisorio</td><td></td><td>' + fmt(it.w) + ' m · ' + fmt(it.d) + ' grueso · ' + fmt(hm) + ' alto</td><td>' + fmt(2 * it.w * hm) + ' m² (2 caras)</td></tr>'; }
+      else if (f.k === 'ceja'){ var hc = f.h || it.h; h += '<tr><td>Ceja</td><td></td><td>' + fmt(it.w) + ' m · ' + fmt(it.d) + ' grueso · ' + fmt(hc) + ' caída</td><td>' + fmt((2 * hc + it.d) * it.w) + ' m²</td></tr>'; }
+      else if (f.k === 'columna'){ var hh = f.h || S.H; h += '<tr><td>Columna</td><td></td><td>' + fmt(it.w) + ' × ' + fmt(it.d) + ' × ' + fmt(hh) + ' m</td><td>' + fmt(2 * (it.w + it.d) * hh) + ' m²</td></tr>'; }
       else { var dr = f.h || it.h; h += '<tr><td>Trabe</td><td></td><td>' + fmt(it.w) + ' m · ' + fmt(it.d) + ' ancho · ' + fmt(dr) + ' peralte</td><td>' + fmt((2 * dr + it.d) * it.w) + ' m²</td></tr>'; } });
     h += '</tbody></table>';
   }
@@ -3162,7 +3595,7 @@ function furnEditor(){
   var f = S.furn[UI.sel.n], it = furnOf(f);
   return sec(esc(it.n) + '<small>' + fmt(it.w) + ' × ' + fmt(it.d) + ' m</small>',
     '<div class="row"><button class="btn" data-act="frot">Girar 90°</button><button class="btn" data-act="fdup">Duplicar</button><button class="btn d" data-act="fdel">Quitar</button></div>' +
-    '<div class="row gap12"><label class="f">Ancho (m)<input data-fld="fw" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.w) + '"></label><label class="f">Fondo (m)<input data-fld="fd" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.d) + '"></label><label class="f">Alto (m)<input data-fld="fh" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.k === 'columna' && !f.h ? S.H : it.h) + '"></label></div>' +
+    '<div class="row gap12"><label class="f">' + (f.k === 'muro' || f.k === 'ceja' ? 'Largo' : 'Ancho') + ' (m)<input data-fld="fw" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.w) + '"></label><label class="f">' + (f.k === 'muro' || f.k === 'ceja' ? 'Grueso' : 'Fondo') + ' (m)<input data-fld="fd" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.d) + '"></label><label class="f">' + (f.k === 'ceja' ? 'Caída' : 'Alto') + ' (m)<input data-fld="fh" type="number" step="0.01" inputmode="decimal" value="' + fmt((f.k === 'columna' || f.k === 'muro') && !f.h ? S.H : it.h) + '"></label></div>' +
     '<p class="sub gap12">Mover 10 cm</p><div class="arrows"><span></span><button data-act="fmove" data-dx="0" data-dy="-0.1" aria-label="Arriba">↑</button><span></span><button data-act="fmove" data-dx="-0.1" data-dy="0" aria-label="Izquierda">←</button><button data-act="fmove" data-dx="0" data-dy="0.1" aria-label="Abajo">↓</button><button data-act="fmove" data-dx="0.1" data-dy="0" aria-label="Derecha">→</button></div>' +
     '<p class="note gap8">También puedes arrastrarlo en la planta.</p>');
 }
@@ -3174,7 +3607,17 @@ function meshCard(){
   var md = meshModeNow();
   function b(id, t){ return '<button class="btn' + (md === id ? ' p' : '') + '" data-act="meshmode" data-id="' + id + '">' + t + '</button>'; }
   var st = T.meshTexturing ? '<p class="msg">Pegando las fotos del escaneo sobre la malla…</p>' : T.meshTextured ? '<p class="note gap8">Malla con textura real: las fotos de tu escaneo pegadas sobre la forma exacta del cuarto. El modelo es lo editable.</p>' : '<p class="note gap8">La malla muestra todo lo que vio el LiDAR: columnas, trabes y detalles. Para verla con fotos reales, escanea con la versión nueva de la app.</p>';
-  return sec('Escaneo real', '<div class="row gap8">' + b('scan', 'Escaneo') + b('model', 'Modelo') + b('ambos', 'Ambos') + '</div><div class="row gap8">' + (T.meshTextured ? '' : '<button class="btn" data-act="meshflip">Voltear caras</button>') + '<button class="btn d" data-act="meshrm">Quitar</button></div>' + st);
+  return sec('Escaneo real', '<div class="row gap8">' + b('scan', 'Escaneo') + (T.real ? b('real', 'Fiel') : '') + b('model', 'Modelo') + b('ambos', 'Ambos') + '</div><div class="row gap8">' + (T.meshTextured ? '' : '<button class="btn" data-act="meshflip">Voltear caras</button>') + '<button class="btn d" data-act="meshrm">Quitar</button></div>' + st + (T.real ? '<p class="note gap8"><b>Fiel</b>: el cuarto como está hoy, con el color real de muros, piso, plafón y puertas sacado de las fotos, y con sus objetos.</p>' : ''));
+}
+/* objetos reales del escaneo: se quedan o se quitan en la remodelación */
+function objCard(){
+  var O = T.objs; if (!T.meshG || !O || !O.length) return '';
+  var sel = UI.selObj, h = '', nOff = O.filter(function(o){ return objOff(o.id); }).length;
+  var so = sel && O.filter(function(o){ return o.id === sel; })[0];
+  if (so){ var off = objOff(so.id); h += '<div class="objsel"><b>' + esc(so.name) + '</b><span>' + fmt(Math.max(so.w, so.d)) + ' × ' + fmt(so.h) + ' m</span><div class="row gap8"><button class="btn' + (off ? ' p' : ' d') + '" data-act="objtog" data-id="' + so.id + '">' + (off ? 'Volver a poner' : 'Quitar en la remodelación') + '</button><button class="btn" data-act="objsel" data-id="">Listo</button></div></div>'; }
+  h += '<div class="objs">' + O.map(function(o){ var off = objOff(o.id); return '<div class="obj' + (off ? ' off' : '') + (o.id === sel ? ' on' : '') + '"><button class="lnk" data-act="objsel" data-id="' + o.id + '">' + esc(o.name) + '</button><button class="btn sm' + (off ? ' p' : '') + '" data-act="objtog" data-id="' + o.id + '">' + (off ? 'Poner' : 'Quitar') + '</button></div>'; }).join('') + '</div>';
+  h += '<p class="note gap8">' + O.length + ' objeto' + (O.length > 1 ? 's' : '') + ' del escaneo' + (nOff ? ', ' + nOff + ' se quita' + (nOff > 1 ? 'n' : '') + ' en la remodelación' : '') + '. Tócalos en el 3D o aquí. Los quitados no salen en el «después».</p>';
+  return sec('Objetos del cuarto', h);
 }
 function propCard(st){
   var on = S.style === st.id, pr = UI.props, url = pr ? propCache[pr.key + '|' + st.id] : '';
@@ -3217,7 +3660,7 @@ function furnishKind(P, kind){
   var kd = kindGet(kind); if (!kd || !kd.set.length) return [];
   var added = [], fw = wallsByLen(P, true), main = (fw[0] || wallsByLen(P, false)[0]).i;
   function put(k, w){ var f = placeFurn(P, k, w); P.furn.push(f); added.push(furnGet(k).n); return f; }
-  P.furn = P.furn.filter(function(f){ return f.k === 'columna' || f.k === 'trabe' || f.k === 'objeto'; });
+  P.furn = P.furn.filter(function(f){ return STRUCT[f.k] || f.k === 'objeto'; });
   if (kind === 'sala' || kind === 'terraza'){ put('tapete'); put('sofa', main); if (kind === 'sala'){ var op = oppositeWall(P, main); put('tv', op >= 0 ? op : undefined); put('lampara'); } put('planta'); if (kind === 'terraza') put('planta'); }
   else if (kind === 'recamara'){
     var bed = put('cama', main), e = edgeInfo(P.pts, main);
@@ -3258,7 +3701,7 @@ function renderSide(){
   } else if (UI.tab === 'diseno'){
     if (S.closed) h += stageBar();
     if (S.closed && stageOf(S) === 'levantamiento') h += surveyCard();
-    if (!S.closed || stageOf(S) !== 'diseno') h += meshCard();
+    if (!S.closed || stageOf(S) !== 'diseno'){ h += meshCard(); if (S.closed) h += objCard(); }
     if (!S.closed) h += sec('Diseño', '<p class="note">Primero crea el cuarto en Planta; aquí lo vas a ver en 3D y le cambias los acabados.</p>');
     else if (stageOf(S) === 'levantamiento') {}
     else {
@@ -3276,7 +3719,7 @@ function renderSide(){
         }
         h += '<div class="row" style="padding:0 18px"><button class="btn" data-act="sel0">← Ver todos</button></div>';
       }
-      if (T.meshG) h += meshCard();
+      if (T.meshG) h += meshCard() + objCard();
       h += sec('', '<details class="more"><summary>Ideas automáticas: entrevista al cliente, estilos y servicios</summary><div>' + briefCard() + aiCard() + servicesCard() + '</div></details>');
       h += furnCatalog();
     }
@@ -3286,6 +3729,7 @@ function renderSide(){
     : '<p class="note">Para crear enlaces se necesita, una sola vez, la llave de GitHub del visor de CLC.</p><div class="row gap8"><input id="tokIn" type="password" autocomplete="off" placeholder="Pega aquí la llave (github_pat_…)" style="flex:1;min-width:0;padding:10px;border:1px solid var(--galv);border-radius:9px;font-size:15px"><button class="btn p" data-act="toksave">Guardar</button></div>');
   h += sec('Entregables', '<div class="row"><button class="btn" data-act="share"' + (S.closed ? '' : ' disabled') + '>Archivo para el cliente</button></div><p class="note gap8">Un archivo que se abre en el navegador de una computadora. Para teléfonos usa el enlace.</p><div class="row gap12"><button class="btn" data-act="expsvg"' + (S.closed ? '' : ' disabled') + '>Descargar plano</button></div><div class="row gap8"><button class="btn" data-act="copysum"' + (S.closed ? '' : ' disabled') + '>Copiar resumen</button><button class="btn" data-act="expjson">Guardar proyecto</button></div><p class="note gap12">Estas cantidades son la base del presupuesto y del cálculo de material.</p>');
     h += sec('', '<details><summary>Abrir un proyecto guardado</summary><div><input type="file" id="impJson" accept=".json" style="width:100%;font-size:13px"></div></details>');
+    h += sec('', '<details><summary>Recuperar un cuarto desde su enlace</summary><div><p class="note">Pega un enlace para el cliente que ya hayas creado: se baja el cuarto completo con su escaneo y queda como cuarto nuevo en Mis espacios.</p><div class="row gap8"><input id="linkIn" type="url" autocomplete="off" placeholder="https://chessco10-gif.github.io/?v=…" style="flex:1;min-width:0;padding:10px;border:1px solid var(--galv);border-radius:9px;font-size:15px"><button class="btn p" data-act="linkimport">Recuperar</button></div></div></details>');
   }
   var keepText = $('aiText') ? $('aiText').value : '', hadFocus = document.activeElement && document.activeElement.id === 'aiText';
   $('side').innerHTML = h;
@@ -3376,10 +3820,13 @@ async function runAI(){
 /* ================= ESCANEO ================= */
 function loadScript(src){ return new Promise(function(res, rej){ var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
 function b64ToBuf(b){ var s = atob(b), n = s.length, u = new Uint8Array(n), i; for (i = 0; i < n; i++) u[i] = s.charCodeAt(i); return u.buffer; }
-function applyMeshJSON(J){
+/* rehace la planta del cuarto abierto con su escaneo guardado (sin volver a escanear) */
+function replanFromMesh(){ if (T.meshJ) applyMeshJSON(T.meshJ, {replan: true}); }
+function applyMeshJSON(J, opt){
   if (typeof J === 'string'){ try { J = JSON.parse(J); } catch (e) { toast('El escaneo no se puede leer'); return; } }
   if (!J || J.format !== 'clcmesh' || !J.pos || !J.idx || !J.cls){ toast('No es un escaneo de malla de CLC'); return; }
-  var resumed = !!(T.meshJ && S.hasMesh && ((J.resumed && S.scanId && J.scanId === S.scanId) || (UI.mergeNext && UI.mergeNext === S.scanId))), alignInfo = null;
+  var repl = !!(opt && opt.replan);
+  var resumed = !repl && !!(T.meshJ && S.hasMesh && ((J.resumed && S.scanId && J.scanId === S.scanId) || (UI.mergeNext && UI.mergeNext === S.scanId))), alignInfo = null;
   UI.mergeNext = null;
   if (resumed){ try { J = alignAndMerge(T.meshJ, J); alignInfo = J.align; delete J.align; } catch (e) { resumed = false; toast('No se pudo unir: ' + e.message); } }
   var keepWalls = resumed ? S.walls.slice() : null;
@@ -3387,20 +3834,32 @@ function applyMeshJSON(J){
   var info = meshInfo(pos, idx, cls); if (!info.fp){ toast('No se pudo sacar la forma del cuarto de la malla'); return; }
   var m = info.fp.meta, c = Math.cos(-m.th), s = Math.sin(-m.th);
   function toPlan(x, z){ return {x: x * c - z * s - m.ox, y: x * s + z * c - m.oy}; }
-  var repl = false;
   if (!resumed && !repl) startSpace('mesh'); else if (T.meshG) removeMeshLayer();
   var P = newProject(); P.pts = info.fp.map(function(p){ return {x: p.x, y: p.y}; }); P.closed = true; P.walls = P.pts.map(function(){ return null; });
   P.H = Math.max(2.2, Math.min(5, Math.round(info.H * 100) / 100));
   var notes = {ops: 0, furn: 0, skipped: 0}; placeOpenings(P, meshOpenings(pos, idx, cls, info.floorY), toPlan, info.floorY, notes); clampOps(P);
   var STR = []; try { STR = meshStructure(pos, idx, cls, info, P.pts); } catch (e) {}
-  checkpoint(); S.pts = P.pts; S.closed = true; S.walls = keepWalls && keepWalls.length === P.walls.length ? keepWalls : P.walls; S.H = P.H; S.ops = P.ops; S.furn = STR.concat(resumed ? S.furn.filter(function(f){ return f.k !== 'columna' && f.k !== 'trabe'; }) : []); S.floor = S.floor || 'piso_madera'; if (J.scanId) S.scanId = J.scanId; S.surveyOk = false; S.stage = 'levantamiento'; S.chk = {};
+  var PART = {furn: [], ops: []}; try { PART = meshPartitions(pos, idx, cls, info, P.pts); } catch (e) {}
+  // un muro divisorio detectado puede parecer "columna" o "trabe": se quitan las que caen encima de un muro
+  STR = STR.filter(function(q){ return !PART.furn.some(function(w){
+    if (w.k === 'muro' && furnHit(w, q.x, q.y)) return true;
+    // trabe sobre la línea de un muro divisorio (su parte alta o la ceja): no es trabe
+    var da = Math.abs(((q.r - w.r) % Math.PI + Math.PI) % Math.PI); da = Math.min(da, Math.PI - da);
+    var ux = Math.cos(-w.r), uy = Math.sin(-w.r), off = Math.abs(-(q.x - w.x) * uy + (q.y - w.y) * ux);
+    return q.k === 'trabe' && da < 0.15 && off < 0.2;
+  }); });
+  PART.ops.forEach(function(o){ if (!P.ops.some(function(p){ return p.wall === o.wall && Math.abs(p.pos - o.pos) < (p.w + o.w) / 2; })){ P.ops.push(o); notes.ops++; } }); clampOps(P);
+  STR = PART.furn.concat(STR);
+  var keepFurn = resumed || repl ? S.furn.filter(function(f){ return !STRUCT[f.k] || !f.auto; }) : [];
+  checkpoint(); S.pts = P.pts; S.closed = true; S.walls = keepWalls && keepWalls.length === P.walls.length ? keepWalls : P.walls; S.H = P.H; S.ops = P.ops; S.furn = STR.concat(keepFurn); S.floor = S.floor || 'piso_madera'; if (J.scanId) S.scanId = J.scanId; S.surveyOk = false; S.stage = 'levantamiento'; S.chk = {};
   S.hasMesh = true; S.src = 'mesh'; S.meshMeta = {th: m.th, ox: m.ox, oy: m.oy, floorY: info.floorY, ceilY: info.ceilY};
   fitPlan(); setMode('edit'); changed();
   if (T.ok){ T.meshJ = J; buildMeshClean(pos, idx, cls, info, J.frames); }
-  var sid = DB.cur; meshPut(sid, J).catch(function(){ S.hasMesh = false; dbSave(); toast('La malla no se pudo guardar en este equipo'); });
-  setTab('diseno'); var nc = STR.filter(function(q){ return q.k === 'columna'; }).length, nt = STR.length - nc;
-  if (resumed) S.scans = (S.scans || 1) + 1; else S.scans = 1;
-  toast((resumed ? 'Escaneo ' + S.scans + ' unido al anterior' + (alignInfo && !alignInfo.identity ? ' (acomodado solo)' : '') + ': ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + (nc ? ', ' + nc + ' columna' + (nc > 1 ? 's' : '') : '') + (nt ? ', ' + nt + ' trabe' + (nt > 1 ? 's' : '') : '')); if (!resumed && !repl) openNameSheet(true);
+  var sid = DB.cur; if (!repl) meshPut(sid, J).catch(function(){ S.hasMesh = false; dbSave(); toast('La malla no se pudo guardar en este equipo'); });
+  setTab('diseno'); var nc = STR.filter(function(q){ return q.k === 'columna'; }).length, nt = STR.filter(function(q){ return q.k === 'trabe'; }).length, nm = STR.filter(function(q){ return q.k === 'muro'; }).length, nj = STR.filter(function(q){ return q.k === 'ceja'; }).length;
+  if (resumed) S.scans = (S.scans || 1) + 1; else if (!repl) S.scans = 1;
+  function pl(n, a, b){ return n ? ', ' + n + ' ' + (n > 1 ? b : a) : ''; }
+  toast((repl ? 'Planta rehecha: ' : resumed ? 'Escaneo ' + S.scans + ' unido al anterior' + (alignInfo && !alignInfo.identity ? ' (acomodado solo)' : '') + ': ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + pl(nm, 'muro divisorio', 'muros divisorios') + pl(nj, 'ceja', 'cejas') + pl(nc, 'columna', 'columnas') + pl(nt, 'trabe', 'trabes')); if (!resumed && !repl) openNameSheet(true);
   try { if (window.innerWidth < 900) setSheet('half'); } catch (e) {}
 }
 /* La app nativa entrega el escaneo aquí. Primero se muestra "Armando tu cuarto…" y luego se procesa,
@@ -3530,8 +3989,11 @@ function onSideClick(e){
   else if (a === 'linkcopy'){ var lk2 = UI.lastLink || (S.links && S.links.length ? S.links[S.links.length - 1].u : ''); if (lk2) shareText('Propuesta de CLC para ' + S.name + ': ' + lk2); }
   else if (a === 'toksave'){ var tv = ($('tokIn').value || '').trim(); if (tv.length < 20){ toast('Esa llave está incompleta'); return; } setGhToken(tv); renderSide(); toast('Llave guardada en este teléfono'); }
   else if (a === 'tokdel'){ setGhToken(''); renderSide(); }
+  else if (a === 'linkimport'){ importFromLink(($('linkIn') || {}).value); }
   else if (a === 'meshmode'){ T.meshMode = b.dataset.id; applyMeshMode(); renderSide(); }
   else if (a === 'meshflip'){ flipMesh(); }
+  else if (a === 'objsel'){ UI.selObj = id || null; if (id && T.meshG && meshModeNow() === 'scan'){ T.meshMode = 'model'; applyMeshMode(); } objHighlight(); renderSide(); }
+  else if (a === 'objtog'){ checkpoint(); S.objOff = S.objOff || {}; if (S.objOff[id]) delete S.objOff[id]; else S.objOff[id] = 1; if (S.objOff[id] && UI.selObj === id && meshModeNow() !== 'real') UI.selObj = null; changed(); toast(S.objOff[id] ? 'Se quita en la remodelación' : 'Se queda'); }
   else if (a === 'meshrm'){ removeMeshLayer(); renderSide(); }
   else if (a === 'scanrot'){ if (T.scanG){ T.scanG.rotation.x = T.scanG.rotation.x ? 0 : -Math.PI / 2; T.scanG.updateMatrixWorld(true); measureScan(); } }
   else if (a === 'scanrm'){ T.scanG = null; UI.scan = null; renderSide(); }
