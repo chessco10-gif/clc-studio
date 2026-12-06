@@ -248,7 +248,7 @@ function buildMeshLayer(pos, idx, cls, info, F){
   [grp, ceil].forEach(function(g){ g.rotation.y = meta.th; g.position.set(-meta.ox, -info.floorY, -meta.oy); T.scene.add(g); });
   T.meshG = grp; T.meshCeil = ceil; T.meshMode = 'scan'; T.meshTextured = false;
   T.objs = null; T.objSrc = {pos: pos, idx: idx, cls: cls, info: info};
-  try { if (S.closed && S.pts && S.pts.length > 2) T.objs = meshObjects(pos, idx, cls, info, S.pts); } catch (e) { T.objs = null; }
+  try { if (S.closed && S.pts && S.pts.length > 2) T.objs = meshObjects(pos, idx, cls, info, S.pts, S.furn); } catch (e) { T.objs = null; }
   buildObjLayer(null);
   applyMeshMode(); T.dirty = true; $('bCmp').classList.remove('hide');
   if (F && F.length) texturedMeshLayer(pos, idx, cls, info, F);
@@ -738,6 +738,8 @@ function rebuild3D(){
   var NOSHADOW = {cuadro: 1, cortina: 1, trabe: 1, tapete: 1, muro: 1, ceja: 1};
   S.furn.forEach(function(f, idx){
     var fg = buildFurn(f.k), base = furnGet(f.k); var hh = f.h || (f.k === 'columna' || f.k === 'muro' ? S.H : base.h); fg.scale.set((f.w || base.w) / base.w, hh / base.h, (f.d || base.d) / base.d); fg.position.set(f.x, base.top ? S.H - hh : (base.elev || 0), f.y); fg.rotation.y = f.r; fg.userData.fi = idx;
+    // muros divisorios, cejas, columnas y trabes: en el modelo fiel van del color real de los muros
+    if (RL && STRUCT[f.k] && RL.wall){ var rmS = realM(RL.wall, '#e4e1da'); fg.traverse(function(o){ if (o.isMesh) o.userData.realMat = rmS; }); }
     if (!NOSHADOW[f.k] && !base.top && !base.elev){
       var cs0 = new THREE.Mesh(new THREE.PlaneGeometry(base.w + 0.22, base.d + 0.22), new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: gradTex('rad'), transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3}));
       cs0.rotation.x = -Math.PI / 2; cs0.position.y = 0.004; cs0.renderOrder = 3; fg.add(cs0);
