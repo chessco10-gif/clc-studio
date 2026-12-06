@@ -54,8 +54,15 @@ con los servicios de CLC. Javier solo tiene Windows y un iPhone 15 Pro Max: **no
 - Botón **Rehacer planta con el escaneo** también en Planta → Cuarto, y funciona aunque el 3D no haya cargado la malla (la lee de IndexedDB).
 - Sideloadly: la app original del iPhone de Javier va firmada con SU Apple ID (bundle `mx.clcconstructora.studio.DT5RPHG6L8`). Si instala con otro Apple ID sale una segunda app vacía.
 
+## Hecho (6-dic-2026, mañana) — modelo fiel probado con el escaneo real del consultorio
+- `meshObjects(…, walls)` recibe `S.furn`: los muros divisorios cuentan como pared (antes un mueble de 1.9 m pegado al muro del pasillo salía como objeto suelto revuelto con el muro).
+- Fuera basura: componentes < 80 caras y rayitas (< 4 cm de grueso con < 200 caras). Consultorio: 29 → 22 objetos.
+- Nombres nuevos: **Gabinete alto** (colgado, > 1.3 m de largo; antes salía "Clima" de 2 m), **Sillón** (asiento bajo de 1.3–2.5 m).
+- Vista Fiel: muros divisorios, cejas, columnas y trabes van del color real de los muros (`realMat` en rebuild3D).
+- Probado: consultorio real (Fiel en 3D) y cuarto sintético 4×3 (Mesa, Clima, bote) sin cambios.
+
 ## Pendientes (en orden)
 1. Javier instala encima con su Apple ID y toca "Rehacer planta con el escaneo" en el consultorio (o lo recupera desde el enlace).
-2. Probar el modelo fiel con un escaneo real del iPhone (nombres de objetos son por tamaño/altura: Mesa, Asiento, Clima, Mueble alto, Objeto).
+2. Que Javier revise en su iPhone la tarjeta **Objetos del cuarto** del consultorio y diga si algún nombre no cuadra.
 3. Diseñador de clóset a la medida (idea de Javier, por perfeccionar): elegir pared, entrevista (personas, colgado/doblado, cajones, zapatera, puertas, acabado, luces), módulos editables, LED por cajón/repisa/cajillo.
 4. Después: precios de proveedores en línea para cotizar; cuenta de Apple Developer al final.
