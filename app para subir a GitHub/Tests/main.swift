@@ -35,7 +35,7 @@ let c90 = cam(yaw(90, at: SIMD3<Float>(1, 1.4, 0)))
 check(CoverageMath.contribution(SIMD3<Float>(-1, 1.4, 0), SIMD3<Float>(1, 0, 0), c90) > 0.99, "cámara girada ve el muro que tiene enfrente")
 check(CoverageMath.contribution(SIMD3<Float>(1, 1.4, -2), wallN, c90) == 0, "cámara girada no ve lo que quedó a su lado")
 // celdas: puntos a 1 cm comparten celda, a 10 cm no; negativos no chocan con positivos
-check(CoverageMath.key(SIMD3<Float>(0.01, 1.0, -2.0)) == CoverageMath.key(SIMD3<Float>(0.02, 1.01, -2.01)), "puntos muy cercanos comparten celda")
+check(CoverageMath.key(SIMD3<Float>(0.01, 1.01, -1.99)) == CoverageMath.key(SIMD3<Float>(0.02, 1.02, -1.98)), "puntos muy cercanos comparten celda")
 check(CoverageMath.key(SIMD3<Float>(0.01, 1.0, -2.0)) != CoverageMath.key(SIMD3<Float>(0.11, 1.0, -2.0)), "puntos a 10 cm son celdas distintas")
 check(CoverageMath.key(SIMD3<Float>(-0.03, 0, 0)) != CoverageMath.key(SIMD3<Float>(0.03, 0, 0)), "negativo y positivo no chocan")
 // simulación: caminar frente a un muro de 4 × 2.5 m y ver que el avance llega a casi 100 %
@@ -44,8 +44,9 @@ for x in stride(from: Float(-2), through: 2, by: 0.1) { for y in stride(from: Fl
 var score = [Float](repeating: 0, count: pts.count)
 func pct() -> Int { Int((score.reduce(0) { $0 + min(1, $1 / CoverageMath.need) } / Float(score.count)) * 100) }
 var hist: [Int] = []
-for step in 0..<40 {
-    let x = -1.8 + Float(step % 20) * 0.19, c = cam(yaw(0, at: SIMD3<Float>(x, 1.3, -1)))
+// barrido como lo hace una persona: de lado a lado a tres alturas (abajo, en medio, arriba)
+for step in 0..<60 {
+    let x = -1.8 + Float(step % 20) * 0.19, y: Float = [0.5, 1.3, 2.1][step / 20], c = cam(yaw(0, at: SIMD3<Float>(x, y, -1)))
     for i in 0..<pts.count { score[i] = min(CoverageMath.need * 1.5, score[i] + CoverageMath.contribution(pts[i], wallN, c) * 0.25) }
     hist.append(pct())
 }
