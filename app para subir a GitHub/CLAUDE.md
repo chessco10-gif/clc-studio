@@ -1,0 +1,40 @@
+# CLC Studio — guía para Claude Code
+
+App de iPhone de **CLC · Constructora Ligera de la Costa** (Javier, Lázaro Cárdenas). Escanea cuartos con LiDAR,
+arma el levantamiento (planta, medidas, puertas, ventanas, columnas, trabes) y luego el cliente diseña la remodelación
+con los servicios de CLC. Javier solo tiene Windows y un iPhone 15 Pro Max: **no hay Mac**, todo se compila en GitHub Actions.
+
+## Reglas de trabajo (pedidas por Javier)
+- **Probar todo antes de pedirle que actualice.** Nada de "ya quedó" sin prueba. Él solo instala cuando ya compiló y se probó.
+- Hablarle en español sencillo; no preguntarle datos técnicos de construcción que ya se deberían saber.
+- Intervención mínima de su parte. Nunca pedirle contraseñas ni la llave de GitHub (él la pega en la app: Plano → Enlace para el cliente).
+- Nombres de acabados de CLC: **Lambrín** = panel ranurado de varillas (ids `wpc_*`). **Panel PVC** = duela lisa de PVC, también va en plafones en lugar de tablaroca (ids `lambrin_*`, `plafon_pvc_blanco`, `plafon_roble`, `plafon_nogal`). Placa PVC tipo mármol = 1.22 × 2.44. Porcelanato 60 × 60 y 60 × 120.
+
+## Estructura
+- `app para subir a GitHub/` — proyecto de iPhone (SwiftUI + WKWebView), se genera con XcodeGen (`project.yml`).
+  - `CLCStudio/*.swift` — los archivos Swift que se compilan (los de `CLCStudio/CLCStudio/*.swift` están excluidos).
+  - `CLCStudio/CLCStudio/index.html` — la web empacada dentro de la app (sale de `web/build.sh`).
+  - `MeshScan.swift` escaneo LiDAR (malla + fotos + mapa del cuarto para seguir escaneando), red turquesa de cobertura.
+  - `CoverageMath.swift` matemáticas de cobertura sin ARKit; se prueban con `Tests/main.swift` en cada compilación.
+  - `LinkShare.swift` enlace para el cliente: cifra la propuesta (AES-GCM) y la sube a `chessco10-gif/chessco10-gif.github.io` (`v/<id>.bin`; la llave va después del `#`).
+  - `RootView.swift` puente web ↔ nativo (`window.webkit.messageHandlers.clc`: scan, mesh, link, shareText, meshOK…); si la web se cierra por memoria, la recarga y reintenta el escaneo en modo ligero.
+- `app para subir a GitHub/web/` — código fuente de la web (una sola página, Three.js r128 desde cdnjs). `bash "app para subir a GitHub/web/build.sh"` arma `index.html` y lo copia a la app.
+  - `part1.html` HTML/CSS · `pure.js` datos, materiales, cálculo de material, limpieza de malla, alineación de escaneos (`scanAlign`)
+  - `plan.js` planta 2D · `three.js` 3D, textura real con fotos (presupuesto de memoria `TEX_BUDGET`), antes/después, medir
+  - `lib.js` cuartos guardados, inicio, archivo y enlace para el cliente · `design.js` etapas, lista de cierre del levantamiento, acabados por muro (`FINISH`), entrevista, servicios, unir escaneos (`alignAndMerge`)
+  - `ui.js` paneles, importar escaneo (`applyMeshJSON`), visor del cliente
+- `.github/workflows/build.yml` — en cada push a `main`: prueba de cobertura → XcodeGen → compila sin firmar → artefacto **CLCStudio-ipa** (Javier lo instala con Sideloadly).
+
+## Flujo de la app
+1. **Etapa 1 · Levantamiento**: escanear (red turquesa que se apaga al quedar bien vista, % de avance), "Seguir escaneando" une el nuevo escaneo al anterior (mapa del cuarto de ARKit + alineación automática), lista de 5 puntos y **Cerrar levantamiento**.
+2. **Etapa 2 · Remodelación**: tocar muro/plafón/piso → elegir acabado CLC → color. Entrevista y estilos automáticos en "Ideas automáticas". Plano con material solo cuando ya hay diseño.
+
+## Cómo probar sin iPhone
+- Web: Chrome/Playwright headless con Three r128 local; importar mallas de prueba con `window.clcImportMesh(json)`. Probar mallas pesadas (≈200 mil caras, 80 fotos) para memoria.
+- Swift: la compilación de GitHub Actions es la prueba; agregar pruebas puras a `Tests/main.swift` cuando se pueda.
+
+## Pendientes (en orden)
+1. Modelo 3D fiel: tomar el color real de muros, piso, plafón y puertas de las fotos; mostrar los objetos reales del escaneo (clima, computadora, frascos, consola…) dentro del modelo y poder quitarlos uno por uno.
+2. Antes/después: "antes" = ese modelo fiel (no la malla cruda); "después" = con los acabados nuevos y sin los objetos quitados.
+3. Diseñador de clóset a la medida (idea de Javier, por perfeccionar): elegir pared, entrevista (personas, colgado/doblado, cajones, zapatera, puertas, acabado, luces), módulos editables, LED por cajón/repisa/cajillo.
+4. Después: precios de proveedores en línea para cotizar; cuenta de Apple Developer al final.
