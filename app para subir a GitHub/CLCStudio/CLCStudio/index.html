@@ -543,7 +543,13 @@ var LIB = [
   {id:'plafon_pvc_blanco', n:'Panel PVC blanco', cat:'plafon', sys:'lambrin', tex:'slats', base:'#f1efea', wood:0.12, tile:1},
   {id:'plafon_roble', n:'Panel PVC roble', cat:'plafon', sys:'lambrin', tex:'slats', base:'#b48a5a', wood:1, tile:1},
   {id:'plafon_nogal', n:'Panel PVC nogal', cat:'plafon', sys:'lambrin', tex:'slats', base:'#6a4429', wood:1, tile:1},
-  {id:'plafon_ranurado', n:'Lambrín madera', cat:'plafon', sys:'wpc', tex:'fluted', base:'#a8804f', tile:0.6}
+  {id:'plafon_ranurado', n:'Lambrín madera', cat:'plafon', sys:'wpc', tex:'fluted', base:'#a8804f', tile:0.6},
+  /* plafón registrable: retícula de 61 cm (mosaico de 1.22 = 2 × 2 placas) con placas desmontables */
+  {id:'reg_acustico', n:'Registrable acústico blanco', cat:'plafon', sys:'reg', tex:'grid', base:'#f2f1ec', line:'#fbfbf9', lw:0.04, tile:1.22, speck:1, metal:1},
+  {id:'reg_blanco', n:'Registrable liso blanco', cat:'plafon', sys:'reg', tex:'grid', base:'#f6f5f1', line:'#e2e1dc', lw:0.04, tile:1.22, metal:1},
+  {id:'reg_perfil_negro', n:'Registrable blanco con perfil negro', cat:'plafon', sys:'reg', tex:'grid', base:'#f3f2ee', line:'#1d1d1f', lw:0.04, tile:1.22, metal:1},
+  {id:'reg_negro', n:'Registrable negro', cat:'plafon', sys:'reg', tex:'grid', base:'#2c2d2f', line:'#18181a', lw:0.04, tile:1.22, metal:1},
+  {id:'reg_madera', n:'Registrable tipo madera', cat:'plafon', sys:'reg', tex:'grid', base:'#b48a5a', line:'#2b2622', lw:0.04, tile:1.22, wood:1, metal:1}
 ];
 LIB.forEach(function(m){ if (!m.sys) m.sys = 'paint'; if (!m.tw){ m.tw = m.th = m.tile || 1; } });
 /* estilos curados: base, acento (un muro), piso, plafón */
@@ -867,8 +873,11 @@ function lampsOf(P){
   if (P.cs.lamps && P.cs.lamps.length) return P.cs.lamps.filter(function(p){ return pip(p, P.pts); });
   return lampLayout(lampZone(P), P.cs.nLamps || lampAuto(P));
 }
+function regOn(P){ var m = libGet(P.ceil); return !!m && m.sys === 'reg'; } // plafón registrable (colgado bajo la losa)
+function regDrop(P){ return Math.max(0.1, Math.min(1.2, (P.cs && P.cs.regDrop) || 0.25)); }
 function lampY(P, p){ // altura del plafón donde va la lámpara (en la ceja del cajillo va más abajo)
   var pi = partInfo(P); if (pi) return pip(p, pi.A) ? P.H - pi.drop : P.H;
+  if (regOn(P)) return P.H - regDrop(P);
   if (P.cs.type !== 'cajillo') return P.H; var ip = offsetPoly(P.pts, P.cs.width);
   return ip && !pip(p, ip) ? P.H - P.cs.drop : P.H;
 }
@@ -1137,7 +1146,18 @@ function materials(P){
   function row(g, c, qty, u, nota){ R.push({g: g, c: c, q: qty, u: u, n: nota || ''}); }
   var plafArea = area + (q.cajillo ? q.cajillo.ml * P.cs.drop : 0);
   // plafón: sistema de tablaroca
+  var REG = regOn(P);
+  if (REG){ /* plafón registrable: retícula de 61 cm, placas, tes, ángulo perimetral y colgantes */
+    var rb = +(P.cs || {}).regSize === 122, rm = libGet(P.ceil), rD = regDrop(P), nCol = Math.ceil(area / 1.49);
+    row('Plafón', rm.n + (rb ? ' 61 × 122' : ' 61 × 61'), Math.ceil(area / (rb ? 0.7442 : 0.3721) * 1.05), 'placas', area.toFixed(1) + ' m² + 5% de cortes');
+    row('Plafón', 'Te principal 3.66 m (cada 1.22 m)', Math.ceil(area / 1.22 * 1.05 / 3.66), 'piezas', fmt0(area / 1.22) + ' ml');
+    row('Plafón', 'Te secundaria 1.22 m (cada 61 cm)', Math.ceil(area / 0.61 / 1.22 * 1.05), 'piezas');
+    if (!rb) row('Plafón', 'Te secundaria 0.61 m', Math.ceil(area / 1.22 / 0.61 * 1.05), 'piezas', 'cierra los cuadros de 61 × 61');
+    row('Plafón', 'Ángulo perimetral 3.05 m', Math.ceil(per * 1.05 / STOCK), 'piezas', fmt0(per) + ' ml');
+    row('Plafón', 'Colgante: alambre galvanizado cal. 12 con taquete', nCol, 'pzas', 'uno cada 1.22 m sobre la te principal, ' + Math.round((rD + 0.3) * 100) + ' cm cada uno');
+  }
   var lisoPz = Math.ceil(plafArea / 0.61 * 1.10 / STOCK), canPz = Math.ceil(plafArea / 1.22 * 1.10 / STOCK), angMl = per + (q.cajillo ? q.cajillo.ml * 2 : 0);
+  if (!REG){
   row('Plafón', 'Panel Light 1.22 × 2.44', Math.ceil(plafArea * 1.10 / SHEET), 'hojas', plafArea.toFixed(1) + ' m² + 10% de desperdicio');
   row('Plafón', 'Listón 3.05 m (cada 61 cm)', lisoPz, 'piezas');
   row('Plafón', 'Canaleta de carga 3.05 m (cada 1.22 m)', canPz, 'piezas');
@@ -1145,6 +1165,7 @@ function materials(P){
   row('Plafón', 'Tornillo para tablaroca', Math.ceil(plafArea * 25), 'piezas', '25 por m²');
   row('Plafón', 'Cinta para juntas (rollo de 75 m)', Math.ceil(plafArea * 1.5 / 75), 'rollos');
   row('Plafón', 'Pasta Ready Mix (caja de 12 kg)', Math.ceil(plafArea * 0.8 / 12), 'cajas', fmt0(plafArea * 0.8) + ' kg');
+  }
   // columnas y trabes: forro de tablaroca
   var forro = 0, esq = 0;
   (P.furn || []).forEach(function(f){
@@ -1169,7 +1190,7 @@ function materials(P){
   (P.furn || []).forEach(function(f){ if (f.k === 'muro' && f.demo) demoM2 += (f.w || 0) * (f.h || P.H); });
   if (demoM2 > 0.05) row('Demolición', 'Demoler muro divisorio y retirar escombro', +demoM2.toFixed(1), 'm²', (P.furn || []).filter(function(f){ return f.k === 'muro' && f.demo; }).length + ' muro(s); resanar piso, muros y plafón donde estaba');
   if (cuadM2 > 0.05) row('Revestimiento', 'Panel cuadriculado (industrial / oficina)', +(cuadM2 * 1.10).toFixed(1), 'm²', cuadM2.toFixed(1) + ' m² + 10% de desperdicio');
-  var cm = libGet(P.ceil) || libGet('plafon_blanco'); if (cm.sys === 'paint') paintM2 += plafArea; else if (cm.sys === 'wpc') wpcM2 += area; else slatM2 += area;
+  var cm = libGet(P.ceil) || libGet('plafon_blanco'); if (cm.sys === 'paint') paintM2 += plafArea; else if (cm.sys === 'wpc') wpcM2 += area; else if (cm.sys !== 'reg') slatM2 += area;
   if (paintM2 > 0.05){ var L = paintM2 * 2 / 10; row('Pintura', 'Pintura vinílica, 2 manos', Math.ceil(L), 'litros', paintM2.toFixed(1) + ' m² · ' + (L >= 19 ? Math.ceil(L / 19) + ' cubeta(s) de 19 L' : Math.ceil(L / 3.785) + ' galón(es)')); row('Pintura', 'Sellador vinílico', Math.ceil(paintM2 / 10 / 1), 'litros', 'una mano'); }
   if (slatM2 > 0.05) row('Revestimiento', 'Panel PVC', +(slatM2 * 1.10).toFixed(1), 'm²', slatM2.toFixed(1) + ' m² + 10% de desperdicio');
   if (wpcM2 > 0.05) row('Revestimiento', 'Lambrín', +(wpcM2 * 1.10).toFixed(1), 'm²', wpcM2.toFixed(1) + ' m² + 10% de desperdicio');
@@ -1184,7 +1205,7 @@ function materials(P){
   if (puertas) row('Vanos', 'Puertas', puertas, 'pzas'); if (vent) row('Vanos', 'Ventanas', vent, 'pzas');
   // iluminación y servicios especiales del plafón
   var cs = P.cs || {};
-  if (cs.spots){ var nl = lampsOf(P).filter(function(p){ var z = P.zones ? zoneOfPoint(P, p) : null; return !(z && z.off); }).length; /* las de zonas que no entran no se cotizan */ if (nl) row('Iluminación', 'Lámpara empotrable LED ' + (({frio: 'luz fría 6500 K', calido: 'luz cálida 3000 K'})[cs.temp] || 'luz neutra 4000 K'), nl, 'pzas'); }
+  if (cs.spots){ var nl = lampsOf(P).filter(function(p){ var z = P.zones ? zoneOfPoint(P, p) : null; return !(z && z.off); }).length; /* las de zonas que no entran no se cotizan */ if (nl) row('Iluminación', (regOn(P) ? 'Panel LED 61 × 61 para plafón registrable, ' : 'Lámpara empotrable LED ') + (({frio: 'luz fría 6500 K', calido: 'luz cálida 3000 K'})[cs.temp] || 'luz neutra 4000 K'), nl, 'pzas'); }
   var ledMl = 0; if (cs.type === 'cajillo' && cs.led && q.cajillo) ledMl += q.cajillo.ml * (cs.ledPos === 'ambos' ? 2 : 1); if (cs.ledLiso) ledMl += per;
   if (ledMl > 0.1) row('Iluminación', 'Tira LED ' + ((typeof LED_COLS !== 'undefined' && (LED_COLS.filter(function(c){ return c[0] === (cs.ledCol || 'calido'); })[0] || [])[1]) || '').toLowerCase() + (cs.ledCol === 'rgb' ? ' con controlador' : ''), Math.ceil(ledMl * 1.05), 'ml', fmt0(ledMl) + ' ml + 5%');
   var pl = profLen(P); if (pl > 0.1) row('Iluminación', 'Perfil LED de aluminio empotrado con difusor', Math.ceil(pl * 1.05), 'ml', fmt0(pl) + ' ml');
@@ -2233,6 +2254,7 @@ function genTex(m, N){
     for (y = 0; y < N; y++) for (x = 0; x < N; x++){ i = y * N + x; u = x / N; v = y / N;
       var gu = u * cells, gv = v * cells, fu = gu - Math.floor(gu), fv = gv - Math.floor(gv), dE = Math.min(fu, 1 - fu, fv, 1 - fv);
       var onL = dE < lw / 2, nb = Nz.fbm(u, v, 6, 6, 3), wg = wd ? woodAt(Nz, v, u, 40, Math.floor(gu) * 3 + Math.floor(gv)) : 0.9, lm2 = 1 + (nb - 0.5) * 0.05 + (wg - 0.88) * wd * 1.5;
+      if (m.speck && !onL) lm2 += (Nz.n2(u * 380, v * 380, 380, 380) - 0.5) * 0.14 + (Nz.n2(u * 90, v * 90, 90, 90) - 0.5) * 0.05; /* placa acústica: textura fisurada */
       var bev = !onL && dE < lw / 2 + 0.012;
       put(i, onL ? lc : [base[0] * lm2 * (bev ? 0.9 : 1), base[1] * lm2 * (bev ? 0.9 : 1), base[2] * lm2 * (bev ? 0.9 : 1)], onL ? 1 : bev ? 0.55 : 0.75 + nb * 0.05, onL ? (m.metal ? 0.3 : 0.5) : 0.6);
     }
@@ -2605,6 +2627,7 @@ function threeMat(id, kind){
   var NN = T.texN || 1024;
   if (!T.texN && !texObj[m.id + '@1024']){ NN = 256; T.upQ = T.upQ || []; if (T.upQ.indexOf(m) < 0) T.upQ.push(m); setTimeout(texUpgrade, 500); } // primero rápido, luego en alta
   var TS = texSet(m, NN), k = m.tex === 'tile' ? 2 : 1, rx = 1 / (m.tw * k), ry = 1 / (m.th * k);
+  if (m.sys === 'reg' && S.cs && +S.cs.regSize === 122) ry = 1 / (m.th * 2); // placas de 61 × 122
   var mm = new THREE.MeshStandardMaterial({map: TS.map, normalMap: TS.normal, roughnessMap: TS.rough, roughness: 1, metalness: 0,
     normalScale: new THREE.Vector2(m.tex === 'fluted' ? 1.4 : 0.9, m.tex === 'fluted' ? 1.4 : 0.9), envMapIntensity: m.tex === 'marble' || m.look === 'marble' ? 1.0 : m.sys === 'porc' ? 0.8 : 0.5});
   [mm.map, mm.normalMap, mm.roughnessMap].forEach(function(t){ t.repeat.set(rx, ry); });
@@ -3452,6 +3475,12 @@ function rebuild3D(){
       var mc = cm.clone(); mc.side = THREE.DoubleSide; var cl = new THREE.Mesh(gg, mc); tag(cl, {t: 'ceil'}); cl.userData.dsgOnly = true; ceilG.add(cl); });
     topY = pY;
     if (cs.ledLiso) wallWash(pY, glowM(LG, 0.6), 1.0);
+  } else if (regOn(S)){ // plafón registrable: retícula colgada bajo la losa
+    var rY = H - regDrop(S);
+    ceilMesh(flatGeo(S.pts, null, true), cm, rY).userData.dsgOnly = true;
+    if (RL){ var flatR = ceilMesh(flatGeo(S.pts, null, true), realM(RL.ceil, '#eceae4'), H); flatR.userData.realOnly = true; flatR.visible = false; delete flatR.userData.realMat; }
+    topY = rY;
+    if (cs.ledLiso) wallWash(rY, glowM(LG, 0.65), 1.0);
   } else if (ip){
     var dropY = H - cs.drop;
     ceilMesh(flatGeo(S.pts, ip, true), cm, dropY).userData.dsgOnly = true; ceilMesh(flatGeo(ip, null, true), cm.clone(), H).userData.dsgOnly = true;
@@ -3484,6 +3513,12 @@ function rebuild3D(){
     var LP = lampsOf(S), smt = new THREE.MeshBasicMaterial({color: KC.disc}), rim = sm('#dfe2e4'), selM = new THREE.MeshBasicMaterial({color: 0xf0a23b, depthTest: false, transparent: true}), glw = new THREE.MeshBasicMaterial({color: KC.glow, alphaMap: gradTex('rad'), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide});
     LP.forEach(function(p, li){
       var ly = lampY(S, p);
+      if (regOn(S)){ // en registrable la lámpara es un panel LED de 61 × 61 que ocupa una placa
+        var pn = new THREE.Mesh(new THREE.BoxGeometry(0.585, 0.012, 0.585), smt); pn.position.set(p.x, ly - 0.006, p.y); pn.userData.dsgOnly = true; pn.userData.surf = {t: 'lamp', n: li}; ceilG.add(pn); spotPos.push([p.x, p.y, ly]);
+        var gp = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), glw); gp.rotation.x = -Math.PI / 2; gp.position.set(p.x, ly - 0.013, p.y); gp.renderOrder = 4; gp.userData.dsgOnly = true; ceilG.add(gp);
+        if (UI.lampSel === li){ var sq = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.46, 4, 1, Math.PI / 4), selM); sq.rotation.x = Math.PI / 2; sq.position.set(p.x, ly - 0.016, p.y); sq.renderOrder = 9; sq.userData.dsgOnly = true; ceilG.add(sq); }
+        return;
+      }
       var sd = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 20), smt); sd.position.set(p.x, ly - 0.006, p.y); sd.userData.dsgOnly = true; sd.userData.surf = {t: 'lamp', n: li}; ceilG.add(sd); spotPos.push([p.x, p.y, ly]);
       var rg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 24), rim); rg.position.set(p.x, ly - 0.004, p.y); rg.userData.dsgOnly = true; rg.userData.surf = {t: 'lamp', n: li}; ceilG.add(rg);
       var gl = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), glw); gl.rotation.x = -Math.PI / 2; gl.position.set(p.x, ly - 0.013, p.y); gl.renderOrder = 4; gl.userData.dsgOnly = true; ceilG.add(gl); // halo de luz
@@ -4320,7 +4355,8 @@ var FINISH = {
     {id: 'liso', n: 'Tablaroca lisa', d: 'Plafón liso y pintado.', ids: ['plafon_blanco', 'plafon_hueso', 'plafon_gris', 'plafon_grafito'], cs: 'liso'},
     {id: 'cajillo', n: 'Tablaroca con cajillo y LED', d: 'Ceja perimetral con luz indirecta.', ids: ['plafon_blanco', 'plafon_hueso', 'plafon_gris', 'plafon_grafito'], cs: 'cajillo'},
     {id: 'pvc', n: 'Panel PVC', d: 'En lugar de tablaroca. Sin pintura ni mantenimiento.', ids: ['plafon_pvc_blanco', 'plafon_roble', 'plafon_nogal'], cs: 'liso'},
-    {id: 'lambrin', n: 'Lambrín', d: 'Varillas tipo madera en el techo.', ids: ['plafon_ranurado'], cs: 'liso'}
+    {id: 'lambrin', n: 'Lambrín', d: 'Varillas tipo madera en el techo.', ids: ['plafon_ranurado'], cs: 'liso'},
+    {id: 'reg', n: 'Plafón registrable', d: 'Retícula de 61 cm con placas que se quitan. Para oficinas, locales y consultorios.', ids: libIds(/^reg_/), cs: 'reg'}
   ],
   piso: [
     {id: 'madera', n: 'Laminado o vinílico', d: 'Duela tipo madera.', ids: ['piso_madera', 'piso_roble_claro', 'piso_nogal']},
@@ -4369,7 +4405,7 @@ function finApply(cat, fid){
   checkpoint(); S.designed = true; touchSurf(S, cat === 'muro' ? UI.sel3 : {t: cat === 'piso' ? 'floor' : 'ceil'});
   if (cat === 'muro' && UI.sel3 && (UI.sel3.t === 'wall' || UI.sel3.t === 'face')) faceMatSet(S, selKey(UI.sel3), id);
   else if (cat === 'piso') S.floor = id;
-  else if (cat === 'plafon'){ S.ceil = id; if (F.cs){ S.cs.type = F.cs; if (F.cs === 'cajillo'){ S.cs.led = true; if (!offsetPoly(S.pts, S.cs.width)) toast('El cuarto es muy chico para esa ceja'); } } }
+  else if (cat === 'plafon'){ S.ceil = id; if (F.cs){ S.cs.type = F.cs; if (F.cs === 'reg'){ if (!S.cs.regDrop) S.cs.regDrop = 0.25; if (!S.cs.regSize) S.cs.regSize = 61; } if (F.cs === 'cajillo'){ S.cs.led = true; if (!offsetPoly(S.pts, S.cs.width)) toast('El cuarto es muy chico para esa ceja'); } } }
   changed();
 }
 
@@ -4582,7 +4618,13 @@ function ledChips(act, cur){ return '<div class="chips gap8 ledc">' + LED_COLS.m
 function chipRow(act, cur, list){ return '<div class="chips gap8">' + list.map(function(c){ return '<button class="' + (String(cur) === String(c[0]) ? 'on' : '') + '" data-act="' + act + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>'; }
 /* LED, perfiles, cielo estrellado, bocinas y plafón parcial */
 function ceilExtrasCard(){
-  var cs = S.cs, h = '', caj = cs.type === 'cajillo' && !cs.part;
+  var cs = S.cs, h = '', caj = cs.type === 'cajillo' && !cs.part && !regOn(S);
+  if (regOn(S)){ // plafón registrable: tamaño de placa y cuánto baja de la losa
+    var rA = polyArea(S.pts), rs = +cs.regSize === 122 ? 122 : 61;
+    h += '<p class="sub">Plafón registrable</p>' + chipRow('regsize', rs, [[61, 'Placas 61 × 61'], [122, 'Placas 61 × 122']]);
+    h += '<div class="row gap8"><label class="f">Bajada desde la losa (cm)<input data-fld="cs.regDrop" type="number" step="1" inputmode="numeric" value="' + Math.round(regDrop(S) * 100) + '"></label></div>';
+    h += '<p class="note gap8">Queda a ' + fmt(S.H - regDrop(S)) + ' m del piso · ' + fmt(rA) + ' m² · unas ' + Math.ceil(rA / (rs === 122 ? 0.7442 : 0.3721) * 1.05) + ' placas. Las lámparas van como panel LED de 61 × 61.</p><div class="gap12"></div>';
+  }
   if (caj){
     h += '<label style="display:block"><input type="checkbox" data-fld="cs.led"' + (cs.led ? ' checked' : '') + '> Tira LED en el cajillo</label>';
     if (cs.led) h += '<p class="sub gap12">Hacia dónde alumbra</p>' + chipRow('ledpos', cs.ledPos || 'ceja', [['ceja', 'Sacado: refleja en el plafón'], ['muro', 'Pegado al muro: baja por la pared'], ['ambos', 'Los dos']]) + '<p class="sub gap12">Color</p>' + ledChips('ledcol', cs.ledCol || 'calido');
@@ -5074,6 +5116,7 @@ function onSideClick(e){
   else if (a === 'profcol'){ checkpoint(); S.designed = true; showDesign(); S.cs.profCol = b.dataset.v; changed(); }
   else if (a === 'prof'){ checkpoint(); S.designed = true; showDesign(); S.cs.prof = b.dataset.v; changed(); var pl = profLen(S); if (b.dataset.v !== 'none') toast(pl ? fmt(pl, 1) + ' m de perfil LED' : 'Ese diseño no cabe en este plafón'); }
   else if (a === 'profn'){ checkpoint(); S.cs.profN = parseInt(b.dataset.v, 10) || 3; changed(); }
+  else if (a === 'regsize'){ checkpoint(); S.designed = true; S.cs.regSize = parseInt(b.dataset.v, 10) || 61; changed(); }
   else if (a === 'spk'){ checkpoint(); S.designed = true; S.cs.spk = parseInt(b.dataset.v, 10) || 0; changed(); }
   else if (a === 'partwall'){ if (S.cs.part){ checkpoint(); var nw = S.pts.length; S.cs.part.w = (S.cs.part.w + parseInt(b.dataset.v, 10) + nw) % nw; changed(); } }
   else if (a === 'wled'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); S.designed = true; S.wled = (S.wled || []).slice(); while (S.wled.length < S.pts.length) S.wled.push(''); S.wled[UI.sel3.i] = b.dataset.v; changed(); } }
@@ -5162,6 +5205,7 @@ function onSideInput(e){
   else if (f === 'cs.stars'){ checkpoint(); S.cs.stars = v; var cl = libGet(S.ceil); if (v && cl && cl.tex === 'paint' && S.ceil !== 'plafon_grafito' && libGet('plafon_grafito')){ S.ceil = 'plafon_grafito'; toast('Plafón en grafito para que luzca el cielo estrellado'); } changed(); }
   else if (f === 'cs.part'){ checkpoint(); if (v){ var lw = wallsByLen(S, false)[0], le = lw ? lw.i : 0, bb2 = bbox(S.pts), dd = Math.round(Math.min(bb2.x1 - bb2.x0, bb2.y1 - bb2.y0) * 0.5 * 20) / 20; S.cs.part = {w: le, d: Math.max(0.6, dd), h: 0.3}; } else S.cs.part = null; changed(); }
   else if (f === 'part.d'){ if (S.cs.part && v > 0.2 && v < 40){ checkpoint(); S.cs.part.d = v; changed(); } }
+  else if (f === 'cs.regDrop'){ if (v >= 10 && v <= 120){ checkpoint(); S.cs.regDrop = v / 100; changed(); } }
   else if (f === 'part.h'){ if (S.cs.part && v >= 5 && v <= 120){ checkpoint(); S.cs.part.h = v / 100; changed(); } }
 }
 function toggleMic(btn){ if (!dict) return; if (btn.classList.contains('on')){ dict.stop(); return; } dict.start().catch(function(){ toast('No se pudo activar el micrófono'); }); }
