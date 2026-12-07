@@ -724,6 +724,16 @@ function modArea(f){ // m² de tablero aproximados (cuerpo, repisas, frentes) �
   else a = (n + 1) * h * d + 2 * W * d + W * h + (f.q && f.q.pue !== 'sin' ? W * h : 0) + n * 4 * (W / Math.max(1, n)) * d;
   return {m2: Math.round(a * 10) / 10, hojas: Math.ceil(a * 1.15 / 2.9768)};
 }
+/* modelo fiel en Remodelación: muro, piso o plafón que no se ha cambiado conserva el color real del local */
+function surfTouched(P, s){
+  var T0 = P.touch || {}, cs = P.cs || {};
+  if (!s) return true;
+  if (s.t === 'wall') return !!T0['w' + s.i] || !!(P.walls[s.i] && P.walls[s.i] !== 'pared_blanco');
+  if (s.t === 'floor') return !!T0.f || (P.floor || 'piso_madera') !== 'piso_madera';
+  if (s.t === 'ceil') return !!T0.c || (P.ceil || 'plafon_blanco') !== 'plafon_blanco' || (cs.type || 'liso') !== 'liso' || !!cs.part || !!cs.stars;
+  return true;
+}
+function touchSurf(P, s){ if (!s) return; P.touch = P.touch || {}; if (s.t === 'wall') P.touch['w' + s.i] = 1; else if (s.t === 'floor') P.touch.f = 1; else if (s.t === 'ceil') P.touch.c = 1; }
 /* CLC no fabrica puertas, cajones ni melamina: esas partes van con proveedor externo (cotización aparte) */
 var MOD_EXT_ALL = {cocina: 1, ent: 1, bano: 1, taller: 1}; // su cuerpo es de melamina
 function modExt(f){
@@ -2671,9 +2681,13 @@ function objHighlight(){
 /* "fiel" = el modelo con los colores reales del escaneo y todos los objetos; si no, el diseño con los objetos que se quedan */
 function setLook(real, before){
   if (!T.ok || !T.grp) return; real = !!real && !!T.real;
+  // diseño sobre el local real: lo que no se ha cambiado conserva su color real (muros, piso, plafón, puertas, columnas)
+  var fb = !real && !!T.real && S.fielBase !== false, anyW = false;
+  if (fb) for (var wi = 0; wi < S.pts.length; wi++) if (surfTouched(S, {t: 'wall', i: wi})){ anyW = true; break; }
+  function keepReal(s){ if (!fb || !s) return false; if (s.t === 'op') return true; if (s.t === 'furn') return !anyW; if (s.t === 'wall' || s.t === 'floor' || s.t === 'ceil') return !surfTouched(S, s); return false; }
   T.grp.traverse(function(o){
     var u = o.userData;
-    if (u.realMat){ if (real && !u.isReal){ u.dsgMat = o.material; o.material = u.realMat; u.isReal = true; } else if (!real && u.isReal){ o.material = u.dsgMat; u.isReal = false; } }
+    if (u.realMat){ var wantR = real || keepReal(u.surf); if (wantR && !u.isReal){ u.dsgMat = o.material; o.material = u.realMat; u.isReal = true; } else if (!wantR && u.isReal){ o.material = u.dsgMat; u.isReal = false; } }
     if (u.dsgOnly) o.visible = !real; if (u.realOnly) o.visible = real;
   });
   if (T.objG){ T.objG.visible = T.grp.visible && meshModeNow() !== 'ambos'; T.objG.children.forEach(function(c){ c.visible = !!before || !objOff(c.userData.oid); }); } // quitado = se borra en todas las vistas; solo el "antes" lo muestra
@@ -3918,10 +3932,10 @@ function servicesCard(){
 function svcApply(){
   var o = UI.svc, s = svcGet(o.id); if (!s) return;
   checkpoint(); S.designed = true;
-  if (s.kind === 'wall') o.walls.forEach(function(i){ S.walls[i] = o.mat; });
-  else if (s.kind === 'floor') S.floor = o.mat;
-  else if (s.kind === 'ceilmat'){ S.ceil = o.mat; }
-  else if (s.kind === 'ceil'){ S.ceil = s.ceil; S.cs.type = s.cs; if (s.cs === 'cajillo'){ S.cs.led = true; S.cs.spots = true; if (!offsetPoly(S.pts, S.cs.width)){ S.cs.type = 'liso'; toast('El cuarto es muy chico para cajillo: quedó liso'); } } }
+  if (s.kind === 'wall') o.walls.forEach(function(i){ S.walls[i] = o.mat; touchSurf(S, {t: 'wall', i: i}); });
+  else if (s.kind === 'floor'){ S.floor = o.mat; touchSurf(S, {t: 'floor'}); }
+  else if (s.kind === 'ceilmat'){ S.ceil = o.mat; touchSurf(S, {t: 'ceil'}); }
+  else if (s.kind === 'ceil'){ touchSurf(S, {t: 'ceil'}); S.ceil = s.ceil; S.cs.type = s.cs; if (s.cs === 'cajillo'){ S.cs.led = true; S.cs.spots = true; if (!offsetPoly(S.pts, S.cs.width)){ S.cs.type = 'liso'; toast('El cuarto es muy chico para cajillo: quedó liso'); } } }
   S.services = S.services || []; if (S.services.indexOf(s.id) < 0) S.services.push(s.id);
   UI.svc = null; changed(); toast(s.n + ' aplicado');
 }
@@ -4087,15 +4101,19 @@ function finishPicker(s3){
   return sec(st.title, h);
 }
 function finishSummary(){
-  var rows = S.pts.map(function(p, i){ var id = S.walls[i] || 'pared_blanco', F = famOf('muro', id); return '<button class="fsum" data-act="sel" data-t="wall" data-i="' + i + '">' + swImg(libGet(id), 'mini') + '<span><b>Muro ' + (i + 1) + '</b> · ' + fmt(edgeInfo(S.pts, i).len) + ' m</span><em>' + F.n + (F.ids.length > 1 ? ' · ' + esc(libGet(id).n.replace(/^(Panel PVC|Lambrín|Placa PVC) /, '')) : '') + '</em></button>'; });
-  rows.push('<button class="fsum" data-act="sel" data-t="ceil">' + swImg(libGet(S.ceil || 'plafon_blanco'), 'mini') + '<span><b>Plafón</b></span><em>' + famOf('plafon', S.ceil || 'plafon_blanco').n + '</em></button>');
-  rows.push('<button class="fsum" data-act="sel" data-t="floor">' + swImg(libGet(S.floor), 'mini') + '<span><b>Piso</b></span><em>' + esc(libGet(S.floor).n) + '</em></button>');
-  return sec('¿Qué quieres cambiar?', '<p class="note">Toca un muro, el plafón o el piso en el 3D, o elígelo aquí.</p><div class="fsums gap8">' + rows.join('') + '</div>');
+  var FB = T.real && T.meshG && S.fielBase !== false, RLc = T.real || {};
+  function asIs(s, hex){ return FB && !surfTouched(S, s) ? {img: '<i class="mini" style="display:inline-block;width:34px;height:34px;border-radius:8px;background:' + (hex || '#ddd') + '"></i>', txt: 'Como está en el local'} : null; }
+  var rows = S.pts.map(function(p, i){ var id = S.walls[i] || 'pared_blanco', F = famOf('muro', id), ai = asIs({t: 'wall', i: i}, RLc.n === S.pts.length ? RLc.walls[i] : RLc.wall); return '<button class="fsum" data-act="sel" data-t="wall" data-i="' + i + '">' + (ai ? ai.img : swImg(libGet(id), 'mini')) + '<span><b>Muro ' + (i + 1) + '</b> · ' + fmt(edgeInfo(S.pts, i).len) + ' m</span><em>' + (ai ? ai.txt : F.n + (F.ids.length > 1 ? ' · ' + esc(libGet(id).n.replace(/^(Panel PVC|Lambrín|Placa PVC) /, '')) : '')) + '</em></button>'; });
+  var ac = asIs({t: 'ceil'}, RLc.ceil), af = asIs({t: 'floor'}, RLc.floor);
+  rows.push('<button class="fsum" data-act="sel" data-t="ceil">' + (ac ? ac.img : swImg(libGet(S.ceil || 'plafon_blanco'), 'mini')) + '<span><b>Plafón</b></span><em>' + (ac ? ac.txt : famOf('plafon', S.ceil || 'plafon_blanco').n) + '</em></button>');
+  rows.push('<button class="fsum" data-act="sel" data-t="floor">' + (af ? af.img : swImg(libGet(S.floor), 'mini')) + '<span><b>Piso</b></span><em>' + (af ? af.txt : esc(libGet(S.floor).n)) + '</em></button>');
+  var fbx = T.real && T.meshG ? '<label class="gap8" style="display:block;font-size:13px"><input type="checkbox" data-fld="fielBase"' + (S.fielBase !== false ? ' checked' : '') + '> Lo que no cambies se queda como está en el local (colores reales); los objetos que quitaste no salen</label>' : '';
+  return sec('¿Qué quieres cambiar?', '<p class="note">Toca un muro, el plafón o el piso en el 3D, o elígelo aquí.</p>' + fbx + '<div class="fsums gap8">' + rows.join('') + '</div>');
 }
 function finApply(cat, fid){
   var F = FINISH[cat].filter(function(x){ return x.id === fid; })[0]; if (!F) return;
   var st = surfState(UI.sel3 || {t: cat === 'muro' ? 'wall' : cat === 'piso' ? 'floor' : 'ceil', i: 0}), id = F.ids.indexOf(st.cur) >= 0 ? st.cur : F.ids[0];
-  checkpoint(); S.designed = true;
+  checkpoint(); S.designed = true; touchSurf(S, cat === 'muro' ? UI.sel3 : {t: cat === 'piso' ? 'floor' : 'ceil'});
   if (cat === 'muro' && UI.sel3 && UI.sel3.t === 'wall') S.walls[UI.sel3.i] = id;
   else if (cat === 'piso') S.floor = id;
   else if (cat === 'plafon'){ S.ceil = id; if (F.cs){ S.cs.type = F.cs; if (F.cs === 'cajillo'){ S.cs.led = true; if (!offsetPoly(S.pts, S.cs.width)) toast('El cuarto es muy chico para esa ceja'); } } }
@@ -4727,9 +4745,9 @@ function onSideClick(e){
   var a = b.dataset.act, id = b.dataset.id;
   if (onDesignClick(a, b)) return;
   if (/^(mat|cs$|style$|furnish$)/.test(a)){ S.designed = true; } // a partir de aquí ya hay propuesta de remodelación
-  if (a === 'matwall'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); S.walls[UI.sel3.i] = id; changed(); } }
-  else if (a === 'matfloor'){ checkpoint(); S.floor = id; changed(); }
-  else if (a === 'matceil'){ checkpoint(); S.ceil = id; changed(); }
+  if (a === 'matwall'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); touchSurf(S, UI.sel3); S.walls[UI.sel3.i] = id; changed(); } }
+  else if (a === 'matfloor'){ checkpoint(); touchSurf(S, {t: 'floor'}); S.floor = id; changed(); }
+  else if (a === 'matceil'){ checkpoint(); touchSurf(S, {t: 'ceil'}); S.ceil = id; changed(); }
   else if (a === 'matallwalls'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); var cur = S.walls[UI.sel3.i] || 'pared_blanco'; S.walls = S.pts.map(function(){ return cur; }); changed(); toast('Aplicado a todos los muros'); } }
   else if (a === 'sel0'){ UI.sel3 = null; applyHighlight(); renderSide(); }
   else if (a === 'sel'){ if (T.meshG && meshModeNow() === 'scan'){ T.meshMode = 'model'; applyMeshMode(); } UI.sel = null; UI.sel3 = b.dataset.t === 'wall' ? {t: 'wall', i: parseInt(b.dataset.i, 10) || 0} : {t: b.dataset.t}; applyHighlight(); renderSide(); }
@@ -4857,6 +4875,7 @@ function onSideInput(e){
   else if (f === 'wlen'){ if (UI.sel && UI.sel.k === 'wall'){ if (v >= 0.3 && v <= 40) setWallLen(UI.sel.i, v); else toast('Medida no válida'); } }
   else if (f.indexOf('op.') === 0){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); S.ops[UI.sel.n][f.slice(3)] = Math.max(0, v); changed(); } }
   if (f === 'ceilScan'){ S.ceilScan = !!v; dbSave(); applyMeshMode(); return; }
+  if (f === 'fielBase'){ S.fielBase = !!v; dbSave(); applyLook(); renderSide(); return; }
   if (/^cs\./.test(f)) S.designed = true;
   if (f === 'cs.drop'){ checkpoint(); S.cs.drop = Math.max(0.05, Math.min(0.5, v / 100)); changed(); }
   else if (f === 'cs.width'){ checkpoint(); S.cs.width = Math.max(0.15, Math.min(1.2, v / 100)); changed(); }
