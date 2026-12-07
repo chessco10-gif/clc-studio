@@ -520,6 +520,11 @@ var LIB = [
   {id:'pvc_negro', n:'Placa PVC mármol negro', cat:'muro', sys:'placa', tex:'marble', base:'#1f2022', vein:'#d9d7d2', tw:1.22, th:2.44},
   {id:'pvc_travertino', n:'Placa PVC travertino', cat:'muro', sys:'placa', tex:'travertine', base:'#d9c7a8', tw:1.22, th:2.44},
   {id:'muro_micro', n:'Microcemento', cat:'muro', sys:'micro', tex:'concrete', base:'#b9b4ab', tile:1.5},
+  {id:'cuad_blanco', n:'Cuadriculado blanco con perfil negro', cat:'muro', sys:'cuad', tex:'grid', base:'#ecebe6', line:'#1c1c1e', tile:0.6},
+  {id:'cuad_gris', n:'Cuadriculado gris oficina', cat:'muro', sys:'cuad', tex:'grid', base:'#a9adb0', line:'#d8dadb', tile:0.6, metal:1},
+  {id:'cuad_negro', n:'Cuadriculado negro industrial', cat:'muro', sys:'cuad', tex:'grid', base:'#2b2c2e', line:'#8a8c8f', tile:0.6, metal:1},
+  {id:'cuad_concreto', n:'Cuadriculado concreto con perfil negro', cat:'muro', sys:'cuad', tex:'grid', base:'#a8a49c', line:'#1c1c1e', tile:0.6},
+  {id:'cuad_roble', n:'Cuadriculado roble con perfil negro', cat:'muro', sys:'cuad', tex:'grid', base:'#b48a5a', line:'#1c1c1e', tile:0.6, wood:1},
   // pisos
   {id:'piso_madera', n:'Laminado roble natural', cat:'piso', sys:'lam', tex:'planks', base:'#a97c4d', tw:1.2, th:1.2},
   {id:'piso_roble_claro', n:'Vinílico roble claro', cat:'piso', sys:'vinil', tex:'planks', base:'#c9a67a', tw:1.2, th:1.2},
@@ -669,7 +674,7 @@ function modFit(P, wi, mt, skip, nearT){ // ancho libre más grande del muro (si
   var e = edgeInfo(P.pts, wi), cuts = P.ops.filter(function(o){ return o.wall === wi && (o.type === 'puerta' || o.sill < (mt === 'closet' || mt === 'alacena' || mt === 'almacen' || mt === 'ent' ? 2.0 : 0.9)); }).map(function(o){ return [o.pos - o.w / 2 - 0.08, o.pos + o.w / 2 + 0.08]; });
   // muros divisorios, columnas y otros muebles a la medida pegados a este muro también estorban
   var dep = (MODT[mt] || {d: 0.6}).d + 0.05;
-  (P.furn || []).forEach(function(f){ if ((f.k !== 'muro' && f.k !== 'columna' && f.k !== 'mod') || f === skip) return; var cs = furnCorners(f), t0 = 1e9, t1 = -1e9, near = false;
+  (P.furn || []).forEach(function(f){ if ((f.k !== 'muro' && f.k !== 'columna' && f.k !== 'mod') || f === skip || f.demo) return; var cs = furnCorners(f), t0 = 1e9, t1 = -1e9, near = false;
     cs.forEach(function(p){ var t = (p.x - e.a.x) * e.ux + (p.y - e.a.y) * e.uy, dn = (p.x - e.a.x) * e.nx + (p.y - e.a.y) * e.ny; t0 = Math.min(t0, t); t1 = Math.max(t1, t); if (dn < dep && dn > -0.3) near = true; });
     if (near && t1 > 0 && t0 < e.len) cuts.push([t0 - 0.01, t1 + 0.01]); });
   cuts.sort(function(a, b){ return a[0] - b[0]; });
@@ -728,12 +733,14 @@ function modArea(f){ // m² de tablero aproximados (cuerpo, repisas, frentes) �
 function surfTouched(P, s){
   var T0 = P.touch || {}, cs = P.cs || {};
   if (!s) return true;
+  if (s.t === 'wall' && s.key) return surfTouched(P, {t: 'face', key: s.key});
   if (s.t === 'wall') return !!T0['w' + s.i] || !!(P.walls[s.i] && P.walls[s.i] !== 'pared_blanco');
+  if (s.t === 'face'){ if (T0[s.key] || (P.faceMat && P.faceMat[s.key])) return true; var m = /^p(\d+)/.exec(s.key); return m ? surfTouched(P, {t: 'wall', i: +m[1]}) : false; }
   if (s.t === 'floor') return !!T0.f || (P.floor || 'piso_madera') !== 'piso_madera';
   if (s.t === 'ceil') return !!T0.c || (P.ceil || 'plafon_blanco') !== 'plafon_blanco' || (cs.type || 'liso') !== 'liso' || !!cs.part || !!cs.stars;
   return true;
 }
-function touchSurf(P, s){ if (!s) return; P.touch = P.touch || {}; if (s.t === 'wall') P.touch['w' + s.i] = 1; else if (s.t === 'floor') P.touch.f = 1; else if (s.t === 'ceil') P.touch.c = 1; }
+function touchSurf(P, s){ if (!s) return; P.touch = P.touch || {}; if (s.key) P.touch[s.key] = 1; else if (s.t === 'wall') P.touch['w' + s.i] = 1; else if (s.t === 'floor') P.touch.f = 1; else if (s.t === 'ceil') P.touch.c = 1; }
 /* CLC no fabrica puertas, cajones ni melamina: esas partes van con proveedor externo (cotización aparte) */
 var MOD_EXT_ALL = {cocina: 1, ent: 1, bano: 1, taller: 1}; // su cuerpo es de melamina
 function modExt(f){
@@ -1039,6 +1046,70 @@ function giroLayout(P, giro){
   }
   return {furn: F, zones: cuts.length ? {ax: ax, cuts: cuts.map(function(t){ return Math.round(((ax === 'x' ? b.x0 : b.y0) + t) * 100) / 100; }), names: names, off: []} : null};
 }
+/* ---------- caras de muro: cada muro del cuarto se parte donde le llega una división, y cada división tiene sus dos caras (adentro y afuera del baño, etc.) ---------- */
+function furnUid(f){ if (!f.uid) f.uid = 'f' + Math.random().toString(36).slice(2, 8); return f.uid; }
+function divSeg(f){ var ux = Math.cos(f.r || 0), uy = -Math.sin(f.r || 0), L = f.w || 1; return {ux: ux, uy: uy, nx: -uy, ny: ux, L: L, d: f.d || 0.09, a: {x: f.x - ux * L / 2, y: f.y - uy * L / 2}, b: {x: f.x + ux * L / 2, y: f.y + uy * L / 2}}; }
+function faceSegs(len, cuts){ cuts.sort(function(a, b){ return a[0] - b[0]; }); var S0 = [], cur = 0; cuts.forEach(function(c){ if (c[0] - cur > 0.12) S0.push([cur, c[0]]); cur = Math.max(cur, c[1]); }); if (len - cur > 0.12) S0.push([cur, len]); return S0.length ? S0 : [[0, len]]; }
+function wallFaces(P, all){
+  var n = P.pts.length, F = [], LET = 'abcdefghij', num = n;
+  if (!P.closed || n < 3) return F;
+  var DV = (P.furn || []).filter(function(f){ return f.k === 'muro' && (all || !f.demo) && (f.w || 0) > 0.05; });
+  var FM = P.faceMat || {};
+  function offZone(x, y){ var z = P.zones ? zoneOfPoint(P, {x: x, y: y}) : null; return !!(z && z.off); }
+  for (var i = 0; i < n; i++){
+    var e = edgeInfo(P.pts, i), cuts = [];
+    DV.forEach(function(f){ var D = divSeg(f); if (Math.abs(D.ux * e.ux + D.uy * e.uy) > 0.5) return; // solo divisiones que llegan de frente al muro
+      [D.a, D.b].forEach(function(E){ var t = (E.x - e.a.x) * e.ux + (E.y - e.a.y) * e.uy, dn = (E.x - e.a.x) * e.nx + (E.y - e.a.y) * e.ny; if (t > 0.05 && t < e.len - 0.05 && dn > -0.2 && dn < D.d / 2 + 0.2) cuts.push([t - D.d / 2, t + D.d / 2]); }); });
+    var SG = faceSegs(e.len, cuts), split = SG.length > 1;
+    SG.forEach(function(s, k){
+      var key = split ? 'p' + i + '.' + k : 'p' + i, od = 0, len = s[1] - s[0], mx = e.a.x + e.ux * (s[0] + s[1]) / 2 + e.nx * 0.2, my = e.a.y + e.uy * (s[0] + s[1]) / 2 + e.ny * 0.2;
+      P.ops.forEach(function(o){ if (o.wall === i && o.pos >= s[0] - 0.01 && o.pos <= s[1] + 0.01) od += o.w * o.h; });
+      var off = offZone(mx, my), gross = len * P.H;
+      F.push({key: key, kind: 'p', i: i, k: k, t0: s[0], t1: s[1], len: len, h: P.H, gross: gross, open: od, net: off ? 0 : Math.max(0, gross - od), off: off, split: split,
+        label: 'M' + (i + 1) + (split ? LET[k] || k : ''), mat: (split && FM[key]) || P.walls[i] || 'pared_blanco'});
+    });
+  }
+  DV.forEach(function(f){
+    var D = divSeg(f), h = f.h || P.H, uidF = furnUid(f), fi = P.furn.indexOf(f);
+    [1, -1].forEach(function(sd){
+      var cuts = [];
+      DV.forEach(function(g){ if (g === f) return; var G = divSeg(g); if (Math.abs(G.ux * D.ux + G.uy * D.uy) > 0.5) return;
+        [G.a, G.b].forEach(function(E){ var t = (E.x - D.a.x) * D.ux + (E.y - D.a.y) * D.uy, dn = ((E.x - f.x) * D.nx + (E.y - f.y) * D.ny) * sd; if (t > 0.05 && t < D.L - 0.05 && dn > D.d / 2 - 0.08 && dn < D.d / 2 + 0.2) cuts.push([t - G.d / 2, t + G.d / 2]); }); });
+      var SG = faceSegs(D.L, cuts);
+      SG.forEach(function(s, k){
+        var key = 'd' + uidF + (sd > 0 ? 'A' : 'B') + (SG.length > 1 ? k : ''), len = s[1] - s[0], tm = (s[0] + s[1]) / 2;
+        var mx = D.a.x + D.ux * tm + D.nx * sd * (D.d / 2 + 0.2), my = D.a.y + D.uy * tm + D.ny * sd * (D.d / 2 + 0.2), out = !pip({x: mx, y: my}, P.pts), off = offZone(mx, my) || out;
+        num++; F.push({key: key, kind: 'd', fi: fi, uid: uidF, side: sd, k: k, t0: s[0], t1: s[1], len: len, h: h, gross: len * h, open: 0, net: off ? 0 : len * h, off: off, out: out, demo: !!f.demo,
+          label: 'M' + num, mat: FM[key] || 'pared_blanco'});
+      });
+    });
+  });
+  return F;
+}
+/* clave de la cara seleccionada: muro partido {t:'wall', i, key} o lado de división {t:'face', key} */
+function selKey(s){ return !s ? null : s.t === 'face' ? s.key : s.t === 'wall' ? (s.key || 'p' + s.i) : null; }
+function faceMatSet(P, key, id){ var m = /^p(\d+)$/.exec(key); if (m){ P.walls[+m[1]] = id; return; } P.faceMat = Object.assign({}, P.faceMat || {}); P.faceMat[key] = id; }
+/* lista para recorrer con Anterior / Siguiente: muros del cuarto (por tramos) y los dos lados de cada división */
+function faceNav(P){ return wallFaces(P).filter(function(f){ return !f.out; }).map(function(f){ return f.kind === 'p' ? (f.split ? {t: 'wall', i: f.i, key: f.key} : {t: 'wall', i: f.i}) : {t: 'face', key: f.key}; }); }
+/* nombre de la división para mostrar: lado de adentro / afuera del espacio más chico (baño, bodega) */
+function faceSideName(P, f){
+  if (f.kind !== 'd') return '';
+  var F2 = P.furn[f.fi], D = divSeg(F2), tm = (f.t0 + f.t1) / 2, bx0 = D.a.x + D.ux * tm, by0 = D.a.y + D.uy * tm, best = [0, 0];
+  [1, -1].forEach(function(sd, j){ var d = 0; for (var s = 0.1; s < 12; s += 0.1){ var x = bx0 + D.nx * sd * (D.d / 2 + s), y = by0 + D.ny * sd * (D.d / 2 + s); if (!pip({x: x, y: y}, P.pts)) break;
+    var hitW = (P.furn || []).some(function(g){ if (g === F2 || g.k !== 'muro' || g.demo) return false; var G = divSeg(g), t = (x - G.a.x) * G.ux + (y - G.a.y) * G.uy, dn = (x - g.x) * G.nx + (y - g.y) * G.ny; return t > -0.05 && t < G.L + 0.05 && Math.abs(dn) < G.d / 2 + 0.05; });
+    if (hitW) break; d = s; } best[j] = d; });
+  var mine = f.side > 0 ? best[0] : best[1], other = f.side > 0 ? best[1] : best[0];
+  return Math.abs(mine - other) < 0.3 ? 'lado ' + (f.side > 0 ? 1 : 2) : mine < other ? 'lado de adentro' : 'lado de afuera';
+}
+function faceByKey(P, key){ var L = wallFaces(P, true); for (var i = 0; i < L.length; i++) if (L[i].key === key) return L[i]; return null; }
+/* punto (x,y) del plano tocado sobre un muro partido o una división → su cara */
+function faceAt(P, s, x, y){
+  if (!s) return null; var L = wallFaces(P);
+  if (s.t === 'wall'){ var e = edgeInfo(P.pts, s.i), t = (x - e.a.x) * e.ux + (y - e.a.y) * e.uy, A = L.filter(function(f){ return f.kind === 'p' && f.i === s.i; }); if (A.length < 2) return null; return A.filter(function(f){ return t >= f.t0 - 0.1 && t <= f.t1 + 0.1; })[0] || A[0]; }
+  if (s.t === 'furn'){ var f = P.furn[s.n]; if (!f || f.k !== 'muro') return null; var D = divSeg(f), sd = ((x - f.x) * D.nx + (y - f.y) * D.ny) >= 0 ? 1 : -1, t2 = (x - D.a.x) * D.ux + (y - D.a.y) * D.uy, uidF = furnUid(f);
+    var B = L.filter(function(g){ return g.kind === 'd' && g.uid === uidF && g.side === sd; }); return B.filter(function(g){ return t2 >= g.t0 - 0.1 && t2 <= g.t1 + 0.1; })[0] || B[0] || null; }
+  return null;
+}
 function quantities(P){
   var n = P.pts.length, q = {area: 0, perim: 0, walls: [], floor: P.floor, ceil: P.ceil, opsArea: 0, cajillo: null};
   if (!P.closed || n < 3) return q;
@@ -1050,6 +1121,7 @@ function quantities(P){
     q.opsArea += od;
     q.walls.push({i: i, len: e.len, gross: gross, open: od, net: zo && zo.off ? 0 : gross - od, off: !!(zo && zo.off), mat: P.walls[i] || 'pared_blanco'});
   }
+  q.faces = wallFaces(P);
   if (P.cs.type === 'cajillo'){
     var ip = offsetPoly(P.pts, P.cs.width);
     if (ip) q.cajillo = {ml: perim(ip), band: q.area - polyArea(ip), inner: polyArea(ip), drop: P.cs.drop};
@@ -1089,11 +1161,14 @@ function materials(P){
   var paintM2 = forro, slatM2 = 0, plateM2 = 0;
   (P.furn || []).forEach(function(f){ // muros divisorios y cejas ya existen: se pintan por las dos caras
     var it = furnOf(f);
-    if (f.k === 'muro') paintM2 += 2 * it.w * (f.h || P.H);
-    else if (f.k === 'ceja') paintM2 += (2 * (f.h || it.h) + it.d) * it.w;
+    if (f.k === 'ceja') paintM2 += (2 * (f.h || it.h) + it.d) * it.w;
   });
   var wpcM2 = 0, microM2 = 0;
-  q.walls.forEach(function(w){ var m = libGet(w.mat) || libGet('pared_blanco'); if (m.sys === 'paint') paintM2 += w.net; else if (m.sys === 'lambrin') slatM2 += w.net; else if (m.sys === 'wpc') wpcM2 += w.net; else if (m.sys === 'micro') microM2 += w.net; else plateM2 += w.net; });
+  var cuadM2 = 0, demoM2 = 0;
+  (q.faces || []).forEach(function(w){ var m = libGet(w.mat) || libGet('pared_blanco'); if (m.sys === 'paint') paintM2 += w.net; else if (m.sys === 'lambrin') slatM2 += w.net; else if (m.sys === 'wpc') wpcM2 += w.net; else if (m.sys === 'micro') microM2 += w.net; else if (m.sys === 'cuad') cuadM2 += w.net; else plateM2 += w.net; });
+  (P.furn || []).forEach(function(f){ if (f.k === 'muro' && f.demo) demoM2 += (f.w || 0) * (f.h || P.H); });
+  if (demoM2 > 0.05) row('Demolición', 'Demoler muro divisorio y retirar escombro', +demoM2.toFixed(1), 'm²', (P.furn || []).filter(function(f){ return f.k === 'muro' && f.demo; }).length + ' muro(s); resanar piso, muros y plafón donde estaba');
+  if (cuadM2 > 0.05) row('Revestimiento', 'Panel cuadriculado (industrial / oficina)', +(cuadM2 * 1.10).toFixed(1), 'm²', cuadM2.toFixed(1) + ' m² + 10% de desperdicio');
   var cm = libGet(P.ceil) || libGet('plafon_blanco'); if (cm.sys === 'paint') paintM2 += plafArea; else if (cm.sys === 'wpc') wpcM2 += area; else slatM2 += area;
   if (paintM2 > 0.05){ var L = paintM2 * 2 / 10; row('Pintura', 'Pintura vinílica, 2 manos', Math.ceil(L), 'litros', paintM2.toFixed(1) + ' m² · ' + (L >= 19 ? Math.ceil(L / 19) + ' cubeta(s) de 19 L' : Math.ceil(L / 3.785) + ' galón(es)')); row('Pintura', 'Sellador vinílico', Math.ceil(paintM2 / 10 / 1), 'litros', 'una mano'); }
   if (slatM2 > 0.05) row('Revestimiento', 'Panel PVC', +(slatM2 * 1.10).toFixed(1), 'm²', slatM2.toFixed(1) + ' m² + 10% de desperdicio');
@@ -2013,6 +2088,15 @@ function genTex(m, N){
       put(i, edge ? mix3(c2, [0, 0, 0], 0.35) : c2, edge ? 0.2 : 0.9, 0.1 + M.v * 0.05);
     }
     nrm = 1;
+  } else if (tex === 'grid'){ // panel cuadriculado: 2 × 2 cuadros por mosaico con perfil (marco) alrededor
+    var lc = hexRGB(m.line || '#1c1c1e'), cells = 2, lw = m.lw || 0.035, wd = m.wood || 0;
+    for (y = 0; y < N; y++) for (x = 0; x < N; x++){ i = y * N + x; u = x / N; v = y / N;
+      var gu = u * cells, gv = v * cells, fu = gu - Math.floor(gu), fv = gv - Math.floor(gv), dE = Math.min(fu, 1 - fu, fv, 1 - fv);
+      var onL = dE < lw / 2, nb = Nz.fbm(u, v, 6, 6, 3), wg = wd ? woodAt(Nz, v, u, 40, Math.floor(gu) * 3 + Math.floor(gv)) : 0.9, lm2 = 1 + (nb - 0.5) * 0.05 + (wg - 0.88) * wd * 1.5;
+      var bev = !onL && dE < lw / 2 + 0.012;
+      put(i, onL ? lc : [base[0] * lm2 * (bev ? 0.9 : 1), base[1] * lm2 * (bev ? 0.9 : 1), base[2] * lm2 * (bev ? 0.9 : 1)], onL ? 1 : bev ? 0.55 : 0.75 + nb * 0.05, onL ? (m.metal ? 0.3 : 0.5) : 0.6);
+    }
+    nrm = 3;
   } else if (tex === 'travertine' || tex === 'concrete'){
     var trav = tex === 'travertine';
     for (y = 0; y < N; y++) for (x = 0; x < N; x++){ i = y * N + x; u = x / N; v = y / N;
@@ -2205,6 +2289,7 @@ function drawPlan(){
   S.furn.forEach(function(f, k){
     var cs = furnCorners(f), it = furnOf(f), sel = UI.sel && UI.sel.k === 'furn' && UI.sel.n === k;
     g.beginPath(); cs.forEach(function(p, j){ var q = w2s(p.x, p.y); j ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
+    if (f.k === 'muro' && f.demo){ g.save(); g.setLineDash([5, 4]); g.strokeStyle = '#c0392b'; g.lineWidth = 1.5; g.stroke(); g.restore(); return; }
     if (f.k === 'muro'){ g.fillStyle = sel ? COL.sol : COL.ink; g.fill(); if (it.w * PV.s > 60){ var cm = w2s(f.x, f.y), ang = -f.r; g.save(); g.translate(cm.x, cm.y); g.rotate(Math.abs(ang) > 1.2 ? -Math.PI / 2 : 0); g.font = '700 11px -apple-system,"Segoe UI",Roboto,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillStyle = COL.ink3; g.fillText(fmt(it.w), 0, -Math.max(4, it.d * PV.s / 2 + 2)); g.restore(); } return; }
     if (f.k === 'ceja'){ g.setLineDash([5, 4]); g.strokeStyle = sel ? COL.sol : COL.ink3; g.lineWidth = sel ? 3 : 1.5; g.stroke(); g.setLineDash([]); return; }
     g.fillStyle = f.k === 'tapete' ? 'rgba(14,138,140,.12)' : '#f7f8f6'; g.fill();
@@ -2684,7 +2769,7 @@ function setLook(real, before){
   // diseño sobre el local real: lo que no se ha cambiado conserva su color real (muros, piso, plafón, puertas, columnas)
   var fb = !real && !!T.real && S.fielBase !== false, anyW = false;
   if (fb) for (var wi = 0; wi < S.pts.length; wi++) if (surfTouched(S, {t: 'wall', i: wi})){ anyW = true; break; }
-  function keepReal(s){ if (!fb || !s) return false; if (s.t === 'op') return true; if (s.t === 'furn') return !anyW; if (s.t === 'wall' || s.t === 'floor' || s.t === 'ceil') return !surfTouched(S, s); return false; }
+  function keepReal(s){ if (!fb || !s) return false; if (s.t === 'op') return true; if (s.t === 'furn') return !anyW; if (s.t === 'face' || s.key) return !surfTouched(S, {t: 'face', key: s.key}); if (s.t === 'wall' || s.t === 'floor' || s.t === 'ceil') return !surfTouched(S, s); return false; }
   T.grp.traverse(function(o){
     var u = o.userData;
     if (u.realMat){ var wantR = real || keepReal(u.surf); if (wantR && !u.isReal){ u.dsgMat = o.material; o.material = u.realMat; u.isReal = true; } else if (!wantR && u.isReal){ o.material = u.dsgMat; u.isReal = false; } }
@@ -3149,6 +3234,7 @@ function rebuild3D(){
   var slab = new THREE.Mesh(slabGeo, sm('#d5dadc')); slab.receiveShadow = true; T.grp.add(slab);
   var gp = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({opacity: 0.16})); gp.rotation.x = -Math.PI / 2; gp.position.set(cx, -0.141, cz); gp.receiveShadow = true; T.grp.add(gp);
   // muros con grosor
+  var WF = wallFaces(S);
   for (i = 0; i < n; i++){
     var e = edgeInfo(S.pts, i), fr = e.flip ? {sx: e.b.x, sy: e.b.y, dx: -e.ux, dy: -e.uy} : {sx: e.a.x, sy: e.a.y, dx: e.ux, dy: e.uy};
     var cA = isConvex(S.pts, i), cB = isConvex(S.pts, (i + 1) % n), x0 = -((e.flip ? cB : cA) ? WT : 0), x1 = e.len + ((e.flip ? cA : cB) ? WT : 0);
@@ -3164,6 +3250,14 @@ function rebuild3D(){
     var realFace = RL ? realM(RL.n === n ? RL.walls[i] : RL.wall, '#e4e1da') : null; if (realFace) wm.userData.realMat = [realFace, sideMat];
     var gr = new THREE.Group(); gr.position.set(fr.sx, 0, fr.sy); gr.rotation.y = Math.atan2(-fr.dy, fr.dx); gr.add(wm);
     var extras = [];
+    // muro partido por divisiones: cada tramo es su propia cara con su acabado
+    WF.filter(function(f){ return f.kind === 'p' && f.i === i && f.split; }).forEach(function(f){
+      var u0 = e.flip ? e.len - f.t1 : f.t0, u1 = e.flip ? e.len - f.t0 : f.t1, s2 = new THREE.Shape(); s2.moveTo(u0, 0); s2.lineTo(u1, 0); s2.lineTo(u1, H); s2.lineTo(u0, H);
+      ops.forEach(function(o){ var u = e.flip ? e.len - o.pos : o.pos; if (u < u0 - 0.01 || u > u1 + 0.01) return; var a0 = Math.max(u0 + 0.002, u - o.w / 2), a1 = Math.min(u1 - 0.002, u + o.w / 2), y0 = Math.max(o.sill, 0.003), y1 = Math.min(o.sill + o.h, H - 0.02);
+        var hp = new THREE.Path(); hp.moveTo(a0, y0); hp.lineTo(a1, y0); hp.lineTo(a1, y1); hp.lineTo(a0, y1); s2.holes.push(hp); });
+      var om = new THREE.Mesh(new THREE.ShapeGeometry(s2), threeMat(f.mat, 'wall')); om.position.z = 0.003; om.receiveShadow = true; tag(om, {t: 'wall', i: i, key: f.key});
+      if (realFace) om.userData.realMat = realFace; gr.add(om); extras.push(om);
+    });
     // rodapié (se interrumpe en las puertas)
     var cuts = ops.filter(function(o){ return o.type === 'puerta'; }).map(function(o){ var u = e.flip ? e.len - o.pos : o.pos; return [u - o.w / 2, u + o.w / 2]; }).sort(function(a, b){ return a[0] - b[0]; });
     var segs = [], cur = 0; cuts.forEach(function(c){ if (c[0] > cur + 0.02) segs.push([cur, c[0]]); cur = Math.max(cur, c[1]); }); if (cur < e.len - 0.02) segs.push([cur, e.len]);
@@ -3316,7 +3410,15 @@ function rebuild3D(){
     }
     fg.traverse(function(o){ if (o.isMesh){ o.userData.surf = {t: 'furn', n: idx}; } });
     if (RL && !f.auto && !STRUCT[f.k] && f.k !== 'objeto') fg.userData.dsgOnly = true; // en el "antes" solo va lo que ya existe
+    if (f.k === 'muro' && f.demo) fg.userData.realOnly = true; // muro que se demuele: solo se ve en el "antes"
     T.grp.add(fg);
+    // caras del muro divisorio (cada lado con su acabado)
+    if (f.k === 'muro' && !f.demo && stageOf(S) === 'diseno') WF.filter(function(w){ return w.kind === 'd' && w.fi === idx; }).forEach(function(w){
+      var D = divSeg(f), tm = (w.t0 + w.t1) / 2, nx = D.nx * w.side, ny = D.ny * w.side, off = D.d / 2 + 0.003;
+      var pg = new THREE.PlaneGeometry(w.len, w.h), uv = pg.attributes.uv; for (var k2 = 0; k2 < uv.count; k2++) uv.setXY(k2, uv.getX(k2) * w.len, uv.getY(k2) * w.h);
+      var pm = new THREE.Mesh(pg, threeMat(w.mat, 'wall')); pm.position.set(D.a.x + D.ux * tm + nx * off, w.h / 2, D.a.y + D.uy * tm + ny * off); pm.rotation.y = Math.atan2(nx, ny); pm.receiveShadow = true;
+      tag(pm, {t: 'face', key: w.key}); if (RL && RL.wall) pm.userData.realMat = realM(RL.wall, '#e4e1da'); T.grp.add(pm);
+    });
   });
   applyHighlight(); applyLook(); T.dirty = true;
 }
@@ -3325,7 +3427,7 @@ function applyHighlight(){
   T.grp.traverse(function(o){
     if (!o.isMesh || !o.userData.surf) return;
     var s = o.userData.surf, sel = UI.sel3, selF = UI.sel && UI.sel.k === 'furn' ? UI.sel : null, on;
-    if (s.t === 'furn') on = !!selF && selF.n === s.n; else on = !!sel && sel.t === s.t && (s.t !== 'wall' || sel.i === s.i);
+    if (s.t === 'furn') on = !!selF && selF.n === s.n; else on = !!sel && sel.t === s.t && (s.t !== 'wall' || (sel.i === s.i && (s.key ? s.key === sel.key : !sel.key))) && (s.t !== 'face' || sel.key === s.key);
     var mt = Array.isArray(o.material) ? o.material[0] : o.material;
     if (s.t === 'furn') return;
     if (mt && mt.emissive && !mt.userData.shared){ mt.emissive.set(on ? 0x0e8a8c : 0x000000); mt.emissiveIntensity = on ? 0.22 : 1; }
@@ -3349,6 +3451,8 @@ function pick(e){
   if (T.objG && T.objG.visible && T.grp.visible) T.objG.children.forEach(function(c){ if (c.visible) objs.push(c); });
   var hit = rc.intersectObjects(objs, false)[0], s = hit ? hit.object.userData.surf : null;
   UI.selObj = null;
+  // en Remodelación: muro partido o muro divisorio → la cara exacta que se tocó
+  if (s && hit && stageOf(S) === 'diseno' && ((s.t === 'wall' && !s.key) || (s.t === 'furn' && S.furn[s.n] && S.furn[s.n].k === 'muro'))){ var fa = faceAt(S, s, hit.point.x, hit.point.z); if (fa) s = fa.kind === 'p' ? {t: 'wall', i: fa.i, key: fa.key} : {t: 'face', key: fa.key}; }
   if (s && s.t === 'lamp'){ UI.lampSel = s.n; UI.sel3 = {t: 'ceil'}; if (UI.sel && UI.sel.k !== 'wall') UI.sel = null; }
   else if (s && s.t === 'op'){ UI.sel = {k: 'op', n: s.n}; UI.sel3 = null; UI.lampSel = null; }
   else if (s && s.t === 'obj'){ UI.selObj = s.id; UI.sel3 = null; if (UI.sel && UI.sel.k !== 'wall') UI.sel = null; }
@@ -4069,7 +4173,8 @@ var FINISH = {
     {id: 'pvc', n: 'Panel PVC', d: 'Duela lisa de PVC. Resiste humedad y no se pinta.', ids: libIds(/^lambrin_/)},
     {id: 'lambrin', n: 'Lambrín', d: 'Varillas tipo madera. Ideal para muro de TV o cabecera.', ids: libIds(/^wpc_/)},
     {id: 'placa', n: 'Placa PVC 1.22 × 2.44', d: 'Hojas tipo mármol o travertino.', ids: libIds(/^pvc_/)},
-    {id: 'micro', n: 'Microcemento', d: 'Acabado continuo tipo cemento.', ids: ['muro_micro']}
+    {id: 'micro', n: 'Microcemento', d: 'Acabado continuo tipo cemento.', ids: ['muro_micro']},
+    {id: 'cuad', n: 'Panel cuadriculado', d: 'Cuadros de 30 cm con perfil. Estilo industrial u oficina.', ids: libIds(/^cuad_/)}
   ],
   plafon: [
     {id: 'liso', n: 'Tablaroca lisa', d: 'Plafón liso y pintado.', ids: ['plafon_blanco', 'plafon_hueso', 'plafon_gris', 'plafon_grafito'], cs: 'liso'},
@@ -4085,7 +4190,9 @@ var FINISH = {
   ]
 };
 function famOf(cat, id){ var L = FINISH[cat], i; for (i = 0; i < L.length; i++) if (L[i].ids.indexOf(id) >= 0 && (cat !== 'plafon' || !L[i].cs || L[i].id === 'pvc' || L[i].id === 'lambrin' || L[i].cs === S.cs.type)) return L[i]; return L[0]; }
+function faceTitle(f){ return f.kind === 'p' ? 'Muro ' + f.label.slice(1) : 'Muro ' + f.label.slice(1) + ' · división, ' + faceSideName(S, f); }
 function surfState(s3){
+  if ((s3.t === 'wall' && s3.key) || s3.t === 'face'){ var fc = faceByKey(S, s3.key); if (fc) return {cat: 'muro', cur: fc.mat, act: 'matwall', face: fc, title: faceTitle(fc) + '<small>' + fmt(fc.len) + ' m × ' + fmt(fc.h) + ' m</small>'}; }
   if (s3.t === 'wall') return {cat: 'muro', cur: S.walls[s3.i] || 'pared_blanco', act: 'matwall', title: 'Muro ' + (s3.i + 1) + '<small>' + fmt(edgeInfo(S.pts, s3.i).len) + ' m × ' + fmt(S.H) + ' m</small>'};
   if (s3.t === 'floor') return {cat: 'piso', cur: S.floor, act: 'matfloor', title: 'Piso<small>' + fmt(quantities(S).area) + ' m²</small>'};
   return {cat: 'plafon', cur: S.ceil || 'plafon_blanco', act: 'matceil', title: 'Plafón<small>' + fmt(quantities(S).area) + ' m²</small>'};
@@ -4097,13 +4204,19 @@ function finishPicker(s3){
     return '<button class="fin' + (F === fam ? ' on' : '') + '" data-act="fin" data-cat="' + st.cat + '" data-f="' + F.id + '">' + swImg(m) + '<span><b>' + F.n + '</b><em>' + F.d + '</em></span></button>';
   }).join('') + '</div>';
   if (fam.ids.length > 1) h += '<p class="lab gap12">Color</p><div class="sw-grid">' + fam.ids.map(function(id){ var m = libGet(id); return '<button class="sw' + (id === st.cur ? ' on' : '') + '" data-act="' + st.act + '" data-id="' + id + '">' + swImg(m) + esc(m.n.replace(/^(Panel PVC|Lambrín|Placa PVC|Plafón|Porcelanato) /, '').replace(/ \d+×\d+$/, '')) + '</button>'; }).join('') + '</div>';
-  if (s3.t === 'wall') h += '<div class="row gap12"><button class="btn" data-act="prevwall">← Anterior</button><button class="btn" data-act="nextwall">Siguiente →</button></div><div class="row gap8"><button class="btn" data-act="matallwalls">Poner esto en todos los muros</button></div>';
+  if (s3.t === 'wall' || s3.t === 'face') h += '<div class="row gap12"><button class="btn" data-act="prevwall">← Anterior</button><button class="btn" data-act="nextwall">Siguiente →</button></div><div class="row gap8"><button class="btn" data-act="matallwalls">Poner esto en todos los muros</button></div>';
+  if (s3.t === 'face' && st.face){ var dv = S.furn[st.face.fi];
+    if (dv) h += '<div class="row gap12"><button class="btn" data-act="faceedit" data-n="' + st.face.fi + '">Mover o cambiar medidas</button><button class="btn d" data-act="demo" data-n="' + st.face.fi + '">' + (dv.auto ? 'Demoler este muro' : 'Quitar este muro') + '</button></div><p class="note gap8">' + (dv.auto ? 'Al demolerlo se cotiza la demolición y deja de verse en el diseño; en el "antes" sigue apareciendo.' : 'Es un muro nuevo: se quita del diseño y del material.') + '</p>'; }
   return sec(st.title, h);
 }
 function finishSummary(){
   var FB = T.real && T.meshG && S.fielBase !== false, RLc = T.real || {};
   function asIs(s, hex){ return FB && !surfTouched(S, s) ? {img: '<i class="mini" style="display:inline-block;width:34px;height:34px;border-radius:8px;background:' + (hex || '#ddd') + '"></i>', txt: 'Como está en el local'} : null; }
-  var rows = S.pts.map(function(p, i){ var id = S.walls[i] || 'pared_blanco', F = famOf('muro', id), ai = asIs({t: 'wall', i: i}, RLc.n === S.pts.length ? RLc.walls[i] : RLc.wall); return '<button class="fsum" data-act="sel" data-t="wall" data-i="' + i + '">' + (ai ? ai.img : swImg(libGet(id), 'mini')) + '<span><b>Muro ' + (i + 1) + '</b> · ' + fmt(edgeInfo(S.pts, i).len) + ' m</span><em>' + (ai ? ai.txt : F.n + (F.ids.length > 1 ? ' · ' + esc(libGet(id).n.replace(/^(Panel PVC|Lambrín|Placa PVC) /, '')) : '')) + '</em></button>'; });
+  var rows = wallFaces(S).filter(function(f){ return !f.out; }).map(function(f){ var id = f.mat, F = famOf('muro', id), sv = f.kind === 'p' ? (f.split ? {t: 'wall', i: f.i, key: f.key} : {t: 'wall', i: f.i}) : {t: 'face', key: f.key};
+    var ai = asIs(sv, f.kind === 'p' && RLc.n === S.pts.length ? RLc.walls[f.i] : RLc.wall);
+    return '<button class="fsum" data-act="sel" data-t="' + sv.t + '"' + (sv.t === 'wall' ? ' data-i="' + f.i + '"' : '') + (sv.key ? ' data-key="' + sv.key + '"' : '') + '>' + (ai ? ai.img : swImg(libGet(id), 'mini')) + '<span><b>Muro ' + f.label.slice(1) + '</b> · ' + fmt(f.len) + ' m' + (f.kind === 'd' ? ' · división, ' + faceSideName(S, f) : '') + '</span><em>' + (ai ? ai.txt : F.n + (F.ids.length > 1 ? ' · ' + esc(libGet(id).n.replace(/^(Panel PVC|Lambrín|Placa PVC|Cuadriculado) /, '')) : '')) + '</em></button>'; });
+  var dem = (S.furn || []).map(function(f, j){ return f.k === 'muro' && f.demo ? '<div class="row gap8" style="align-items:center"><span style="flex:1;font-size:13px">Muro divisorio de ' + fmt(f.w) + ' m · se demuele</span><button class="btn" data-act="undemo" data-n="' + j + '">Volver a poner</button></div>' : ''; }).join('');
+  if (dem) rows.push('<p class="lab gap12">Muros que se demuelen</p>' + dem);
   var ac = asIs({t: 'ceil'}, RLc.ceil), af = asIs({t: 'floor'}, RLc.floor);
   rows.push('<button class="fsum" data-act="sel" data-t="ceil">' + (ac ? ac.img : swImg(libGet(S.ceil || 'plafon_blanco'), 'mini')) + '<span><b>Plafón</b></span><em>' + (ac ? ac.txt : famOf('plafon', S.ceil || 'plafon_blanco').n) + '</em></button>');
   rows.push('<button class="fsum" data-act="sel" data-t="floor">' + (af ? af.img : swImg(libGet(S.floor), 'mini')) + '<span><b>Piso</b></span><em>' + (af ? af.txt : esc(libGet(S.floor).n)) + '</em></button>');
@@ -4114,7 +4227,7 @@ function finApply(cat, fid){
   var F = FINISH[cat].filter(function(x){ return x.id === fid; })[0]; if (!F) return;
   var st = surfState(UI.sel3 || {t: cat === 'muro' ? 'wall' : cat === 'piso' ? 'floor' : 'ceil', i: 0}), id = F.ids.indexOf(st.cur) >= 0 ? st.cur : F.ids[0];
   checkpoint(); S.designed = true; touchSurf(S, cat === 'muro' ? UI.sel3 : {t: cat === 'piso' ? 'floor' : 'ceil'});
-  if (cat === 'muro' && UI.sel3 && UI.sel3.t === 'wall') S.walls[UI.sel3.i] = id;
+  if (cat === 'muro' && UI.sel3 && (UI.sel3.t === 'wall' || UI.sel3.t === 'face')) faceMatSet(S, selKey(UI.sel3), id);
   else if (cat === 'piso') S.floor = id;
   else if (cat === 'plafon'){ S.ceil = id; if (F.cs){ S.cs.type = F.cs; if (F.cs === 'cajillo'){ S.cs.led = true; if (!offsetPoly(S.pts, S.cs.width)) toast('El cuarto es muy chico para esa ceja'); } } }
   changed();
@@ -4139,7 +4252,7 @@ function planSVG(){
     else { var rr = op.w * sc, cross = e.ux * e.ny - e.uy * e.nx; o += '<line x1="' + A.x.toFixed(1) + '" y1="' + A.y.toFixed(1) + '" x2="' + (A.x + e.nx * rr).toFixed(1) + '" y2="' + (A.y + e.ny * rr).toFixed(1) + '" stroke="#9a5b1e" stroke-width="1.6"/><path d="M' + (A.x + e.nx * rr).toFixed(1) + ' ' + (A.y + e.ny * rr).toFixed(1) + ' A' + rr.toFixed(1) + ' ' + rr.toFixed(1) + ' 0 0 ' + (cross > 0 ? 0 : 1) + ' ' + B.x.toFixed(1) + ' ' + B.y.toFixed(1) + '" fill="none" stroke="#9a5b1e" stroke-width="1"/>'; }
   });
   S.furn.forEach(function(f){
-    if (f.k === 'muro'){ o += '<path d="' + path(furnCorners(f)) + '" fill="#0f2230"/>'; return; }
+    if (f.k === 'muro'){ o += f.demo ? '<path d="' + path(furnCorners(f)) + '" fill="none" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="3 2"/>' : '<path d="' + path(furnCorners(f)) + '" fill="#0f2230"/>'; return; }
     if (f.k === 'ceja'){ o += '<path d="' + path(furnCorners(f)) + '" fill="none" stroke="#2c4a5f" stroke-width="1.2" stroke-dasharray="4 3"/>'; return; }
     o += '<path d="' + path(furnCorners(f)) + '" fill="' + (f.k === 'tapete' ? '#e3f1f1' : '#fafbfa') + '" stroke="#7b8d99" stroke-width="1.2"/>'; var c = {x: X(f.x), y: Y(f.y)}; o += '<text x="' + c.x.toFixed(1) + '" y="' + (c.y + 3).toFixed(1) + '" text-anchor="middle" font-size="9" fill="#2c4a5f">' + esc(furnOf(f).n) + '</text>'; });
   for (i = 0; i < n; i++){
@@ -4147,8 +4260,11 @@ function planSVG(){
     var ang = Math.atan2(byy - ay, bxx - ax) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
     o += '<g stroke="#5c7080" stroke-width="0.9"><line x1="' + X(ee.a.x - ee.nx * (WT + 0.05)).toFixed(1) + '" y1="' + Y(ee.a.y - ee.ny * (WT + 0.05)).toFixed(1) + '" x2="' + ax.toFixed(1) + '" y2="' + ay.toFixed(1) + '"/><line x1="' + X(ee.b.x - ee.nx * (WT + 0.05)).toFixed(1) + '" y1="' + Y(ee.b.y - ee.ny * (WT + 0.05)).toFixed(1) + '" x2="' + bxx.toFixed(1) + '" y2="' + byy.toFixed(1) + '"/><line x1="' + ax.toFixed(1) + '" y1="' + ay.toFixed(1) + '" x2="' + bxx.toFixed(1) + '" y2="' + byy.toFixed(1) + '"/></g>';
     o += '<text transform="translate(' + ((ax + bxx) / 2).toFixed(1) + ' ' + ((ay + byy) / 2).toFixed(1) + ') rotate(' + ang.toFixed(1) + ')" text-anchor="middle" dy="-4" font-size="12" font-weight="700" fill="#0f2230" paint-order="stroke" stroke="#fff" stroke-width="4">' + fmt(ee.len) + '</text>';
-    o += '<text x="' + (X(ee.mx) + ee.nx * 16).toFixed(1) + '" y="' + (Y(ee.my) + ee.ny * 16 + 3).toFixed(1) + '" text-anchor="middle" font-size="10" font-weight="700" fill="#0e8a8c">M' + (i + 1) + '</text>';
   }
+  wallFaces(S).forEach(function(fc){ if (fc.out) return; var px, py, nx, ny;
+    if (fc.kind === 'p'){ var e9 = edgeInfo(S.pts, fc.i), t9 = (fc.t0 + fc.t1) / 2; px = e9.a.x + e9.ux * t9; py = e9.a.y + e9.uy * t9; nx = e9.nx; ny = e9.ny; }
+    else { var D9 = divSeg(S.furn[fc.fi]), t8 = (fc.t0 + fc.t1) / 2; nx = D9.nx * fc.side; ny = D9.ny * fc.side; px = D9.a.x + D9.ux * t8 + nx * D9.d / 2; py = D9.a.y + D9.uy * t8 + ny * D9.d / 2; }
+    o += '<text x="' + (X(px) + nx * 14).toFixed(1) + '" y="' + (Y(py) + ny * 14 + 3).toFixed(1) + '" text-anchor="middle" font-size="' + (fc.kind === 'p' ? 10 : 9) + '" font-weight="700" fill="#0e8a8c" paint-order="stroke" stroke="#fff" stroke-width="3">' + fc.label + '</text>'; });
   var ci = findInside(S.pts);
   o += '<text x="' + X(ci.x).toFixed(1) + '" y="' + Y(ci.y).toFixed(1) + '" text-anchor="middle" font-size="22" font-weight="800" fill="#0f2230" opacity=".22">' + fmt(polyArea(S.pts), 1) + ' m²</text>';
   // cuadro de datos
@@ -4199,7 +4315,8 @@ function renderDoc(){
     h += '<h3>Propuesta · acabados</h3><table><thead><tr><th>Superficie</th><th class="l" style="text-align:left">Acabado</th><th></th><th>m²</th></tr></thead><tbody>';
     h += '<tr><td>Piso</td><td class="l">' + esc(mn(q.floor)) + '</td><td></td><td>' + fmt(q.area) + '</td></tr>'; add(q.floor, q.area);
     h += '<tr><td>Plafón</td><td class="l">' + esc(mn(q.ceil)) + (q.cajillo ? ' · cajillo ' + fmt(q.cajillo.ml) + ' ml' : '') + '</td><td></td><td>' + fmt(q.area) + '</td></tr>'; add(q.ceil, q.area);
-    q.walls.forEach(function(w){ h += '<tr><td>Muro ' + (w.i + 1) + '</td><td class="l">' + esc(mn(w.mat)) + '</td><td></td><td>' + fmt(w.net) + '</td></tr>'; add(w.mat, w.net); });
+    (q.faces || []).forEach(function(w){ if (w.out) return; h += '<tr><td>Muro ' + w.label.slice(1) + (w.kind === 'd' ? ' <small>(división, ' + esc(faceSideName(S, w)) + ')</small>' : '') + '</td><td class="l">' + esc(mn(w.mat)) + (w.off ? ' · no entra' : '') + '</td><td></td><td>' + fmt(w.net) + '</td></tr>'; add(w.mat, w.net); });
+    (S.furn || []).forEach(function(f){ if (f.k === 'muro' && f.demo) h += '<tr><td>Muro divisorio</td><td class="l">Se demuele</td><td></td><td>' + fmt((f.w || 0) * (f.h || S.H)) + '</td></tr>'; });
     h += '</tbody></table><h3>Total por acabado</h3><table><tbody>';
     Object.keys(byMat).forEach(function(id){ h += '<tr><td>' + esc(mn(id)) + '</td><td></td><td></td><td>' + fmt(byMat[id]) + ' m²</td></tr>'; });
     h += '</tbody></table>';
@@ -4216,7 +4333,8 @@ function renderDoc(){
 }
 function summaryText(){
   var q = quantities(S), t = 'CLC STUDIO · ' + S.name + '\nSuperficie: ' + fmt(q.area) + ' m² · Perímetro: ' + fmt(q.perim) + ' ml · Altura: ' + fmt(S.H) + ' m\n';
-  q.walls.forEach(function(w){ t += 'Muro ' + (w.i + 1) + ': ' + fmt(w.len) + ' m · ' + mn(w.mat) + ' · ' + fmt(w.net) + ' m² netos\n'; });
+  (q.faces || []).forEach(function(w){ if (!w.out) t += 'Muro ' + w.label.slice(1) + (w.kind === 'd' ? ' (división, ' + faceSideName(S, w) + ')' : '') + ': ' + fmt(w.len) + ' m · ' + mn(w.mat) + ' · ' + fmt(w.net) + ' m² netos\n'; });
+  (S.furn || []).forEach(function(f){ if (f.k === 'muro' && f.demo) t += 'Muro divisorio de ' + fmt(f.w) + ' m: se demuele\n'; });
   t += 'Piso: ' + mn(q.floor) + ' · Plafón: ' + mn(q.ceil) + (q.cajillo ? ' con cajillo (' + fmt(q.cajillo.ml) + ' ml)' : ' liso');
   S.ops.forEach(function(o){ t += '\n' + (o.type === 'ventana' ? 'Ventana' : 'Puerta') + ' M' + (o.wall + 1) + ': ' + fmt(o.w) + ' × ' + fmt(o.h); });
   S.furn.forEach(function(f){ t += '\nMueble: ' + furnOf(f).n; });
@@ -4751,13 +4869,17 @@ function onSideClick(e){
   var a = b.dataset.act, id = b.dataset.id;
   if (onDesignClick(a, b)) return;
   if (/^(mat|cs$|style$|furnish$)/.test(a)){ S.designed = true; } // a partir de aquí ya hay propuesta de remodelación
-  if (a === 'matwall'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); touchSurf(S, UI.sel3); S.walls[UI.sel3.i] = id; changed(); } }
+  if (a === 'matwall'){ if (UI.sel3 && (UI.sel3.t === 'wall' || UI.sel3.t === 'face')){ checkpoint(); touchSurf(S, UI.sel3); faceMatSet(S, selKey(UI.sel3), id); changed(); } }
   else if (a === 'matfloor'){ checkpoint(); touchSurf(S, {t: 'floor'}); S.floor = id; changed(); }
   else if (a === 'matceil'){ checkpoint(); touchSurf(S, {t: 'ceil'}); S.ceil = id; changed(); }
-  else if (a === 'matallwalls'){ if (UI.sel3 && UI.sel3.t === 'wall'){ checkpoint(); var cur = S.walls[UI.sel3.i] || 'pared_blanco'; S.walls = S.pts.map(function(){ return cur; }); changed(); toast('Aplicado a todos los muros'); } }
+  else if (a === 'matallwalls'){ if (UI.sel3 && (UI.sel3.t === 'wall' || UI.sel3.t === 'face')){ checkpoint(); var fc0 = faceByKey(S, selKey(UI.sel3)), cur = (fc0 && fc0.mat) || 'pared_blanco'; S.walls = S.pts.map(function(){ return cur; }); S.faceMat = {}; S.touch = S.touch || {};
+    wallFaces(S).forEach(function(f){ if (f.kind === 'd') S.faceMat[f.key] = cur; S.touch[f.split || f.kind === 'd' ? f.key : 'w' + f.i] = 1; }); changed(); toast('Aplicado a todos los muros'); } }
   else if (a === 'sel0'){ UI.sel3 = null; applyHighlight(); renderSide(); }
-  else if (a === 'sel'){ if (T.meshG && meshModeNow() === 'scan'){ T.meshMode = 'model'; applyMeshMode(); } UI.sel = null; UI.sel3 = b.dataset.t === 'wall' ? {t: 'wall', i: parseInt(b.dataset.i, 10) || 0} : {t: b.dataset.t}; applyHighlight(); renderSide(); }
-  else if (a === 'prevwall' || a === 'nextwall'){ var n = S.pts.length, i2 = UI.sel3.i + (a === 'nextwall' ? 1 : n - 1); UI.sel3 = {t: 'wall', i: i2 % n}; applyHighlight(); renderSide(); }
+  else if (a === 'sel'){ if (T.meshG && meshModeNow() === 'scan'){ T.meshMode = 'model'; applyMeshMode(); } UI.sel = null; var dk = b.dataset.key; UI.sel3 = b.dataset.t === 'wall' ? {t: 'wall', i: parseInt(b.dataset.i, 10) || 0} : b.dataset.t === 'face' ? {t: 'face', key: dk} : {t: b.dataset.t}; if (dk && UI.sel3.t === 'wall') UI.sel3.key = dk; applyHighlight(); renderSide(); }
+  else if (a === 'prevwall' || a === 'nextwall'){ var NV = faceNav(S), ck = selKey(UI.sel3), ix = 0; NV.forEach(function(v, j){ if (selKey(v) === ck) ix = j; }); if (NV.length){ UI.sel3 = NV[(ix + (a === 'nextwall' ? 1 : NV.length - 1)) % NV.length]; } applyHighlight(); renderSide(); }
+  else if (a === 'faceedit'){ UI.sel = {k: 'furn', n: parseInt(b.dataset.n, 10)}; UI.sel3 = null; applyHighlight(); renderSide(); }
+  else if (a === 'demo'){ var dn = parseInt(b.dataset.n, 10), dw = S.furn[dn]; if (dw && dw.k === 'muro'){ checkpoint(); S.designed = true; if (dw.auto){ dw.demo = 1; toast('Muro marcado para demoler'); } else { S.furn.splice(dn, 1); toast('Muro quitado'); } UI.sel = null; UI.sel3 = null; changed(); } }
+  else if (a === 'undemo'){ var un = S.furn[parseInt(b.dataset.n, 10)]; if (un){ checkpoint(); delete un.demo; changed(); toast('El muro se queda'); } }
   else if (a === 'cs'){ checkpoint(); S.cs.type = b.dataset.v; if (S.cs.type === 'cajillo' && !offsetPoly(S.pts, S.cs.width)) toast('El cuarto es muy chico para esa ceja'); changed(); }
   else if (a === 'addfurn') addFurn(b.dataset.k);
   else if (a === 'fcanal'){ var fc = UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]; if (fc && fc.k === 'muro'){ checkpoint(); fc.canal = +b.dataset.v; fc.d = canalT(fc.canal); changed(); toast('Muro de ' + Math.round(fc.d * 100) + ' cm (canal ' + canalN(fc.canal) + ')'); } }
