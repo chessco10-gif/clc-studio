@@ -283,6 +283,9 @@ html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}i
 .mvar{display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px;border:1px solid var(--galv2);border-radius:11px;background:#fff;font:inherit;color:inherit}
 .mvar b{font-size:14px}.mvar span{font-size:12px;opacity:.75}.mvar em{font-style:normal;font-size:11.5px;color:var(--mare,#0e8a8c)}
 .mvar.on{border-color:var(--mare,#0e8a8c);box-shadow:0 0 0 2px rgba(14,138,140,.25)}
+.mvar em.ext{color:#b8611a}.mvar em.clc{color:#2f8a4a}
+.extbox{margin-top:12px;padding:10px 12px;border-radius:11px;background:#fff4e8;border:1px solid #f0c9a0;font-size:12.5px;line-height:1.4;color:#6b3d12}
+.extbox b{display:block;font-size:13px;margin-bottom:2px}.extbox.ok{background:#eef8f0;border-color:#b9dfc3;color:#22603a}
 .zrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;margin-top:6px;border:1px solid var(--galv2);border-radius:10px;background:#fff}
 .zrow>input{flex:1;min-width:0;padding:7px 8px;border:1px solid var(--galv);border-radius:8px;font-size:15px}
 .zrow>span{font-size:13px;opacity:.7}
@@ -612,10 +615,10 @@ var FURN = [
 ];
 /* ---------- muebles a la medida CLC (clóset, centro de entretenimiento, cocina, alacena, baño, taller, almacenamiento) ---------- */
 var MODT = {
-  closet: {n: 'Clóset', d: 0.6, max: 8, q: {mat: 'tablero', canal: 4, p: 2, ropa: 'mitad', cajN: 4, zapP: 12, largo: 0, pue: 'abatibles', led: 1, ledPos: ['repisas', 'barra'], ledCol: 'calido'}},
+  closet: {n: 'Clóset', d: 0.6, max: 8, q: {mat: 'tablaroca', canal: 4, p: 2, ropa: 'mitad', cajN: 0, zapP: 15, largo: 1, pue: 'sin', led: 1, ledPos: ['repisas', 'barra'], ledCol: 'calido'}},
   ent: {n: 'Centro de entretenimiento', d: 0.45, max: 3.6, q: {tv: 65, lat: 1, panel: 'lambrin', led: 1}},
   cocina: {n: 'Cocina', d: 0.6, max: 6, q: {est: 1, tar: 1, ref: 1, alto: 1, caj: 1}},
-  alacena: {n: 'Alacena', d: 0.45, max: 2.4, q: {mat: 'tablero', canal: 4, cajN: 0, ns: 6, pue: 'abatibles', led: 0}},
+  alacena: {n: 'Alacena', d: 0.45, max: 2.4, q: {mat: 'tablaroca', canal: 4, cajN: 0, ns: 6, pue: 'sin', led: 0}},
   bano: {n: 'Mueble de baño', d: 0.5, max: 2.0, q: {lav: 1, esp: 1, alto: 0}},
   taller: {n: 'Taller', d: 0.7, max: 4, q: {peg: 1, rep: 1}},
   almacen: {n: 'Almacenamiento', d: 0.45, max: 8, q: {mat: 'tablaroca', canal: 4, cajN: 0, ns: 5, pue: 'sin', led: 0}}
@@ -686,12 +689,13 @@ function newMod(P, wi, mt){
 }
 /* diseños opcionales por tipo de mueble: cambian la entrevista completa y se rearma a la medida */
 var MODVAR = {
-  closet: [['Más colgado', 'Ropa colgada, colgado largo para vestidos y abrigos', {ropa: 'colg', cajN: 4, zapP: 0, largo: 1}],
+  closet: [['Todo CLC', 'Tablaroca abierto: colgado, repisas y zapatera, sin puertas ni cajones', {mat: 'tablaroca', ropa: 'mitad', cajN: 0, zapP: 15, largo: 1, pue: 'sin'}],
+    ['Más colgado', 'Ropa colgada, colgado largo para vestidos y abrigos', {ropa: 'colg', cajN: 4, zapP: 0, largo: 1}],
     ['Mitad y mitad', 'Colgado, repisas, cajones y zapatera', {ropa: 'mitad', cajN: 4, zapP: 15, largo: 0}],
     ['Más cajones', 'Ropa doblada: muchos cajones y repisas', {ropa: 'dobl', cajN: 12, zapP: 15, largo: 0}],
     ['Vestidor abierto con luz', 'Sin puertas, LED en repisas, costados y barra', {ropa: 'mitad', cajN: 8, zapP: 30, largo: 1, pue: 'sin', led: 1, ledPos: ['repisas', 'vertical', 'barra']}, 'nogal']],
   almacen: [['Solo entrepaños', 'Abierto, entrepaños parejos', {cajN: 0, ns: 5, pue: 'sin', led: 0}], ['Con cajones abajo', 'Cajones abajo y entrepaños arriba', {cajN: 8, ns: 4, pue: 'sin'}], ['Cerrado con puertas', 'Puertas abatibles en todo', {cajN: 0, ns: 5, pue: 'abatibles'}], ['Exhibidor con luz', 'Abierto, LED en entrepaños y costados', {cajN: 0, ns: 4, pue: 'sin', led: 1, ledPos: ['repisas', 'vertical']}]],
-  alacena: [['Despensa abierta', 'Entrepaños a la vista', {cajN: 0, ns: 6, pue: 'sin'}], ['Con cajones', 'Cajones abajo y puertas', {cajN: 4, ns: 5, pue: 'abatibles'}], ['Cerrada', 'Puertas en toda la alacena', {cajN: 0, ns: 6, pue: 'abatibles'}]],
+  alacena: [['Despensa abierta', 'Tablaroca con entrepaños a la vista: todo CLC', {mat: 'tablaroca', cajN: 0, ns: 6, pue: 'sin'}], ['Despensa de melamina', 'Melamina con entrepaños a la vista', {mat: 'tablero', cajN: 0, ns: 6, pue: 'sin'}], ['Con cajones', 'Cajones abajo y puertas', {cajN: 4, ns: 5, pue: 'abatibles'}], ['Cerrada', 'Puertas en toda la alacena', {cajN: 0, ns: 6, pue: 'abatibles'}]],
   ent: [['Minimal', 'Panel liso, sin repisas', {lat: 0, panel: 'liso', led: 0}], ['Lambrín con repisas', 'Panel de lambrín, repisas a los lados y LED', {lat: 1, panel: 'lambrin', led: 1}], ['Flotante con LED', 'Lambrín y luz detrás de la pantalla', {lat: 0, panel: 'lambrin', led: 1}]],
   cocina: [['Completa', 'Refri, tarja, estufa y gabinetes arriba', {ref: 1, tar: 1, est: 1, alto: 1, caj: 1}], ['Sin gabinetes arriba', 'Más despejada', {alto: 0}], ['Más cajones', 'Dos módulos de cajones', {caj: 2, alto: 1}]],
   bano: [['Sencillo', 'Un lavabo y espejo con luz', {lav: 1, esp: 1, alto: 0}], ['Doble lavabo', 'Dos lavabos', {lav: 2, esp: 1}], ['Con gabinete arriba', 'Más guardado', {lav: 1, alto: 1}]],
@@ -720,6 +724,23 @@ function modArea(f){ // m² de tablero aproximados (cuerpo, repisas, frentes) �
   else a = (n + 1) * h * d + 2 * W * d + W * h + (f.q && f.q.pue !== 'sin' ? W * h : 0) + n * 4 * (W / Math.max(1, n)) * d;
   return {m2: Math.round(a * 10) / 10, hojas: Math.ceil(a * 1.15 / 2.9768)};
 }
+/* CLC no fabrica puertas, cajones ni melamina: esas partes van con proveedor externo (cotización aparte) */
+var MOD_EXT_ALL = {cocina: 1, ent: 1, bano: 1, taller: 1}; // su cuerpo es de melamina
+function modExt(f){
+  var q = f.q || {}, M = f.mods || [], tb = /^(closet|alacena|almacen)$/.test(f.mt), r = {mel: 0, melM2: 0, pue: 0, pueT: q.pue === 'corredizas' ? 'corredizas' : 'abatibles', caj: 0};
+  if (!(tb && q.mat === 'tablaroca')){ var a = modArea(f); r.mel = a.hojas; r.melM2 = a.m2; }
+  function hojas(m){ return m.w > 0.6 ? 2 : 1; }
+  M.forEach(function(m){
+    if (m.t === 'cajones') r.caj += m.nc || 4;
+    if (tb){ if ((q.pue && q.pue !== 'sin') || m.t === 'puertas') r.pue += hojas(m); }
+    else if (/^(puertas|alacena|lavabo|tarja)$/.test(m.t)) r.pue += hojas(m);
+    if (f.mt === 'cocina' && q.alto && !/refri/.test(m.t)) r.pue += hojas(m); // gabinetes de arriba
+  });
+  if (f.mt === 'bano' && q.alto) r.pue += Math.max(1, Math.round(f.w / 0.5));
+  r.any = !!(r.mel || r.pue || r.caj);
+  return r;
+}
+function modExtText(r){ var L = []; if (r.mel) L.push('melamina (' + r.mel + (r.mel > 1 ? ' hojas)' : ' hoja)')); if (r.pue) L.push(r.pue + ' puerta' + (r.pue > 1 ? 's' : '')); if (r.caj) L.push(r.caj + (r.caj > 1 ? ' cajones' : ' cajón')); return L.join(', '); }
 var NOOVER = {tapete: 1, cuadro: 1, cortina: 1, trabe: 1, ceja: 1, muro: 1};
 var STRUCT = {columna: 1, trabe: 1, muro: 1, ceja: 1}; // partes del cuarto (no son muebles)
 var WALLY = {mod: 1, columna: 1, trabe: 1, sofa: 1, cama: 1, ropero: 1, tv: 1, escritorio: 1, librero: 1, buro: 1, cuadro: 1, cortina: 1};
@@ -1088,7 +1109,10 @@ function materials(P){
   var pi = partInfo(P); if (pi) row('Plafón', 'Plafón parcial (cierre vertical)', +pi.cut.reduce(function(a, s){ return a + Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y); }, 0).toFixed(1), 'ml', 'plafón ' + fmt0(polyArea(pi.A)) + ' m², losa a la vista ' + fmt0(polyArea(pi.B)) + ' m²');
   (P.furn || []).forEach(function(f){ if (f.k !== 'mod') return; var ma = modArea(f), nmf = (f.label || 'Mueble') + ' ' + fmt0(f.w) + ' × ' + fmt0(f.h) + ' m';
     if (ma.tabla){ row('Muebles a la medida', nmf + ': tablaroca', ma.hojas, 'hojas', fmt0(ma.m2) + ' m², muros de ' + Math.round(ma.td * 100) + ' cm'); row('Muebles a la medida', nmf + ': canal y poste de ' + canalN(ma.canal), Math.ceil(ma.canalMl * 1.05 / STOCK), 'piezas', fmt0(ma.canalMl) + ' ml'); row('Muebles a la medida', nmf + ': esquinero', Math.ceil(ma.esq * 1.05 / STOCK), 'piezas', fmt0(ma.esq) + ' ml'); }
-    else row('Muebles a la medida', nmf, ma.hojas, 'hojas', fmt0(ma.m2) + ' m² de tablero, ' + (f.mods || []).length + ' módulos'); });
+    var ex = modExt(f), EX = 'Proveedor externo';
+    if (ex.mel) row(EX, nmf + ': cuerpo de melamina 18 mm', ex.mel, 'hojas', fmt0(ex.melM2) + ' m², ' + (f.mods || []).length + ' módulos');
+    if (ex.pue) row(EX, nmf + ': puertas ' + ex.pueT, ex.pue, 'pzas', 'hojas de puerta con herrajes');
+    if (ex.caj) row(EX, nmf + ': cajones con correderas', ex.caj, 'pzas'); });
   // muros nuevos de tablaroca, separados por canal: canal arriba y abajo, poste cada 61 cm
   var MW = {}; (P.furn || []).forEach(function(f){ if (f.k !== 'muro' || f.auto) return; var c = f.canal || canalOfD(f.d || 0.09), L = f.w || 2, h = f.h || P.H, m = MW[c] = MW[c] || {a: 0, can: 0, pos: 0, n: 0}; m.a += L * h; m.can += 2 * L; m.pos += (Math.ceil(L / 0.61) + 1) * Math.ceil(h / STOCK); m.n++; });
   Object.keys(MW).forEach(function(c){ var m = MW[c], tag = 'muro de ' + Math.round(canalT(c) * 100) + ' cm (canal ' + canalN(c) + ')'; row('Muros nuevos', 'Tablaroca 2 caras, ' + tag, Math.ceil(m.a * 2 * 1.1 / SHEET), 'hojas', fmt0(m.a) + ' m² de muro, ' + m.n + ' muro' + (m.n > 1 ? 's' : '')); row('Muros nuevos', 'Canal ' + canalN(c) + ' de 3.05 m', Math.ceil(m.can * 1.05 / STOCK), 'piezas', fmt0(m.can) + ' ml'); row('Muros nuevos', 'Poste ' + canalN(c) + ' de 3.05 m', m.pos, 'piezas', 'uno cada 61 cm'); });
@@ -4209,23 +4233,23 @@ function surfChooser(s3){
 /* ---------- diseñador de muebles a la medida ---------- */
 var MODLEDP = [['repisas', 'Bajo cada repisa'], ['vertical', 'Tiras en los costados'], ['arriba', 'Arriba, bañando el fondo'], ['barra', 'En la barra de colgar'], ['zoclo', 'Abajo, luz al piso']];
 function modNs(f, i){ var m = f.mods[i]; if (m.ns != null) return m.ns; var top = f.h - modTD(f), y0 = f.q && f.q.mat === 'tablaroca' ? 0 : 0.098, span = top - y0, step = f.mt === 'alacena' ? 0.32 : 0.36; if (m.t === 'cajones') span -= (m.nc || 4) * 0.2; if (m.t === 'zapatera') span -= 1.15; var n = 0; for (var y = step; y < span - 0.12; y += step) n++; return n; }
-var MODMAT = [['mat', '¿De qué se hace?', [['tablero', 'Melamina 18 mm'], ['tablaroca', 'Tablaroca']]], ['canal', 'Canal (grueso de cada pared del mueble)', [[4, 'Canal 4.1 → 7 cm'], [6, 'Canal 6.35 → 9 cm'], [9, 'Canal 9.2 → 12 cm']]]];
+var MODMAT = [['mat', '¿De qué se hace?', [['tablaroca', 'Tablaroca (CLC)'], ['tablero', 'Melamina 18 mm (externo)']]], ['canal', 'Canal (grueso de cada pared del mueble)', [[4, 'Canal 4.1 → 7 cm'], [6, 'Canal 6.35 → 9 cm'], [9, 'Canal 9.2 → 12 cm']]]];
 var MODQ = {
-  closet: [['p','¿Cuántas personas lo usan?', [[1, '1'], [2, '2']]], ['ropa', '¿Cómo guardan la ropa?', [['colg', 'Más colgada'], ['mitad', 'Mitad y mitad'], ['dobl', 'Más doblada']]], ['cajN', '¿Cuántos cajones necesita?', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['zapP', '¿Cuántos pares de zapatos?', [[0, 'Ninguno'], [15, '15'], [30, '30'], [45, '45']]], ['largo', 'Colgado largo (vestidos, abrigos)', [[1, 'Sí'], [0, 'No']]], ['pue', 'Puertas', [['abatibles', 'Abatibles'], ['corredizas', 'Corredizas'], ['sin', 'Sin puertas']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
+  closet: [['p','¿Cuántas personas lo usan?', [[1, '1'], [2, '2']]], ['ropa', '¿Cómo guardan la ropa?', [['colg', 'Más colgada'], ['mitad', 'Mitad y mitad'], ['dobl', 'Más doblada']]], ['cajN', '¿Cuántos cajones? (los hace un proveedor externo)', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['zapP', '¿Cuántos pares de zapatos?', [[0, 'Ninguno'], [15, '15'], [30, '30'], [45, '45']]], ['largo', 'Colgado largo (vestidos, abrigos)', [[1, 'Sí'], [0, 'No']]], ['pue', 'Puertas (proveedor externo)', [['sin', 'Sin puertas'], ['abatibles', 'Abatibles'], ['corredizas', 'Corredizas']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
   ent: [['tv', 'Pantalla', [[55, '55"'], [65, '65"'], [75, '75"'], [85, '85"']]], ['lat', 'Repisas a los lados', [[1, 'Sí'], [0, 'No']]], ['panel', 'Panel de fondo', [['lambrin', 'Lambrín'], ['liso', 'Liso'], ['no', 'Sin panel']]], ['led', 'LED detrás de la pantalla y repisas', [[1, 'Sí'], [0, 'No']]]],
   cocina: [['est', 'Estufa', [[1, 'Sí'], [0, 'No']]], ['tar', 'Tarja', [[1, 'Sí'], [0, 'No']]], ['ref', 'Espacio para refri', [[1, 'Sí'], [0, 'No']]], ['caj', 'Módulos de cajones', [[0, 'Sin'], [1, '1'], [2, '2']]], ['alto', 'Gabinetes arriba', [[1, 'Sí'], [0, 'No']]], ['led', 'LED bajo gabinetes', [[1, 'Sí'], [0, 'No']]]],
-  alacena: [['cajN', '¿Cuántos cajones?', [[0, 'Ninguno'], [4, '4'], [8, '8']]], ['ns', 'Entrepaños por módulo', [[4, '4'], [5, '5'], [6, '6'], [7, '7']]], ['pue', 'Puertas', [['abatibles', 'Abatibles'], ['sin', 'Abierta']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
+  alacena: [['cajN', '¿Cuántos cajones? (externo)', [[0, 'Ninguno'], [4, '4'], [8, '8']]], ['ns', 'Entrepaños por módulo', [[4, '4'], [5, '5'], [6, '6'], [7, '7']]], ['pue', 'Puertas (externo)', [['sin', 'Abierta'], ['abatibles', 'Abatibles']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
   bano: [['lav', 'Lavabos', [[1, '1'], [2, '2']]], ['esp', 'Espejo con luz', [[1, 'Sí'], [0, 'No']]], ['alto', 'Gabinete arriba', [[1, 'Sí'], [0, 'No']]]],
   taller: [['peg', 'Panel para herramientas', [[1, 'Sí'], [0, 'No']]], ['rep', 'Repisas arriba', [[1, 'Sí'], [0, 'No']]]],
-  almacen: [['cajN', '¿Cuántos cajones?', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['ns', 'Entrepaños por módulo', [[3, '3'], [4, '4'], [5, '5'], [6, '6']]], ['pue', 'Puertas', [['abatibles', 'Abatibles'], ['corredizas', 'Corredizas'], ['sin', 'Abierto']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]]
+  almacen: [['cajN', '¿Cuántos cajones? (externo)', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['ns', 'Entrepaños por módulo', [[3, '3'], [4, '4'], [5, '5'], [6, '6']]], ['pue', 'Puertas (externo)', [['sin', 'Abierto'], ['abatibles', 'Abatibles'], ['corredizas', 'Corredizas']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]]
 };
-function modCatalog(wi){ return sec('Muebles a la medida CLC', '<div class="fgrid">' + Object.keys(MODT).map(function(k){ return '<button class="fi" data-act="modnew" data-v="' + k + '"><b>' + esc(MODT[k].n) + '</b><span>en este muro</span></button>'; }).join('') + '</div><p class="note gap8">Se ajusta solo al ancho libre del muro ' + (wi + 1) + ' (sin tapar puertas). Luego eliges con la entrevista, módulo por módulo.</p>'); }
+function modCatalog(wi){ return sec('Muebles a la medida CLC', '<div class="fgrid">' + Object.keys(MODT).map(function(k){ return '<button class="fi" data-act="modnew" data-v="' + k + '"><b>' + esc(MODT[k].n) + '</b><span>' + (MOD_EXT_ALL[k] ? 'proveedor externo' : 'tablaroca CLC') + '</span></button>'; }).join('') + '</div><p class="note gap8">Se ajusta solo al ancho libre del muro ' + (wi + 1) + ' (sin tapar puertas). Luego eliges con la entrevista, módulo por módulo.</p>'); }
 function modEditor(f){
   var it = furnOf(f), q = f.q || {}, h = '', ma = modArea(f), ms = UI.modSel;
   h += '<div class="row"><button class="btn" data-act="fdup">Duplicar</button><button class="btn" data-act="modopen">' + (f.open ? 'Con puertas' : 'Ver por dentro') + '</button><button class="btn d" data-act="fdel">Quitar</button></div>';
   // diseños opcionales: cada uno se arma a la medida de este mueble
   var VV = MODVAR[f.mt] || [];
-  if (VV.length) h += '<p class="sub gap12">Diseños para escoger</p><div class="mvars">' + VV.map(function(v, i){ var c = JSON.parse(JSON.stringify(f)); modApplyQ(c, v[2], v[3]); return '<button class="mvar' + (f.variant === i && !f.custom ? ' on' : '') + '" data-act="modvar" data-v="' + i + '"><b>' + esc(v[0]) + '</b><span>' + esc(v[1]) + '</span><em>' + esc(modSummary(c.mods)) + '</em></button>'; }).join('') + '</div>';
+  if (VV.length) h += '<p class="sub gap12">Diseños para escoger</p><div class="mvars">' + VV.map(function(v, i){ var c = JSON.parse(JSON.stringify(f)); modApplyQ(c, v[2], v[3]); return '<button class="mvar' + (f.variant === i && !f.custom ? ' on' : '') + '" data-act="modvar" data-v="' + i + '"><b>' + esc(v[0]) + '</b><span>' + esc(v[1]) + '</span><em>' + esc(modSummary(c.mods)) + '</em>' + (function(){ var x = modExt(c); return x.any ? '<em class="ext">Externo: ' + esc(modExtText(x)) + '</em>' : '<em class="clc">Todo lo hace CLC</em>'; })() + '</button>'; }).join('') + '</div>';
   h += '<div class="row gap12"><label class="f">Ancho (m)<input data-fld="fw" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.w) + '"></label><label class="f">Fondo (m)<input data-fld="fd" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.d) + '"></label><label class="f">Alto (m)<input data-fld="fh" type="number" step="0.01" inputmode="decimal" value="' + fmt(it.h) + '"></label></div>';
   h += '<div class="row gap8">' + (f.wall != null ? '<button class="btn sm" data-act="modfit">Ajustar a todo el muro</button>' : '') + (/^(closet|alacena|almacen)$/.test(f.mt) ? '<button class="btn sm" data-act="modtecho">Hasta el techo</button>' : '') + '</div><p class="note gap4">Al cambiar el ancho, los módulos se rearman solos' + (f.custom ? ' (ya los ajustaste a mano: se estiran parejo; escoge un diseño para rearmar)' : '') + '.</p>';
   h += '<p class="sub gap12">Necesidades del cliente</p>';
@@ -4243,6 +4267,7 @@ function modEditor(f){
       '<div class="row gap8"><button class="btn sm" data-act="modsplit">Dividir en dos</button><button class="btn sm d" data-act="moddel">Quitar módulo</button><button class="btn sm" data-act="modsel" data-v="">Listo</button></div></div>';
   }
   h += '<p class="note gap12">' + esc(it.n) + ': ' + fmt(it.w) + ' × ' + fmt(it.h) + ' m, fondo ' + fmt(it.d) + ' m, ' + (f.mods || []).length + ' módulos, acabado ' + esc((MODFIN.filter(function(c){ return c[0] === f.fin; })[0] || ['', ''])[1].toLowerCase()) + '. Material aproximado: ' + (ma.tabla ? fmt(ma.m2, 1) + ' m² de tablaroca (' + ma.hojas + ' hojas), ' + fmt(ma.canalMl, 1) + ' ml de canal ' + canalN(ma.canal) + '; cada pared del mueble mide ' + Math.round(ma.td * 100) + ' cm de grueso.' : fmt(ma.m2, 1) + ' m² de tablero (' + ma.hojas + ' hojas de 1.22 × 2.44).') + '</p>';
+  var X = modExt(f); h += '<div class="extbox' + (X.any ? '' : ' ok') + '">' + (X.any ? '<b>Proveedor externo</b>' + esc(modExtText(X)) + '. CLC no fabrica puertas, cajones ni melamina: esto se cotiza aparte con el proveedor.' : '<b>Todo lo hace CLC</b>Tablaroca, repisas y LED, sin puertas ni cajones.') + '</div>';
   h += stepRow() + arrows4('fmove');
   return sec(esc(it.n) + '<small>' + fmt(it.w) + ' × ' + fmt(it.h) + ' m</small>', h);
 }
