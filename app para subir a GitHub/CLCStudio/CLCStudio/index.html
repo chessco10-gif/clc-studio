@@ -662,10 +662,17 @@ function modGen(f){ // arma los módulos según la entrevista y el ancho
   }
   return fill(L);
 }
-function modFit(P, wi, mt){ // ancho libre más grande del muro (sin puertas ni ventanas bajas) y su centro
-  var e = edgeInfo(P.pts, wi), cuts = P.ops.filter(function(o){ return o.wall === wi && (o.type === 'puerta' || o.sill < (mt === 'closet' || mt === 'alacena' || mt === 'almacen' || mt === 'ent' ? 2.0 : 0.9)); }).map(function(o){ return [o.pos - o.w / 2 - 0.08, o.pos + o.w / 2 + 0.08]; }).sort(function(a, b){ return a[0] - b[0]; });
+function modFit(P, wi, mt, skip, nearT){ // ancho libre más grande del muro (sin puertas ni ventanas bajas) y su centro
+  var e = edgeInfo(P.pts, wi), cuts = P.ops.filter(function(o){ return o.wall === wi && (o.type === 'puerta' || o.sill < (mt === 'closet' || mt === 'alacena' || mt === 'almacen' || mt === 'ent' ? 2.0 : 0.9)); }).map(function(o){ return [o.pos - o.w / 2 - 0.08, o.pos + o.w / 2 + 0.08]; });
+  // muros divisorios, columnas y otros muebles a la medida pegados a este muro también estorban
+  var dep = (MODT[mt] || {d: 0.6}).d + 0.05;
+  (P.furn || []).forEach(function(f){ if ((f.k !== 'muro' && f.k !== 'columna' && f.k !== 'mod') || f === skip) return; var cs = furnCorners(f), t0 = 1e9, t1 = -1e9, near = false;
+    cs.forEach(function(p){ var t = (p.x - e.a.x) * e.ux + (p.y - e.a.y) * e.uy, dn = (p.x - e.a.x) * e.nx + (p.y - e.a.y) * e.ny; t0 = Math.min(t0, t); t1 = Math.max(t1, t); if (dn < dep && dn > -0.3) near = true; });
+    if (near && t1 > 0 && t0 < e.len) cuts.push([t0 - 0.01, t1 + 0.01]); });
+  cuts.sort(function(a, b){ return a[0] - b[0]; });
   var segs = [], cur = 0.02; cuts.forEach(function(c){ if (c[0] > cur) segs.push([cur, c[0]]); cur = Math.max(cur, c[1]); }); if (e.len - 0.02 > cur) segs.push([cur, e.len - 0.02]);
-  var best = segs.sort(function(a, b){ return (b[1] - b[0]) - (a[1] - a[0]); })[0]; if (!best) return null;
+  var best = nearT != null ? segs.filter(function(s){ return nearT >= s[0] - 0.05 && nearT <= s[1] + 0.05; })[0] : null;
+  if (!best) best = segs.sort(function(a, b){ return (b[1] - b[0]) - (a[1] - a[0]); })[0]; if (!best) return null;
   var w = Math.min(best[1] - best[0], MODT[mt].max); if (mt === 'bano') w = Math.min(w, 1.2); if (mt === 'ent') w = Math.min(w, 3.2);
   return {e: e, t: (best[0] + best[1]) / 2, w: Math.round(w * 100) / 100};
 }
@@ -693,7 +700,7 @@ var MODVAR = {
 function modApplyQ(f, o, fin){ var q = {}, k; for (k in f.q) q[k] = f.q[k]; for (k in o) q[k] = Array.isArray(o[k]) ? o[k].slice() : o[k]; f.q = q; if (fin) f.fin = fin; if (o.pue) f.open = o.pue === 'sin' ? 1 : 0; f.custom = 0; f.mods = modGen(f); return f; }
 function modSummary(mods){ var c = {}, ord = []; (mods || []).forEach(function(m){ var k = m.t === 'cajones' ? 'cajones' : m.t; if (!c[k]){ c[k] = 0; ord.push(k); } c[k] += m.t === 'cajones' ? (m.nc || 4) : 1; }); return ord.map(function(k){ return k === 'cajones' ? c[k] + ' cajones' : c[k] + ' ' + (MODN[k] || k).toLowerCase(); }).join(' · '); }
 function modRefit(P, f){ // ajusta el mueble al hueco libre de su muro y, si no se tocó a mano, rearma sus módulos
-  if (f.wall == null || f.wall >= P.pts.length) return false; var ft = modFit(P, f.wall, f.mt); if (!ft) return false; var e = ft.e;
+  if (f.wall == null || f.wall >= P.pts.length) return false; var e0 = edgeInfo(P.pts, f.wall), ft = modFit(P, f.wall, f.mt, f, (f.x - e0.a.x) * e0.ux + (f.y - e0.a.y) * e0.uy); if (!ft) return false; var e = ft.e;
   f.w = ft.w; f.x = e.a.x + e.ux * ft.t + e.nx * (f.d / 2 + 0.01); f.y = e.a.y + e.uy * ft.t + e.ny * (f.d / 2 + 0.01); f.r = Math.atan2(e.nx, e.ny);
   if (!f.custom) f.mods = modGen(f); else { var s = f.mods.reduce(function(a, m){ return a + m.w; }, 0); f.mods.forEach(function(m){ m.w = Math.round(m.w * f.w / s * 1000) / 1000; }); }
   return true;
@@ -706,7 +713,7 @@ function modArea(f){ // m² de tablero aproximados (cuerpo, repisas, frentes) �
   else if (f.mt === 'ent') a = W * 0.5 * 2 + W * d * 2 + 4 * 0.5 * d + (f.q.panel !== 'no' ? W * Math.min(2.2, h) : 0) + (f.q.lat ? 6 * 0.6 * 0.3 : 0);
   else if (f.mt === 'bano') a = W * 0.55 * 2 + W * d * 2 + (n + 1) * 0.55 * d;
   else if (f.q && f.q.mat === 'tablaroca'){ // muros de división, tapa y entrepaños de tablaroca (2 caras), canal alrededor de cada pieza
-    var td = canalT(f.q.canal), nsh = 0, shW = 0; (f.mods || []).forEach(function(m){ var k = m.t === 'cajones' ? 2 : Math.max(1, Math.floor((h - td) / 0.4)); nsh += k; shW += k * m.w; });
+    var td = canalT(f.q.canal), nsh = 0, shW = 0; (f.mods || []).forEach(function(m){ var k = m.ns != null ? m.ns + (m.t === 'cajones' ? 1 : 0) : m.t === 'cajones' ? 2 : /colgar|largo/.test(m.t) ? 1 : Math.max(1, Math.floor((h - td) / 0.4)); nsh += k; shW += k * m.w; });
     var tab = (n + 1) * h * d * 2 + (n + 1) * h * td + W * d * 2 + shW * d * 2 + (shW + W) * td, can = (n + 1) * 2 * (h + d) + 2 * (W + d) + nsh * 2 * d + shW * 2;
     return {m2: Math.round(tab * 10) / 10, hojas: Math.ceil(tab * 1.12 / 2.9768), tabla: 1, canal: f.q.canal, canalMl: Math.round(can * 10) / 10, esq: Math.round(((n + 1) * h + shW + W) * 10) / 10, td: td};
   }
@@ -1057,7 +1064,7 @@ function materials(P){
   if (puertas) row('Vanos', 'Puertas', puertas, 'pzas'); if (vent) row('Vanos', 'Ventanas', vent, 'pzas');
   // iluminación y servicios especiales del plafón
   var cs = P.cs || {};
-  if (cs.spots){ var nl = lampsOf(P).length; if (nl) row('Iluminación', 'Lámpara empotrable LED ' + (({frio: 'luz fría 6500 K', calido: 'luz cálida 3000 K'})[cs.temp] || 'luz neutra 4000 K'), nl, 'pzas'); }
+  if (cs.spots){ var nl = lampsOf(P).filter(function(p){ var z = P.zones ? zoneOfPoint(P, p) : null; return !(z && z.off); }).length; /* las de zonas que no entran no se cotizan */ if (nl) row('Iluminación', 'Lámpara empotrable LED ' + (({frio: 'luz fría 6500 K', calido: 'luz cálida 3000 K'})[cs.temp] || 'luz neutra 4000 K'), nl, 'pzas'); }
   var ledMl = 0; if (cs.type === 'cajillo' && cs.led && q.cajillo) ledMl += q.cajillo.ml * (cs.ledPos === 'ambos' ? 2 : 1); if (cs.ledLiso) ledMl += per;
   if (ledMl > 0.1) row('Iluminación', 'Tira LED ' + ((typeof LED_COLS !== 'undefined' && (LED_COLS.filter(function(c){ return c[0] === (cs.ledCol || 'calido'); })[0] || [])[1]) || '').toLowerCase() + (cs.ledCol === 'rgb' ? ' con controlador' : ''), Math.ceil(ledMl * 1.05), 'ml', fmt0(ledMl) + ' ml + 5%');
   var pl = profLen(P); if (pl > 0.1) row('Iluminación', 'Perfil LED de aluminio empotrado con difusor', Math.ceil(pl * 1.05), 'ml', fmt0(pl) + ' ml');
@@ -2897,8 +2904,8 @@ function buildMod(f){
   function drawers(x0, x1, y0, y1, n, zf){ var hh = (y1 - y0) / n; for (var i = 0; i < n; i++){ P(x1 - x0 - 0.006, hh - 0.006, T0, (x0 + x1) / 2, y0 + hh * (i + 0.5), zf - T0 / 2); handle((x0 + x1) / 2, y0 + hh * (i + 0.5) + hh * 0.25, zf + 0.012); } }
   function doors(x0, x1, y0, y1, zf, kind){ var w = x1 - x0, n = w > 0.65 ? 2 : 1, dw = w / n; for (var i = 0; i < n; i++){ var cx = x0 + dw * (i + 0.5); P(dw - 0.006, y1 - y0 - 0.006, T0, cx, (y0 + y1) / 2, zf - T0 / 2); handle(n === 2 ? (i ? x0 + dw + 0.05 : x0 + dw - 0.05) : x1 - 0.05, (y0 + y1) / 2 + (y1 - y0 > 1 ? 0 : (y1 - y0) * 0.3), zf + 0.012, true); } }
   var SHT = T0, SHM = IN; // grueso y material de los entrepaños (en tablaroca son del grueso del canal)
-  function shelves(x0, x1, y0, y1, step, dd){ for (var y = y0 + step; y < y1 - 0.12; y += step){ P(x1 - x0 - 0.004, SHT, (dd || D) - 0.03, (x0 + x1) / 2, y, z0 + ((dd || D) - 0.03) / 2 + 0.01, SHM); led(x0, x1, y - SHT / 2 - 0.004, z1 - 0.05); } }
-  function stepOf(m, span, def){ return m.ns ? span / (m.ns + 1) : def; }
+  function shelves(x0, x1, y0, y1, step, dd){ for (var y = y0 + step; y < y1 - Math.min(0.12, step * 0.5); y += step){ P(x1 - x0 - 0.004, SHT, (dd || D) - 0.03, (x0 + x1) / 2, y, z0 + ((dd || D) - 0.03) / 2 + 0.01, SHM); led(x0, x1, y - SHT / 2 - 0.004, z1 - 0.05); } }
+  function stepOf(m, span, def){ return m.ns != null ? (m.ns > 0 ? span / (m.ns + 1) : 1e3) : def; } // m.ns = entrepaños pedidos (0 = ninguno)
   function clothes(x0, x1, yRod, len){ var n = Math.floor((x1 - x0 - 0.08) / 0.06); for (var i = 0; i < n; i++){ var cx = x0 + 0.06 + i * 0.06 + (i % 3) * 0.006, L = len * (0.75 + ((i * 37) % 10) / 40); P(0.035, L, 0.44, cx, yRod - 0.05 - L / 2, 0, 'fab:' + CLOTH[(i * 5 + 3) % CLOTH.length]); } }
   function rod(x0, x1, y){ var r = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, x1 - x0 - 0.01, 12), fm('met:cromo')); r.rotation.z = Math.PI / 2; r.position.set((x0 + x1) / 2, y, 0); g.add(r); }
   var M = f.mods || [], xs = [x]; M.forEach(function(m){ xs.push(xs[xs.length - 1] + m.w); });
@@ -4184,7 +4191,7 @@ function surfChooser(s3){
 }
 /* ---------- diseñador de muebles a la medida ---------- */
 var MODLEDP = [['repisas', 'Bajo cada repisa'], ['vertical', 'Tiras en los costados'], ['arriba', 'Arriba, bañando el fondo'], ['barra', 'En la barra de colgar'], ['zoclo', 'Abajo, luz al piso']];
-function modNs(f, i){ var m = f.mods[i]; if (m.ns) return Math.round(m.ns); var top = f.h - modTD(f), y0 = f.q && f.q.mat === 'tablaroca' ? 0 : 0.098, span = top - y0, step = f.mt === 'alacena' ? 0.32 : 0.36; if (m.t === 'cajones') span -= (m.nc || 4) * 0.2; if (m.t === 'zapatera') span -= 1.15; var n = 0; for (var y = step; y < span - 0.12; y += step) n++; return n; }
+function modNs(f, i){ var m = f.mods[i]; if (m.ns != null) return m.ns; var top = f.h - modTD(f), y0 = f.q && f.q.mat === 'tablaroca' ? 0 : 0.098, span = top - y0, step = f.mt === 'alacena' ? 0.32 : 0.36; if (m.t === 'cajones') span -= (m.nc || 4) * 0.2; if (m.t === 'zapatera') span -= 1.15; var n = 0; for (var y = step; y < span - 0.12; y += step) n++; return n; }
 var MODMAT = [['mat', '¿De qué se hace?', [['tablero', 'Melamina 18 mm'], ['tablaroca', 'Tablaroca']]], ['canal', 'Canal (grueso de cada pared del mueble)', [[4, 'Canal 4.1 → 7 cm'], [6, 'Canal 6.35 → 9 cm'], [9, 'Canal 9.2 → 12 cm']]]];
 var MODQ = {
   closet: [['p','¿Cuántas personas lo usan?', [[1, '1'], [2, '2']]], ['ropa', '¿Cómo guardan la ropa?', [['colg', 'Más colgada'], ['mitad', 'Mitad y mitad'], ['dobl', 'Más doblada']]], ['cajN', '¿Cuántos cajones necesita?', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['zapP', '¿Cuántos pares de zapatos?', [[0, 'Ninguno'], [15, '15'], [30, '30'], [45, '45']]], ['largo', 'Colgado largo (vestidos, abrigos)', [[1, 'Sí'], [0, 'No']]], ['pue', 'Puertas', [['abatibles', 'Abatibles'], ['corredizas', 'Corredizas'], ['sin', 'Sin puertas']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
@@ -4718,7 +4725,7 @@ function onSideClick(e){
       fm0.custom = 1;
       if (a === 'modt'){ MM[si].t = b.dataset.v; if (MM[si].t === 'cajones' && !MM[si].nc) MM[si].nc = 4; }
       else if (a === 'modnc'){ MM[si].nc = Math.max(1, Math.min(8, (MM[si].nc || 4) + parseInt(b.dataset.v, 10))); }
-      else if (a === 'modns'){ MM[si].ns = Math.max(0, Math.min(12, modNs(fm0, si) + parseInt(b.dataset.v, 10))); if (!MM[si].ns) MM[si].ns = 0.0001; }
+      else if (a === 'modns'){ MM[si].ns = Math.max(0, Math.min(12, modNs(fm0, si) + parseInt(b.dataset.v, 10))); }
       else if (a === 'modw'){ var dw = parseFloat(b.dataset.v); if (nb < 0){ toast('Solo hay un módulo: cambia el ancho del mueble'); return; } if (MM[si].w + dw < 0.25 || MM[nb].w - dw < 0.25){ toast('Un módulo no puede quedar de menos de 25 cm'); return; } MM[si].w = Math.round((MM[si].w + dw) * 1000) / 1000; MM[nb].w = Math.round((MM[nb].w - dw) * 1000) / 1000; }
       else if (a === 'modsplit'){ if (MM[si].w < 0.5){ toast('Muy angosto para dividir'); return; } var hw2 = Math.round(MM[si].w / 2 * 1000) / 1000; MM.splice(si + 1, 0, {t: MM[si].t, w: Math.round((MM[si].w - hw2) * 1000) / 1000}); MM[si].w = hw2; }
       else if (a === 'moddel'){ if (MM.length < 2){ toast('Es el único módulo'); return; } MM[nb].w = Math.round((MM[nb].w + MM[si].w) * 1000) / 1000; MM.splice(si, 1); UI.modSel = null; }
@@ -4799,7 +4806,10 @@ function onSideInput(e){
   var v = t.type === 'checkbox' ? t.checked : parseFloat(t.value);
   if (t.type !== 'checkbox' && !(v === v)) return;
   if (f === 'H'){ if (v >= 2.2 && v <= 5){ checkpoint(); S.H = v; changed(); } else toast('La altura va de 2.2 a 5 m'); }
-  else if (f === 'fw' || f === 'fd' || f === 'fh'){ if (UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]){ if (v >= 0.03 && v <= 12){ checkpoint(); var fz = S.furn[UI.sel.n], ow = fz.w; fz[f === 'fw' ? 'w' : f === 'fd' ? 'd' : 'h'] = Math.round(v * 100) / 100; if (fz.k === 'mod' && f === 'fw' && fz.mods && ow){ if (!fz.custom) fz.mods = modGen(fz); else { var kw = fz.w / ow; fz.mods.forEach(function(m){ m.w = Math.round(m.w * kw * 1000) / 1000; }); } } changed(); } else toast('Medida entre 0.03 y 12 m'); } }
+  else if (f === 'fw' || f === 'fd' || f === 'fh'){ if (UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]){ if (v >= 0.03 && v <= 12){ checkpoint(); var fz = S.furn[UI.sel.n], ow = fz.w; fz[f === 'fw' ? 'w' : f === 'fd' ? 'd' : 'h'] = Math.round(v * 100) / 100; if (fz.k === 'mod' && f === 'fw' && fz.mods && ow){ if (!fz.custom) fz.mods = modGen(fz); else { var kw = fz.w / ow; fz.mods.forEach(function(m){ m.w = Math.round(m.w * kw * 1000) / 1000; }); } }
+        if (fz.k === 'muro' && f === 'fd') delete fz.canal; // grueso a mano: ya no corresponde a un canal fijo
+        if (fz.k === 'mod' && f === 'fh' && fz.h > S.H){ fz.h = S.H; toast('No puede pasar del techo: ' + fmt(S.H) + ' m'); }
+        changed(); } else toast('Medida entre 0.03 y 12 m'); } }
   else if (f === 'wlen'){ if (UI.sel && UI.sel.k === 'wall'){ if (v >= 0.3 && v <= 40) setWallLen(UI.sel.i, v); else toast('Medida no válida'); } }
   else if (f.indexOf('op.') === 0){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); S.ops[UI.sel.n][f.slice(3)] = Math.max(0, v); changed(); } }
   if (f === 'ceilScan'){ S.ceilScan = !!v; dbSave(); applyMeshMode(); return; }
