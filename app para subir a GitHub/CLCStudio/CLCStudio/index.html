@@ -4107,7 +4107,7 @@ function finishSummary(){
   var ac = asIs({t: 'ceil'}, RLc.ceil), af = asIs({t: 'floor'}, RLc.floor);
   rows.push('<button class="fsum" data-act="sel" data-t="ceil">' + (ac ? ac.img : swImg(libGet(S.ceil || 'plafon_blanco'), 'mini')) + '<span><b>Plafón</b></span><em>' + (ac ? ac.txt : famOf('plafon', S.ceil || 'plafon_blanco').n) + '</em></button>');
   rows.push('<button class="fsum" data-act="sel" data-t="floor">' + (af ? af.img : swImg(libGet(S.floor), 'mini')) + '<span><b>Piso</b></span><em>' + (af ? af.txt : esc(libGet(S.floor).n)) + '</em></button>');
-  var fbx = T.real && T.meshG ? '<label class="gap8" style="display:block;font-size:13px"><input type="checkbox" data-fld="fielBase"' + (S.fielBase !== false ? ' checked' : '') + '> Lo que no cambies se queda como está en el local (colores reales); los objetos que quitaste no salen</label>' : '';
+  var fbx = T.real && T.meshG ? '<label class="gap8" style="display:block;font-size:13px"><input type="checkbox" data-fld="fielBase"' + (S.fielBase !== false ? ' checked' : '') + '> Lo que no cambies se queda como está en el local (colores reales); los objetos que quitaste no salen</label>' + objCleanRow() : '';
   return sec('¿Qué quieres cambiar?', '<p class="note">Toca un muro, el plafón o el piso en el 3D, o elígelo aquí.</p>' + fbx + '<div class="fsums gap8">' + rows.join('') + '</div>');
 }
 function finApply(cat, fid){
@@ -4384,10 +4384,16 @@ function meshCard(){
   return sec('Escaneo real', '<div class="row gap8">' + b('scan', 'Escaneo') + (T.real ? b('real', 'Fiel') : '') + b('model', 'Modelo') + b('ambos', 'Ambos') + '</div><div class="row gap8">' + (T.meshTextured ? '' : '<button class="btn" data-act="meshflip">Voltear caras</button>') + '<button class="btn d" data-act="meshrm">Quitar</button></div>' + st + (T.real ? '<p class="note gap8"><b>Fiel</b>: el cuarto como está hoy, con el color real de muros, piso, plafón y puertas sacado de las fotos, y con sus objetos.</p><label class="gap8" style="display:block"><input type="checkbox" data-fld="ceilScan"' + (S.ceilScan !== false ? ' checked' : '') + '> Techo tal cual del escaneo (trabes, contactos, textura y color reales)</label>' : ''));
 }
 /* objetos reales del escaneo: se quedan o se quitan en la remodelación */
+/* limpiar el cuarto: quitar de una vez todos los objetos del escaneo (o volver a ponerlos) */
+function objCleanRow(O, nOff){
+  O = O || T.objs || []; if (!O.length) return ''; if (nOff == null) nOff = O.filter(function(o){ return objOff(o.id); }).length;
+  return '<div class="row gap8">' + (nOff < O.length ? '<button class="btn d" data-act="objclean">Limpiar el cuarto (quitar ' + (O.length - nOff) + ' objeto' + (O.length - nOff > 1 ? 's' : '') + ')</button>' : '<span class="sub" style="margin:0;flex:1">Cuarto limpio: sin objetos del escaneo</span>') + (nOff ? '<button class="btn" data-act="objall">Volver a poner todos</button>' : '') + '</div>';
+}
 function objCard(){
   var O = T.objs; if (!T.meshG || !O || !O.length) return '';
   var sel = UI.selObj, h = '', nOff = O.filter(function(o){ return objOff(o.id); }).length;
   var so = sel && O.filter(function(o){ return o.id === sel; })[0];
+  h += objCleanRow(O, nOff);
   if (so){ var off = objOff(so.id); h += '<div class="objsel"><b>' + esc(so.name) + '</b><span>' + fmt(Math.max(so.w, so.d)) + ' × ' + fmt(so.h) + ' m</span><div class="row gap8"><button class="btn' + (off ? ' p' : ' d') + '" data-act="objtog" data-id="' + so.id + '">' + (off ? 'Volver a poner' : 'Quitar del cuarto') + '</button><button class="btn" data-act="objsel" data-id="">Listo</button></div></div>'; }
   h += '<div class="objs">' + O.map(function(o){ var off = objOff(o.id); return '<div class="obj' + (off ? ' off' : '') + (o.id === sel ? ' on' : '') + '"><button class="lnk" data-act="objsel" data-id="' + o.id + '">' + esc(o.name) + '</button><button class="btn sm' + (off ? ' p' : '') + '" data-act="objtog" data-id="' + o.id + '">' + (off ? 'Poner' : 'Quitar') + '</button></div>'; }).join('') + '</div>';
   h += '<p class="note gap8">' + O.length + ' objeto' + (O.length > 1 ? 's' : '') + ' del escaneo' + (nOff ? ', ' + nOff + ' quitado' + (nOff > 1 ? 's' : '') : '') + '. Tócalos en el 3D o aquí: al quitarlos se borran de una vez. Solo el «antes» del Antes / Después los sigue mostrando.</p>';
@@ -4838,6 +4844,8 @@ function onSideClick(e){
   else if (a === 'meshmode'){ T.meshMode = b.dataset.id; applyMeshMode(); renderSide(); }
   else if (a === 'meshflip'){ flipMesh(); }
   else if (a === 'objsel'){ UI.selObj = id || null; if (id && T.meshG && meshModeNow() === 'scan'){ T.meshMode = 'model'; applyMeshMode(); } objHighlight(); renderSide(); }
+  else if (a === 'objclean'){ var OC = T.objs || []; if (!OC.length) return; checkpoint(); S.objOff = {}; OC.forEach(function(o){ S.objOff[o.id] = 1; }); UI.selObj = null; if (T.meshG && meshModeNow() === 'scan' && T.real){ T.meshMode = 'real'; applyMeshMode(); } changed(); renderSide(); toast('Cuarto limpio: ' + OC.length + ' objeto' + (OC.length > 1 ? 's' : '') + ' quitado' + (OC.length > 1 ? 's' : '') + ' (Deshacer para regresarlos)'); }
+  else if (a === 'objall'){ checkpoint(); S.objOff = {}; changed(); renderSide(); toast('Objetos de vuelta'); }
   else if (a === 'objtog'){ checkpoint(); S.objOff = S.objOff || {}; if (S.objOff[id]) delete S.objOff[id]; else S.objOff[id] = 1; if (S.objOff[id] && UI.selObj === id) UI.selObj = null; if (S.objOff[id] && T.meshG && meshModeNow() === 'scan' && T.real){ T.meshMode = 'real'; applyMeshMode(); } changed(); toast(S.objOff[id] ? 'Objeto quitado' : 'Objeto de vuelta'); }
   else if (a === 'meshrm'){ removeMeshLayer(); renderSide(); }
   else if (a === 'scanrot'){ if (T.scanG){ T.scanG.rotation.x = T.scanG.rotation.x ? 0 : -Math.PI / 2; T.scanG.updateMatrixWorld(true); measureScan(); } }
