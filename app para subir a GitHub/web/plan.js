@@ -114,6 +114,16 @@ function genTex(m, N){
       put(i, edge ? mix3(c2, [0, 0, 0], 0.35) : c2, edge ? 0.2 : 0.9, 0.1 + M.v * 0.05);
     }
     nrm = 1;
+  } else if (tex === 'grid'){ // panel cuadriculado: 2 × 2 cuadros por mosaico con perfil (marco) alrededor
+    var lc = hexRGB(m.line || '#1c1c1e'), cells = 2, lw = m.lw || 0.035, wd = m.wood || 0;
+    for (y = 0; y < N; y++) for (x = 0; x < N; x++){ i = y * N + x; u = x / N; v = y / N;
+      var gu = u * cells, gv = v * cells, fu = gu - Math.floor(gu), fv = gv - Math.floor(gv), dE = Math.min(fu, 1 - fu, fv, 1 - fv);
+      var onL = dE < lw / 2, nb = Nz.fbm(u, v, 6, 6, 3), wg = wd ? woodAt(Nz, v, u, 40, Math.floor(gu) * 3 + Math.floor(gv)) : 0.9, lm2 = 1 + (nb - 0.5) * 0.05 + (wg - 0.88) * wd * 1.5;
+      if (m.speck && !onL) lm2 += (Nz.n2(u * 380, v * 380, 380, 380) - 0.5) * 0.14 + (Nz.n2(u * 90, v * 90, 90, 90) - 0.5) * 0.05; /* placa acústica: textura fisurada */
+      var bev = !onL && dE < lw / 2 + 0.012;
+      put(i, onL ? lc : [base[0] * lm2 * (bev ? 0.9 : 1), base[1] * lm2 * (bev ? 0.9 : 1), base[2] * lm2 * (bev ? 0.9 : 1)], onL ? 1 : bev ? 0.55 : 0.75 + nb * 0.05, onL ? (m.metal ? 0.3 : 0.5) : 0.6);
+    }
+    nrm = 3;
   } else if (tex === 'travertine' || tex === 'concrete'){
     var trav = tex === 'travertine';
     for (y = 0; y < N; y++) for (x = 0; x < N; x++){ i = y * N + x; u = x / N; v = y / N;
@@ -284,6 +294,11 @@ function drawPlan(){
     var outer = offsetRaw(S.pts, -WT);
     g.beginPath(); S.pts.forEach(function(p, k){ var q = w2s(p.x, p.y); k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
     g.fillStyle = '#fff'; g.fill();
+    zoneList(S).forEach(function(zz, zi){ if (!zz.poly) return; g.save(); g.beginPath(); zz.poly.forEach(function(p, k){ var q = w2s(p.x, p.y); k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
+      if (zz.off){ g.fillStyle = 'rgba(160,150,135,.22)'; g.fill(); g.clip(); g.strokeStyle = 'rgba(120,110,95,.35)'; g.lineWidth = 1; for (var hx = -z.h; hx < z.w; hx += 10){ g.beginPath(); g.moveTo(hx, z.h); g.lineTo(hx + z.h, 0); g.stroke(); } }
+      else { g.fillStyle = ['rgba(14,138,140,.05)', 'rgba(240,162,59,.07)'][zi % 2]; g.fill(); }
+      g.restore(); var zb = bbox(zz.poly), zc = {x: (zb.x0 + zb.x1) / 2, y: zb.y1 - 0.3}; if (!pip(zc, zz.poly)) zc = findInside(zz.poly); var zq = w2s(zc.x, zc.y); g.fillStyle = zz.off ? '#7a6f60' : COL.mare; g.font = '600 12px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(zz.n + (zz.off ? ' · no entra' : ''), zq.x, zq.y - 14); g.font = '11px system-ui,sans-serif'; g.fillText(fmt(zz.area) + ' m²', zq.x, zq.y); g.textAlign = 'start';
+      if (zi < zoneList(S).length - 1){ var cx = zz.b, b0 = bbox(S.pts), A = S.zones.ax === 'x' ? w2s(cx, b0.y0) : w2s(b0.x0, cx), B = S.zones.ax === 'x' ? w2s(cx, b0.y1) : w2s(b0.x1, cx); g.save(); g.setLineDash([6, 5]); g.strokeStyle = COL.mare; g.lineWidth = 1.5; g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke(); g.restore(); } });
     g.beginPath();
     outer.forEach(function(p, k){ var q = w2s(p.x, p.y); k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
     S.pts.forEach(function(p, k){ var q = w2s(p.x, p.y); k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
@@ -301,6 +316,12 @@ function drawPlan(){
   S.furn.forEach(function(f, k){
     var cs = furnCorners(f), it = furnOf(f), sel = UI.sel && UI.sel.k === 'furn' && UI.sel.n === k;
     g.beginPath(); cs.forEach(function(p, j){ var q = w2s(p.x, p.y); j ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath();
+    if (f.k === 'muro' && f.demo){ g.save(); g.setLineDash([5, 4]); g.strokeStyle = '#c0392b'; g.lineWidth = 1.5; g.stroke(); g.restore(); return; }
+    if (f.k === 'muro' && muroPasos(f).length){ // muro con paso: macizo relleno y el paso (con su ceja arriba) punteado
+      g.fillStyle = sel ? COL.sol : COL.ink; muroSpans(f).forEach(function(sp){ g.beginPath(); spanCorners(f, sp[0], sp[1]).forEach(function(p, j){ var q = w2s(p.x, p.y); j ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath(); g.fill(); });
+      g.save(); g.setLineDash([5, 4]); g.strokeStyle = sel ? COL.sol : COL.ink3; g.lineWidth = sel ? 2.5 : 1.5; muroPasos(f).forEach(function(p){ g.beginPath(); spanCorners(f, p.a0, p.a1).forEach(function(pp, j){ var q = w2s(pp.x, pp.y); j ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.closePath(); g.stroke(); }); g.restore();
+      if (it.w * PV.s > 60){ var cm2 = w2s(f.x, f.y); g.save(); g.translate(cm2.x, cm2.y); g.rotate(Math.abs(f.r) > 1.2 ? -Math.PI / 2 : 0); g.font = '700 11px -apple-system,"Segoe UI",Roboto,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillStyle = COL.ink3; g.fillText(fmt(it.w), 0, -Math.max(4, it.d * PV.s / 2 + 2)); g.restore(); }
+      return; }
     if (f.k === 'muro'){ g.fillStyle = sel ? COL.sol : COL.ink; g.fill(); if (it.w * PV.s > 60){ var cm = w2s(f.x, f.y), ang = -f.r; g.save(); g.translate(cm.x, cm.y); g.rotate(Math.abs(ang) > 1.2 ? -Math.PI / 2 : 0); g.font = '700 11px -apple-system,"Segoe UI",Roboto,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillStyle = COL.ink3; g.fillText(fmt(it.w), 0, -Math.max(4, it.d * PV.s / 2 + 2)); g.restore(); } return; }
     if (f.k === 'ceja'){ g.setLineDash([5, 4]); g.strokeStyle = sel ? COL.sol : COL.ink3; g.lineWidth = sel ? 3 : 1.5; g.stroke(); g.setLineDash([]); return; }
     g.fillStyle = f.k === 'tapete' ? 'rgba(14,138,140,.12)' : '#f7f8f6'; g.fill();
@@ -311,6 +332,7 @@ function drawPlan(){
     g.font = '600 11px -apple-system,"Segoe UI",Roboto,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = COL.ink3;
     if (it.w * PV.s > 46) g.fillText(it.n, c1.x, c1.y - 8);
   });
+  if (typeof elecPlan === 'function') elecPlan(g, w2s); // apagadores (S) y contactos (C)
   // aberturas
   if (S.closed) S.ops.forEach(function(o, k){
     var e = edgeInfo(S.pts, o.wall), selO = UI.sel && UI.sel.k === 'op' && UI.sel.n === k;
@@ -383,7 +405,7 @@ function setWallLen(i, L){
 }
 function addFurn(k, wallIdx){
   if (!S.closed){ toast('Primero crea el cuarto'); return; }
-  checkpoint(); S.furn.push(placeFurn(S, k, wallIdx)); UI.sel = {k: 'furn', n: S.furn.length - 1}; UI.sel3 = null; changed(); toast(furnGet(k).n + ' agregado');
+  checkpoint(); var nf = placeFurn(S, k, wallIdx); if (k === 'muro'){ nf.canal = 6; nf.d = canalT(6); } S.furn.push(nf); UI.sel = {k: 'furn', n: S.furn.length - 1}; UI.sel3 = null; changed(); toast(furnGet(k).n + ' agregado');
 }
 
 function planPointer(){

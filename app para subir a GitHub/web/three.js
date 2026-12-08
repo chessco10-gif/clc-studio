@@ -32,6 +32,7 @@ function threeMat(id, kind){
   var NN = T.texN || 1024;
   if (!T.texN && !texObj[m.id + '@1024']){ NN = 256; T.upQ = T.upQ || []; if (T.upQ.indexOf(m) < 0) T.upQ.push(m); setTimeout(texUpgrade, 500); } // primero rápido, luego en alta
   var TS = texSet(m, NN), k = m.tex === 'tile' ? 2 : 1, rx = 1 / (m.tw * k), ry = 1 / (m.th * k);
+  if (m.sys === 'reg' && S.cs && +S.cs.regSize === 122) ry = 1 / (m.th * 2); // placas de 61 × 122
   var mm = new THREE.MeshStandardMaterial({map: TS.map, normalMap: TS.normal, roughnessMap: TS.rough, roughness: 1, metalness: 0,
     normalScale: new THREE.Vector2(m.tex === 'fluted' ? 1.4 : 0.9, m.tex === 'fluted' ? 1.4 : 0.9), envMapIntensity: m.tex === 'marble' || m.look === 'marble' ? 1.0 : m.sys === 'porc' ? 0.8 : 0.5});
   [mm.map, mm.normalMap, mm.roughnessMap].forEach(function(t){ t.repeat.set(rx, ry); });
@@ -617,16 +618,28 @@ function buildMod(f){
   function rod(x0, x1, y){ var r = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, x1 - x0 - 0.01, 12), fm('met:cromo')); r.rotation.z = Math.PI / 2; r.position.set((x0 + x1) / 2, y, 0); g.add(r); }
   var M = f.mods || [], xs = [x]; M.forEach(function(m){ xs.push(xs[xs.length - 1] + m.w); });
   if (f.mt === 'closet' || f.mt === 'alacena' || f.mt === 'almacen'){
-    var TB = q.mat === 'tablaroca', TD = modTD(f), kick = TB ? 0 : 0.08, top = H - TD;
-    if (TB){ FN = 'mate:' + ((MODFIN.filter(function(c){ return c[0] === f.fin; })[0] || [0, 0, '#f1efe9'])[2]); SHT = TD; SHM = FN; } // tablaroca pintada, entrepaños del grueso del canal
+    var TB = q.mat === 'tablaroca', TD = modTD(f), kick = TB ? 0 : 0.08, top = H - TD, AC = TB ? modAcab(f) : null;
+    if (TB){ FN = AC.id ? threeMat(AC.id, 'wall') : 'mate:' + ((MODFIN.filter(function(c){ return c[0] === f.fin; })[0] || [0, 0, '#f1efe9'])[2]); SHT = TD; SHM = FN; } // tablaroca pintada o recubierta (placa PVC, lambrín, panel), entrepaños del grueso del canal
     P(W, TD, D, 0, H - TD / 2, 0);
     if (!TB){ P(W, kick, T0, 0, kick / 2, z1 - 0.05, 'mate:#2b2a28'); P(W, T0, D, 0, kick + T0 / 2, 0); P(W, H, 0.006, 0, H / 2, z0 + 0.003, IN); }
-    for (var s = 0; s <= M.length; s++) P(TD, H, D, Math.min(W / 2 - TD / 2, Math.max(-W / 2 + TD / 2, xs[s])), H / 2, 0);
+    if (AC && AC.fondo){ var fg0 = new THREE.PlaneGeometry(W - 2 * TD, H - TD), fuv = fg0.attributes.uv; for (var fu = 0; fu < fuv.count; fu++) fuv.setXY(fu, fuv.getX(fu) * (W - 2 * TD), fuv.getY(fu) * (H - TD)); var fpn = new THREE.Mesh(fg0, threeMat(AC.fondo, 'wall')); fpn.position.set(0, (H - TD) / 2, z0 + 0.004); fpn.receiveShadow = true; g.add(fpn); } // lambrín / panel al fondo
+    // planchas corridas: abajo (para cajas, colgada de las divisiones, sin patas) y arriba (maletero)
+    var PB = q.plAb ? 0.35 : null, PT = q.plAr ? Math.max((PB || 0) + 1.2, top - 0.42) : null, yBase = PB != null ? PB + SHT : TB ? 0 : kick + T0;
+    for (var s = 0; s <= M.length; s++){ var endS = s === 0 || s === M.length, vy0 = endS || PB == null ? 0 : PB, vy1 = endS || PT == null ? H : PT + SHT; P(TD, vy1 - vy0, D, Math.min(W / 2 - TD / 2, Math.max(-W / 2 + TD / 2, xs[s])), (vy0 + vy1) / 2, 0); }
+    if (PB != null){ P(W - 2 * TD, SHT, D - 0.03, 0, PB + SHT / 2, z0 + (D - 0.03) / 2 + 0.01, SHM); led(-W / 2 + TD, W / 2 - TD, PB - 0.004, z1 - 0.05); }
+    if (PT != null){ P(W - 2 * TD, SHT, D - 0.03, 0, PT + SHT / 2, z0 + (D - 0.03) / 2 + 0.01, SHM); top = PT; }
+    function zapS(a, b, ya, yb){ for (var zy = ya + 0.12; zy < yb - 0.08; zy += 0.2){ var sh = P(b - a, T0, D - 0.08, (a + b) / 2, zy + 0.05, 0.02, IN); sh.rotation.x = 0.28; } }
     M.forEach(function(m, i){
-      var a = xs[i] + (i === 0 ? TD : TD / 2), b = xs[i + 1] - (i === M.length - 1 ? TD : TD / 2), y0 = TB ? 0 : kick + T0;
+      var a = xs[i] + (i === 0 ? TD : TD / 2), b = xs[i + 1] - (i === M.length - 1 ? TD : TD / 2), y0 = yBase;
       function barra(yr, len){ if (!has('barra')) return; strip(b - a - 0.06, 0.006, 0.01, (a + b) / 2, yr + 0.02, 0.02); glowP(b - a - 0.04, Math.min(len, 1.0), (a + b) / 2, yr - Math.min(len, 1.0) / 2, z1 - 0.03, {top: 1}); }
       if (m.t === 'colgar'){ P(b - a, T0, D - 0.03, (a + b) / 2, top - 0.3, z0 + D / 2, IN); rod(a, b, top - 0.38); if (f.open && !f.exist) clothes(a, b, top - 0.38, Math.min(1.1, top - 0.38 - y0 - 0.25)); barra(top - 0.38, 1.1); P(b - a, T0, D - 0.03, (a + b) / 2, y0 + 0.3, z0 + D / 2, IN); led(a, b, top - 0.3 - T0, z1 - 0.05); }
-      else if (m.t === 'largo'){ P(b - a, T0, D - 0.03, (a + b) / 2, top - 0.3, z0 + D / 2, IN); rod(a, b, top - 0.38); if (f.open && !f.exist) clothes(a, b, top - 0.38, Math.min(1.5, top - 0.38 - y0 - 0.1)); barra(top - 0.38, 1.5); led(a, b, top - 0.3 - T0, z1 - 0.05); }
+      else if (m.t === 'largo'){ // ropa larga desde arriba (sin espacio muerto) y zapatera en lo que sobra abajo
+        var ry = top - 0.06, zt = ry - 1.62; rod(a, b, ry);
+        if (zt - y0 >= 0.25){ zapS(a, b, y0, zt); P(b - a, SHT, D - 0.03, (a + b) / 2, zt + SHT / 2, z0 + (D - 0.03) / 2 + 0.01, SHM); } else zt = y0;
+        if (f.open && !f.exist) clothes(a, b, ry, Math.min(1.5, ry - 0.1 - zt)); barra(ry, 1.5); }
+      else if (m.t === 'zapcolg'){ // mitad de abajo zapatera, mitad de arriba ropa colgada
+        var zm = y0 + Math.min(1.0, (top - y0) / 2), ry2 = top - 0.06; zapS(a, b, y0, zm); P(b - a, SHT, D - 0.03, (a + b) / 2, zm + SHT / 2, z0 + (D - 0.03) / 2 + 0.01, SHM); led(a, b, zm - 0.004, z1 - 0.05);
+        rod(a, b, ry2); if (f.open && !f.exist) clothes(a, b, ry2, Math.min(1.0, ry2 - 0.12 - zm - SHT)); barra(ry2, 1.0); }
       else if (m.t === 'colgar2'){ var mid = y0 + (top - y0) / 2; P(b - a, T0, D - 0.03, (a + b) / 2, top - 0.3, 0, IN); rod(a, b, top - 0.38); P(b - a, T0, D - 0.03, (a + b) / 2, mid, 0, IN); rod(a, b, mid - 0.08); if (f.open && !f.exist){ clothes(a, b, top - 0.38, 0.75); clothes(a, b, mid - 0.08, 0.7); } barra(top - 0.38, 0.75); barra(mid - 0.08, 0.7); led(a, b, top - 0.3 - T0, z1 - 0.05); }
       else if (m.t === 'cajones'){ var nc = m.nc || 4, zh = Math.min(top - y0 - 0.3, nc * 0.2); drawers(a, b, y0, y0 + zh, nc, z1); P(b - a, SHT, D - 0.03, (a + b) / 2, y0 + zh + SHT / 2, 0, SHM); shelves(a, b, y0 + zh + SHT, top, stepOf(m, top - y0 - zh - SHT, 0.36)); }
       else if (m.t === 'zapatera'){ for (var zy = y0 + 0.12; zy < y0 + 1.1; zy += 0.2){ var sh = P(b - a, T0, D - 0.08, (a + b) / 2, zy + 0.05, 0.02, IN); sh.rotation.x = 0.28; } shelves(a, b, y0 + 1.15, top, stepOf(m, top - y0 - 1.15, 0.36)); }
@@ -635,7 +648,7 @@ function buildMod(f){
       if (m.t === 'puertas') doors(xs[i] + 0.002, xs[i + 1] - 0.002, kick, H, z1 + 0.002); // módulo con puertas: siempre las lleva
       else if (!f.open && q.pue !== 'sin' && (q.pue === 'abatibles' || !q.pue)) doors(xs[i] + 0.002, xs[i + 1] - 0.002, kick, H, z1 + 0.002);
     });
-    var yb = TB ? 0 : kick + T0;
+    var yb = yBase;
     if (has('vertical')) for (var sv = 0; sv <= M.length; sv++){ var dx = Math.min(W / 2 - TD / 2, Math.max(-W / 2 + TD / 2, xs[sv])); [-1, 1].forEach(function(sd){ var fx = dx + sd * (TD / 2 + 0.004); if (fx < -W / 2 + 0.01 || fx > W / 2 - 0.01) return; strip(0.006, top - yb - 0.1, 0.012, fx, (yb + top) / 2, z1 - 0.03); glowP(0.4, top - yb - 0.05, fx + sd * 0.16, (yb + top) / 2, z0 + 0.013, {rad: 1}); }); }
     if (has('zoclo')){ strip(W - 0.06, 0.008, 0.012, 0, 0.012, z1 - 0.02); glowP(W, 0.6, 0, 0.003, z1 + 0.28, {rx: Math.PI / 2}); }
     if (!f.open && q.pue === 'corredizas'){ var np = Math.max(2, Math.round(W / 1.0)), pw = W / np; for (var pi = 0; pi < np; pi++){ var pz = z1 + 0.012 + (pi % 2) * 0.026; P(pw + 0.02, H - kick - 0.01, 0.02, -W / 2 + pw * (pi + 0.5), kick + (H - kick) / 2, pz); handle(-W / 2 + pw * (pi + 0.5) + (pi % 2 ? -1 : 1) * (pw / 2 - 0.05), kick + (H - kick) / 2, pz + 0.015, true); } }
@@ -776,6 +789,13 @@ function buildFurn(k){
   }
   return g;
 }
+/* muro divisorio con paso: una sola pieza (muro + ceja) extruida desde su contorno */
+function buildMuroPaso(f, hh, edgeMat){
+  var g = new THREE.Group(), L = f.w || 1, d = f.d || 0.09, sh = new THREE.Shape();
+  muroOutline(L, hh, muroPasos(f)).forEach(function(q, j){ j ? sh.lineTo(q[0] - L / 2, q[1]) : sh.moveTo(q[0] - L / 2, q[1]); });
+  var geo = new THREE.ExtrudeGeometry(sh, {depth: d, bevelEnabled: false}); geo.translate(0, 0, -d / 2);
+  var base = sm('#ecebe6', {roughness: 0.9}), m = new THREE.Mesh(geo, edgeMat ? [base, edgeMat] : base); /* mochetas y fondo de la ceja del mismo acabado que el muro */ m.castShadow = true; m.receiveShadow = true; g.add(m); return g;
+}
 function rebuild3D(){
   if (!T.ok) return;
   if (T.look) setLook(false);
@@ -879,6 +899,12 @@ function rebuild3D(){
       var mc = cm.clone(); mc.side = THREE.DoubleSide; var cl = new THREE.Mesh(gg, mc); tag(cl, {t: 'ceil'}); cl.userData.dsgOnly = true; ceilG.add(cl); });
     topY = pY;
     if (cs.ledLiso) wallWash(pY, glowM(LG, 0.6), 1.0);
+  } else if (regOn(S)){ // plafón registrable: retícula colgada bajo la losa
+    var rY = H - regDrop(S);
+    ceilMesh(flatGeo(S.pts, null, true), cm, rY).userData.dsgOnly = true;
+    if (RL){ var flatR = ceilMesh(flatGeo(S.pts, null, true), realM(RL.ceil, '#eceae4'), H); flatR.userData.realOnly = true; flatR.visible = false; delete flatR.userData.realMat; }
+    topY = rY;
+    if (cs.ledLiso) wallWash(rY, glowM(LG, 0.65), 1.0);
   } else if (ip){
     var dropY = H - cs.drop;
     ceilMesh(flatGeo(S.pts, ip, true), cm, dropY).userData.dsgOnly = true; ceilMesh(flatGeo(ip, null, true), cm.clone(), H).userData.dsgOnly = true;
@@ -911,6 +937,12 @@ function rebuild3D(){
     var LP = lampsOf(S), smt = new THREE.MeshBasicMaterial({color: KC.disc}), rim = sm('#dfe2e4'), selM = new THREE.MeshBasicMaterial({color: 0xf0a23b, depthTest: false, transparent: true}), glw = new THREE.MeshBasicMaterial({color: KC.glow, alphaMap: gradTex('rad'), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide});
     LP.forEach(function(p, li){
       var ly = lampY(S, p);
+      if (regOn(S)){ // en registrable la lámpara es un panel LED de 61 × 61 que ocupa una placa
+        var pn = new THREE.Mesh(new THREE.BoxGeometry(0.585, 0.012, 0.585), smt); pn.position.set(p.x, ly - 0.006, p.y); pn.userData.dsgOnly = true; pn.userData.surf = {t: 'lamp', n: li}; ceilG.add(pn); spotPos.push([p.x, p.y, ly]);
+        var gp = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), glw); gp.rotation.x = -Math.PI / 2; gp.position.set(p.x, ly - 0.013, p.y); gp.renderOrder = 4; gp.userData.dsgOnly = true; ceilG.add(gp);
+        if (UI.lampSel === li){ var sq = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.46, 4, 1, Math.PI / 4), selM); sq.rotation.x = Math.PI / 2; sq.position.set(p.x, ly - 0.016, p.y); sq.renderOrder = 9; sq.userData.dsgOnly = true; ceilG.add(sq); }
+        return;
+      }
       var sd = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 20), smt); sd.position.set(p.x, ly - 0.006, p.y); sd.userData.dsgOnly = true; sd.userData.surf = {t: 'lamp', n: li}; ceilG.add(sd); spotPos.push([p.x, p.y, ly]);
       var rg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 24), rim); rg.position.set(p.x, ly - 0.004, p.y); rg.userData.dsgOnly = true; rg.userData.surf = {t: 'lamp', n: li}; ceilG.add(rg);
       var gl = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), glw); gl.rotation.x = -Math.PI / 2; gl.position.set(p.x, ly - 0.013, p.y); gl.renderOrder = 4; gl.userData.dsgOnly = true; ceilG.add(gl); // halo de luz
@@ -968,7 +1000,8 @@ function rebuild3D(){
   // muebles
   var NOSHADOW = {cuadro: 1, cortina: 1, trabe: 1, tapete: 1, muro: 1, ceja: 1};
   S.furn.forEach(function(f, idx){
-    var isMod = f.k === 'mod', fg = isMod ? buildMod(f) : buildFurn(f.k), base = furnGet(f.k); var hh = f.h || (f.k === 'columna' || f.k === 'muro' ? S.H : base.h); if (!isMod) fg.scale.set((f.w || base.w) / base.w, hh / base.h, (f.d || base.d) / base.d); fg.position.set(f.x, base.top ? S.H - hh : (base.elev || 0), f.y); fg.rotation.y = f.r; fg.userData.fi = idx;
+    var isMod = f.k === 'mod', isPaso = f.k === 'muro' && muroPasos(f).length, base = furnGet(f.k); var hh = f.h || (f.k === 'columna' || f.k === 'muro' ? S.H : base.h);
+    var fg = isMod ? buildMod(f) : isPaso ? buildMuroPaso(f, hh, (function(){ var w0 = stageOf(S) === 'diseno' && WF.filter(function(w){ return w.kind === 'd' && w.fi === idx; })[0]; return w0 ? threeMat(w0.mat, 'wall') : null; })()) : buildFurn(f.k); if (!isMod && !isPaso) fg.scale.set((f.w || base.w) / base.w, hh / base.h, (f.d || base.d) / base.d); fg.position.set(f.x, base.top ? S.H - hh : (base.elev || 0), f.y); fg.rotation.y = f.r; fg.userData.fi = idx;
     // muros divisorios, cejas, columnas y trabes: en el modelo fiel van del color real de los muros
     if (RL && (STRUCT[f.k] || f.exist) && RL.wall){ var rmS = realM(RL.wall, '#e4e1da'); fg.traverse(function(o){ if (o.isMesh) o.userData.realMat = rmS; }); }
     if (!NOSHADOW[f.k] && !base.top && !base.elev){
@@ -982,11 +1015,17 @@ function rebuild3D(){
     // caras del muro divisorio (cada lado con su acabado)
     if (f.k === 'muro' && !f.demo && stageOf(S) === 'diseno') WF.filter(function(w){ return w.kind === 'd' && w.fi === idx; }).forEach(function(w){
       var D = divSeg(f), tm = (w.t0 + w.t1) / 2, nx = D.nx * w.side, ny = D.ny * w.side, off = D.d / 2 + 0.003;
-      var pg = new THREE.PlaneGeometry(w.len, w.h), uv = pg.attributes.uv; for (var k2 = 0; k2 < uv.count; k2++) uv.setXY(k2, uv.getX(k2) * w.len, uv.getY(k2) * w.h);
-      var pm = new THREE.Mesh(pg, threeMat(w.mat, 'wall')); pm.position.set(D.a.x + D.ux * tm + nx * off, w.h / 2, D.a.y + D.uy * tm + ny * off); pm.rotation.y = Math.atan2(nx, ny); pm.receiveShadow = true;
+      var pg, py0 = w.h / 2;
+      if (isPaso){ // cara con el hueco del paso: la ceja es la misma pieza que el muro
+        var ps = muroPasos(f).map(function(p){ return {a0: p.a0 - w.t0, a1: p.a1 - w.t0, h: p.h}; }).filter(function(p){ return p.a1 > 0.01 && p.a0 < w.len - 0.01; });
+        var shp = new THREE.Shape(); muroOutline(w.len, w.h, ps).forEach(function(q, j){ var xx = w.side * (q[0] + w.t0 - tm); j ? shp.lineTo(xx, q[1]) : shp.moveTo(xx, q[1]); });
+        pg = new THREE.ShapeGeometry(shp); py0 = 0;
+      } else { pg = new THREE.PlaneGeometry(w.len, w.h); var uv = pg.attributes.uv; for (var k2 = 0; k2 < uv.count; k2++) uv.setXY(k2, uv.getX(k2) * w.len, uv.getY(k2) * w.h); }
+      var pm = new THREE.Mesh(pg, threeMat(w.mat, 'wall')); pm.position.set(D.a.x + D.ux * tm + nx * off, py0, D.a.y + D.uy * tm + ny * off); pm.rotation.y = Math.atan2(nx, ny); pm.receiveShadow = true;
       tag(pm, {t: 'face', key: w.key}); if (RL && RL.wall) pm.userData.realMat = realM(RL.wall, '#e4e1da'); T.grp.add(pm);
     });
   });
+  if (typeof elec3D === 'function') elec3D(T.grp); // apagadores y contactos
   applyHighlight(); applyLook(); T.dirty = true;
 }
 function applyHighlight(){
@@ -1020,7 +1059,8 @@ function pick(e){
   UI.selObj = null;
   // en Remodelación: muro partido o muro divisorio → la cara exacta que se tocó
   if (s && hit && stageOf(S) === 'diseno' && ((s.t === 'wall' && !s.key) || (s.t === 'furn' && S.furn[s.n] && S.furn[s.n].k === 'muro'))){ var fa = faceAt(S, s, hit.point.x, hit.point.z); if (fa) s = fa.kind === 'p' ? {t: 'wall', i: fa.i, key: fa.key} : {t: 'face', key: fa.key}; }
-  if (s && s.t === 'lamp'){ UI.lampSel = s.n; UI.sel3 = {t: 'ceil'}; if (UI.sel && UI.sel.k !== 'wall') UI.sel = null; }
+  if (s && s.t === 'elec'){ UI.elecSel = s.n; UI.sel3 = null; if (UI.sel && UI.sel.k !== 'wall') UI.sel = null; }
+  else if (s && s.t === 'lamp'){ UI.lampSel = s.n; UI.sel3 = {t: 'ceil'}; if (UI.sel && UI.sel.k !== 'wall') UI.sel = null; }
   else if (s && s.t === 'op'){ UI.sel = {k: 'op', n: s.n}; UI.sel3 = null; UI.lampSel = null; }
   else if (s && s.t === 'obj'){ UI.selObj = s.id; UI.sel3 = null; if (UI.sel && UI.sel.k !== 'wall') UI.sel = null; }
   else if (s && s.t === 'furn'){ UI.sel = {k: 'furn', n: s.n}; UI.sel3 = null; }
