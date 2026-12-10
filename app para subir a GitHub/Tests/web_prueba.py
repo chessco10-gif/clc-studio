@@ -19,6 +19,8 @@ window.addEventListener('load', function(){ setTimeout(function(){
             inicio: !!h && !h.classList.contains('hide'), splash: !!document.getElementById('splash') };
   var p = document.createElement('pre'); p.id = '__prueba'; p.textContent = '@@' + JSON.stringify(r) + '@@';
   document.body.appendChild(p);
+  console.log('@@' + JSON.stringify(r) + '@@'); // también al registro: sirve aunque Chrome no se cierre solo
+
 }, 2500); });
 </script>'''
 
@@ -48,13 +50,20 @@ def main():
     cmd = [chrome(), '--headless=new', '--no-sandbox', '--disable-gpu', '--use-angle=swiftshader',
            '--enable-unsafe-swiftshader', '--user-data-dir=' + os.path.join(d, 'perfil'),
            '--host-resolver-rules=MAP * ~NOTFOUND',
+           '--enable-logging=stderr', '--v=0',
            '--virtual-time-budget=15000', '--dump-dom', url]
+    # En el Mac de GitHub, Chrome a veces se queda abierto (el 3D sigue dibujando). La página escribe el
+    # resultado en el registro a los 2.5 s; si Chrome no se cierra solo, se cierra y se lee lo que ya escribió.
+    espera = int(os.environ.get('CLC_PRUEBA_SEG', '90'))
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120).stdout
-    except subprocess.TimeoutExpired:
-        sys.exit('PRUEBA WEB FALLÓ: Chrome tardó más de 2 minutos')
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=espera)
+        out = (p.stdout or '') + '\n' + (p.stderr or '')
+    except subprocess.TimeoutExpired as e:
+        txt = lambda x: x.decode('utf-8', 'replace') if isinstance(x, bytes) else (x or '')
+        out = txt(e.stdout) + '\n' + txt(e.stderr)
+        print('Aviso: Chrome no se cerró solo en %d s; se usa lo que ya escribió' % espera)
     shutil.rmtree(d, ignore_errors=True)
-    m = re.search(r'@@(\{.*?\})@@', out)
+    m = re.search(r'@@(\{.*?\})@@', out.replace('\\"', '"'))
     if not m:
         sys.exit('PRUEBA WEB FALLÓ: la página no terminó de cargar (¿se quedó en blanco?)')
     r = json.loads(m.group(1))
