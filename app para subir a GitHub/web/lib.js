@@ -261,7 +261,10 @@ function shareBuild(data){
     '<div style="margin:14px;padding:14px;border-radius:14px;background:#fff3d6;font-size:14px;line-height:1.45"><b>Para recorrerlo en 3D</b> abre este archivo en Safari o Chrome: toca el botón de compartir y elige «Abrir en…», o guárdalo en Archivos y ábrelo desde ahí. En la vista previa solo se ven las fotos.</div>' +
     shots.map(function(u, i){ return '<img src="' + u + '" alt="" style="display:block;width:calc(100% - 28px);margin:0 14px 12px;border-radius:14px">'; }).join('') +
     '<a href="' + wa + '" style="display:block;margin:6px 14px 30px;padding:15px;border-radius:12px;background:#1f9d55;color:#fff;text-align:center;font-weight:800;text-decoration:none">Escribir a CLC por WhatsApp</a></div>';
-  var html = SRC_HTML.replace('<script src="https://cdnjs', js + '\n<script src="https://cdnjs').replace(/<div id="splash"[\s\S]*?<\/b><\/div>/, fb);
+  // los datos van justo antes de Three.js (dentro de la página desde el 10-dic; en pruebas sin armar, desde internet).
+  // Las marcas se arman en pedazos para no encontrarse a sí mismas dentro de este código.
+  var at = SRC_HTML.indexOf('<script id="three' + '-r128">'); if (at < 0) at = SRC_HTML.indexOf('<script src="https:' + '//cdnjs');
+  var html = (at < 0 ? SRC_HTML : SRC_HTML.slice(0, at) + js + '\n' + SRC_HTML.slice(at)).replace(/<div id="splash"[\s\S]*?<\/b><\/div>/, function(){ return fb; });
   var nm = ('CLC ' + (S.obra ? S.obra + ' ' : '') + S.name).replace(/[^\w\- áéíóúñÁÉÍÓÚÑ]+/g, '').trim().replace(/\s+/g, '_');
   saveFile(nm + '.html', new Blob([html], {type: 'text/html'}));
 }
