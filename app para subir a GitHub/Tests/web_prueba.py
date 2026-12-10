@@ -44,8 +44,10 @@ def main():
     f = os.path.join(d, 'index.html')
     open(f, 'w', encoding='utf-8').write(html)
     url = 'file:///' + f.replace('\\', '/').lstrip('/')
+    # Sin internet a propósito: la app debe abrir y cargar el 3D aunque en la obra no haya señal.
     cmd = [chrome(), '--headless=new', '--no-sandbox', '--disable-gpu', '--use-angle=swiftshader',
            '--enable-unsafe-swiftshader', '--user-data-dir=' + os.path.join(d, 'perfil'),
+           '--host-resolver-rules=MAP * ~NOTFOUND',
            '--virtual-time-budget=15000', '--dump-dom', url]
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120).stdout
@@ -59,7 +61,7 @@ def main():
     print('Resultado:', json.dumps(r, ensure_ascii=False))
     mal = []
     if r['errores']: mal.append('errores de JavaScript: ' + ' | '.join(r['errores'][:5]))
-    if not r['three']: mal.append('no cargó Three.js (3D)')
+    if not r['three']: mal.append('no cargó Three.js (3D) sin internet: debe ir dentro de la página (python web/build.py)')
     if not r['boot']: mal.append('el código principal no se cargó')
     if not r['inicio']: mal.append('no apareció la pantalla de Inicio')
     if mal:
