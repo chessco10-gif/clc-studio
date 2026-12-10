@@ -1,0 +1,70 @@
+# Prueba de la web de CLC Studio: abre index.html en un Chrome invisible y revisa que la app arranque
+# (sin errores de JavaScript, con Three.js cargado y la pantalla de Inicio visible).
+# Si falla, la compilación se detiene y no sale un .ipa en blanco.
+# Uso: python3 Tests/web_prueba.py [ruta/a/index.html]
+import json, os, re, shutil, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+INDEX = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'CLCStudio', 'index.html')
+
+# Espía que se pone antes que todo: junta errores y, ya cargada la app, escribe el resultado en la página.
+ESPIA = r'''<script>
+window.__errs = [];
+window.addEventListener('error', function(e){ window.__errs.push((e.message || 'error') + ' (línea ' + (e.lineno || '?') + ')'); });
+window.addEventListener('unhandledrejection', function(e){ window.__errs.push('Promesa: ' + (e.reason && e.reason.message || e.reason)); });
+window.confirm = function(){ return false; };
+window.addEventListener('load', function(){ setTimeout(function(){
+  var h = document.getElementById('home');
+  var r = { errores: window.__errs, three: typeof THREE !== 'undefined', boot: typeof boot === 'function',
+            inicio: !!h && !h.classList.contains('hide'), splash: !!document.getElementById('splash') };
+  var p = document.createElement('pre'); p.id = '__prueba'; p.textContent = '@@' + JSON.stringify(r) + '@@';
+  document.body.appendChild(p);
+}, 2500); });
+</script>'''
+
+
+def chrome():
+    for c in [os.environ.get('CHROME', ''),
+              '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+              r'C:\Program Files\Google\Chrome\Application\chrome.exe',
+              r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
+              shutil.which('google-chrome') or '', shutil.which('chromium') or '']:
+        if c and os.path.exists(c):
+            return c
+    sys.exit('PRUEBA WEB: no encontré Chrome')
+
+
+def main():
+    html = open(INDEX, encoding='utf-8').read()
+    m = re.search(r'<head[^>]*>', html, re.I)
+    if not m:
+        sys.exit('PRUEBA WEB FALLÓ: index.html no tiene <head>')
+    html = html[:m.end()] + ESPIA + html[m.end():]
+    d = tempfile.mkdtemp(prefix='clc_web_')
+    f = os.path.join(d, 'index.html')
+    open(f, 'w', encoding='utf-8').write(html)
+    url = 'file:///' + f.replace('\\', '/').lstrip('/')
+    cmd = [chrome(), '--headless=new', '--no-sandbox', '--disable-gpu', '--use-angle=swiftshader',
+           '--enable-unsafe-swiftshader', '--user-data-dir=' + os.path.join(d, 'perfil'),
+           '--virtual-time-budget=15000', '--dump-dom', url]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120).stdout
+    except subprocess.TimeoutExpired:
+        sys.exit('PRUEBA WEB FALLÓ: Chrome tardó más de 2 minutos')
+    shutil.rmtree(d, ignore_errors=True)
+    m = re.search(r'@@(\{.*?\})@@', out)
+    if not m:
+        sys.exit('PRUEBA WEB FALLÓ: la página no terminó de cargar (¿se quedó en blanco?)')
+    r = json.loads(m.group(1))
+    print('Resultado:', json.dumps(r, ensure_ascii=False))
+    mal = []
+    if r['errores']: mal.append('errores de JavaScript: ' + ' | '.join(r['errores'][:5]))
+    if not r['three']: mal.append('no cargó Three.js (3D)')
+    if not r['boot']: mal.append('el código principal no se cargó')
+    if not r['inicio']: mal.append('no apareció la pantalla de Inicio')
+    if mal:
+        sys.exit('PRUEBA WEB FALLÓ: ' + '; '.join(mal))
+    print('PRUEBA WEB OK: la app abre sin errores')
+
+
+main()
