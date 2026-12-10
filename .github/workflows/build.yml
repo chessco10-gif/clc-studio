@@ -28,6 +28,8 @@ jobs:
         run: |
           swiftc -O CLCStudio/CoverageMath.swift Tests/main.swift -o /tmp/cobertura
           /tmp/cobertura
+      - name: Probar que la web abre (sin pantalla en blanco)
+        run: python3 Tests/web_prueba.py CLCStudio/index.html
       - name: Generar proyecto
         run: xcodegen generate
       - name: Compilar sin firmar
