@@ -285,6 +285,10 @@ html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}i
 .mvar.on{border-color:var(--mare,#0e8a8c);box-shadow:0 0 0 2px rgba(14,138,140,.25)}
 .mvar em.ext{color:#b8611a}.mvar em.clc{color:#2f8a4a}
 .extbox{margin-top:12px;padding:10px 12px;border-radius:11px;background:#fff4e8;border:1px solid #f0c9a0;font-size:12.5px;line-height:1.4;color:#6b3d12}
+.wizbar{height:6px;border-radius:3px;background:var(--galv2);overflow:hidden;margin-bottom:10px}.wizbar i{display:block;height:100%;background:var(--mare,#0e8a8c);transition:width .25s}
+.wizq{font-size:18px;font-weight:700;line-height:1.3;margin:6px 0 4px}
+.wizopts{display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px}.wizopts button{padding:13px 14px;border:1px solid var(--galv2);border-radius:12px;background:#fff;font:inherit;font-size:15px;text-align:left;color:inherit}.wizopts button.on{border-color:var(--mare,#0e8a8c);box-shadow:0 0 0 2px rgba(14,138,140,.25);font-weight:600}
+.btn.wide{display:block;width:100%;margin-bottom:10px}
 .extbox b{display:block;font-size:13px;margin-bottom:2px}.extbox.ok{background:#eef8f0;border-color:#b9dfc3;color:#22603a}
 .zrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;margin-top:6px;border:1px solid var(--galv2);border-radius:10px;background:#fff}
 .zrow>input{flex:1;min-width:0;padding:7px 8px;border:1px solid var(--galv);border-radius:8px;font-size:15px}
@@ -666,6 +670,10 @@ function modGen(f){ // arma los módulos según la entrevista y el ancho
     var r = Math.max(1, n - nCaj - nZap - nLar), hang = [];
     for (i = 0; i < r; i++){ var t = q.ropa === 'dobl' ? (i === 0 ? 'colgar2' : 'repisas') : q.ropa === 'colg' ? (r >= 3 && i === r - 1 ? 'repisas' : (i === 1 ? 'colgar2' : 'colgar')) : (i % 2 ? 'repisas' : 'colgar'); hang.push(t); }
     if (q.p >= 2 && r >= 2 && hang.filter(function(x){ return /colgar/.test(x); }).length < 2) hang[1] = 'colgar';
+    // más personas = más ropa colgada: doble barra (o repisas → doble barra) hasta que quepa lo que piden, dejando al menos una repisa
+    var needC = (q.p || 1) * (q.ropa === 'colg' ? 1.2 : q.ropa === 'dobl' ? 0.4 : 0.8), mw = W / n;
+    function capC(){ return hang.reduce(function(a, t){ return a + (t === 'colgar' ? mw : t === 'colgar2' ? 2 * mw : 0); }, 0) + (q.zapMix === 0 ? 0 : nZap * mw); }
+    for (var gu = 0; gu < 16 && capC() < needC - 0.05; gu++){ var ixc = hang.indexOf('colgar'); if (ixc >= 0){ hang[ixc] = 'colgar2'; continue; } var nrep = hang.filter(function(t){ return t === 'repisas'; }).length; ixc = hang.indexOf('repisas'); if (ixc >= 0 && nrep > 1) hang[ixc] = 'colgar2'; else break; }
     var hl = hang.slice(0, Math.ceil(hang.length / 2)), hr = hang.slice(Math.ceil(hang.length / 2)), cj = [], left = cajN;
     for (i = 0; i < nCaj; i++){ var k = Math.max(2, Math.min(6, Math.ceil(left / (nCaj - i)))); cj.push({t: 'cajones', w: 1, nc: k}); left -= k; }
     hl.forEach(function(t){ L.push({t: t, w: 1}); }); cj.forEach(function(m){ L.push(m); }); if (nLar) L.push({t: 'largo', w: 1});
@@ -800,6 +808,52 @@ function modExt(f){
   if (f.mt === 'bano' && q.alto) r.pue += Math.max(1, Math.round(f.w / 0.5));
   r.any = !!(r.mel || r.pue || r.caj);
   return r;
+}
+/* diseñador de clóset: metros de tira LED por lugar, cajillo de tablaroca arriba del mueble y lo que cabe contra lo que pidió el cliente */
+var MODLEDN = {repisas: 'bajo repisas', vertical: 'costados', arriba: 'arriba', barra: 'barra de colgar', zoclo: 'zoclo', cajones: 'cajones', cajillo: 'cajillo', mueble: 'mueble'};
+function modShelfK(f, m){ var td = modTD(f); return m.ns != null ? m.ns + (m.t === 'cajones' ? 1 : 0) : m.t === 'cajones' ? 2 : /colgar|largo|zapcolg/.test(m.t) ? 1 : Math.max(1, Math.floor((f.h - td) / 0.4)); }
+function modLedMl(f){
+  var q = f.q || {}, r = {ml: 0, by: {}, keys: []}; if (!q.led || f.exist) return r;
+  var LP = q.ledPos && q.ledPos.length ? q.ledPos : ['repisas'], M = f.mods || [], W = f.w, td = modTD(f);
+  function add(k, v){ if (!(v > 0)) return; if (!r.by[k]){ r.by[k] = 0; r.keys.push(k); } r.by[k] += v; r.ml += v; }
+  if (!/^(closet|alacena|almacen)$/.test(f.mt)) add('mueble', W * (f.mt === 'ent' ? 1.5 : 1));
+  else LP.forEach(function(p){
+    if (p === 'repisas'){ M.forEach(function(m){ if (m.t === 'zapatera' && m.ns == null) return; add('repisas', modShelfK(f, m) * Math.max(0, m.w - td)); }); if (q.plAb) add('repisas', W); }
+    else if (p === 'vertical') add('vertical', 2 * M.length * Math.max(0, f.h - 0.1));
+    else if (p === 'arriba' || p === 'zoclo') add(p, W);
+    else if (p === 'barra' && f.mt === 'closet') M.forEach(function(m){ if (/colgar|largo|zapcolg/.test(m.t)) add('barra', m.w * (m.t === 'colgar2' ? 2 : 1)); });
+    else if (p === 'cajones') M.forEach(function(m){ if (m.t === 'cajones') add('cajones', (m.nc || 4) * Math.max(0, m.w - td)); });
+    else if (p === 'cajillo' && q.cjl) add('cajillo', W);
+  });
+  r.ml = Math.round(r.ml * 10) / 10; r.keys.forEach(function(k){ r.by[k] = Math.round(r.by[k] * 10) / 10; });
+  return r;
+}
+function modCjl(f, H){ // cajillo: caja de tablaroca del mueble al techo, sale 10 cm al frente para esconder la tira LED
+  var q = f.q || {}; if (!q.cjl || f.exist || !/^(closet|alacena|almacen)$/.test(f.mt)) return null;
+  var h = Math.round((H - f.h) * 100) / 100; if (h < 0.08) return null;
+  var dd = f.d + 0.1, m2 = f.w * h + f.w * 0.1 + 2 * dd * h, can = 3 * f.w + 4 * (h + dd);
+  return {h: h, d: dd, m2: Math.round(m2 * 10) / 10, hojas: Math.ceil(m2 * 1.12 / 2.9768), canalMl: Math.round(can * 10) / 10};
+}
+function modCap(f){ // lo que cabe en el clóset tal como está armado
+  var c = {colg: 0, largo: 0, zap: 0, caj: 0, rep: 0}, td = modTD(f);
+  (f.mods || []).forEach(function(m){ var w = Math.max(0, m.w - td), per = Math.max(1, Math.floor(w / 0.22)); /* un par de zapatos ≈ 22 cm */
+    if (m.t === 'colgar') c.colg += w; else if (m.t === 'colgar2') c.colg += 2 * w; else if (m.t === 'zapcolg'){ c.colg += w; c.zap += 4 * per; }
+    else if (m.t === 'largo'){ c.largo += w; c.zap += Math.max(0, Math.floor((f.h - 1.8) / 0.2)) * per; }
+    else if (m.t === 'zapatera') c.zap += 5 * per; else if (m.t === 'cajones') c.caj += m.nc || 4;
+    if (/repisas|cajones|zapatera|alacena/.test(m.t)) c.rep += modShelfK(f, m); });
+  c.colg = Math.round(c.colg * 100) / 100; c.largo = Math.round(c.largo * 100) / 100; return c;
+}
+function modNeed(f){ // lo que pidió el cliente en la entrevista; colgado por persona: 1.2 m (más colgada), 0.8 (mitad), 0.4 (más doblada)
+  var q = f.q || {}, p = q.p || 1, per = q.ropa === 'colg' ? 1.2 : q.ropa === 'dobl' ? 0.4 : 0.8;
+  return {colg: Math.round(p * per * 100) / 100, largo: q.largo ? 0.4 * Math.min(2, p) : 0, zap: q.zapP | 0, caj: q.cajN | 0};
+}
+function modCheck(f){ function m2s(x){ return Number(x).toFixed(2); } // renglones [qué, cabe, pidió, ok]
+  if (f.mt !== 'closet' || f.exist) return []; var c = modCap(f), n = modNeed(f), L = [];
+  L.push(['Ropa colgada', m2s(c.colg) + ' m de barra', m2s(n.colg) + ' m', c.colg + 0.05 >= n.colg]);
+  if (n.largo) L.push(['Colgado largo', m2s(c.largo) + ' m', m2s(n.largo) + ' m', c.largo + 0.05 >= n.largo]);
+  if (n.zap) L.push(['Zapatos', c.zap + ' pares', n.zap + ' pares', c.zap >= n.zap]);
+  if (n.caj) L.push(['Cajones', c.caj + '', n.caj + '', c.caj >= n.caj]);
+  return L;
 }
 function modExtText(r){ var L = []; if (r.mel) L.push('melamina (' + r.mel + (r.mel > 1 ? ' hojas)' : ' hoja)')); if (r.pue) L.push(r.pue + ' puerta' + (r.pue > 1 ? 's' : '')); if (r.caj) L.push(r.caj + (r.caj > 1 ? ' cajones' : ' cajón')); return L.join(', '); }
 var NOOVER = {tapete: 1, cuadro: 1, cortina: 1, trabe: 1, ceja: 1, muro: 1};
@@ -1353,7 +1407,9 @@ function materials(P){
     var ex = modExt(f), EX = 'Proveedor externo';
     if (ex.mel) row(EX, nmf + ': cuerpo de melamina 18 mm', ex.mel, 'hojas', fmt0(ex.melM2) + ' m², ' + (f.mods || []).length + ' módulos');
     if (ex.pue) row(EX, nmf + ': puertas ' + ex.pueT, ex.pue, 'pzas', 'hojas de puerta con herrajes');
-    if (ex.caj) row(EX, nmf + ': cajones con correderas', ex.caj, 'pzas'); });
+    if (ex.caj) row(EX, nmf + ': cajones con correderas', ex.caj, 'pzas');
+    var cj = modCjl(f, P.H); if (cj){ row('Muebles a la medida', nmf + ': cajillo de tablaroca arriba', cj.hojas, 'hojas', fmt0(cj.m2) + ' m², ' + Math.round(cj.h * 100) + ' cm del mueble al techo'); row('Muebles a la medida', nmf + ': canal y poste del cajillo', Math.ceil(cj.canalMl * 1.05 / STOCK), 'piezas', fmt0(cj.canalMl) + ' ml'); }
+    var lm = modLedMl(f); if (lm.ml > 0.1){ var lcn = typeof LED_COLS !== 'undefined' ? ((LED_COLS.filter(function(c){ return c[0] === (f.q.ledCol || 'calido'); })[0] || [0, ''])[1]) : ''; row('Iluminación', nmf + ': tira LED' + (lcn ? ' ' + lcn.toLowerCase() : '') + ' (' + lm.keys.map(function(k){ return MODLEDN[k] + ' ' + fmt0(lm.by[k]) + ' m'; }).join(', ') + ')', Math.ceil(lm.ml * 1.05), 'ml', 'con perfil de aluminio y difusor'); row('Iluminación', nmf + ': fuente de 12 V para la tira LED', Math.max(1, Math.ceil(lm.ml / 10)), 'pzas', 'una por cada 10 m de tira'); } });
   // muros nuevos de tablaroca, separados por canal: canal arriba y abajo, poste cada 61 cm
   var MW = {}; (P.furn || []).forEach(function(f){ if (f.k !== 'muro' || f.auto) return; var c = f.canal || canalOfD(f.d || 0.09), L = f.w || 2, h = f.h || P.H, m = MW[c] = MW[c] || {a: 0, can: 0, pos: 0, n: 0, pasta: 0, cinta: 0, nv: {}}; m.a += L * h - pasoOpen(f, 0, L, h); var NVm = nivelOf(f.nivel); m.pasta += (L * h - pasoOpen(f, 0, L, h)) * 2 * NVm[3]; m.cinta += (L * h) * 2 * NVm[4]; m.nv[NVm[1].toLowerCase()] = 1; m.can += 2 * L; m.pos += (Math.ceil(L / 0.61) + 1) * Math.ceil(h / STOCK); m.n++; });
   Object.keys(MW).forEach(function(c){ var m = MW[c], tag = 'muro de ' + Math.round(canalT(c) * 100) + ' cm (canal ' + canalN(c) + ')'; row('Muros nuevos', 'Tablaroca 2 caras, ' + tag, Math.ceil(m.a * 2 * 1.1 / SHEET), 'hojas', fmt0(m.a) + ' m² de muro, ' + m.n + ' muro' + (m.n > 1 ? 's' : '')); row('Muros nuevos', 'Canal ' + canalN(c) + ' de 3.05 m', Math.ceil(m.can * 1.05 / STOCK), 'piezas', fmt0(m.can) + ' ml'); row('Muros nuevos', 'Poste ' + canalN(c) + ' de 3.05 m', m.pos, 'piezas', 'uno cada 61 cm'); if (m.pasta > 0.05) row('Muros nuevos', 'Pasta y cinta para juntas (' + Object.keys(m.nv).join(', ') + ')', Math.ceil(m.pasta), 'kg', Math.ceil(m.cinta) + ' ml de cinta'); });
@@ -3378,7 +3434,8 @@ function buildMod(f){
         var zm = y0 + Math.min(1.0, (top - y0) / 2), ry2 = top - 0.06; zapS(a, b, y0, zm); P(b - a, SHT, D - 0.03, (a + b) / 2, zm + SHT / 2, z0 + (D - 0.03) / 2 + 0.01, SHM); led(a, b, zm - 0.004, z1 - 0.05);
         rod(a, b, ry2); if (f.open && !f.exist) clothes(a, b, ry2, Math.min(1.0, ry2 - 0.12 - zm - SHT)); barra(ry2, 1.0); }
       else if (m.t === 'colgar2'){ var mid = y0 + (top - y0) / 2; P(b - a, T0, D - 0.03, (a + b) / 2, top - 0.3, 0, IN); rod(a, b, top - 0.38); P(b - a, T0, D - 0.03, (a + b) / 2, mid, 0, IN); rod(a, b, mid - 0.08); if (f.open && !f.exist){ clothes(a, b, top - 0.38, 0.75); clothes(a, b, mid - 0.08, 0.7); } barra(top - 0.38, 0.75); barra(mid - 0.08, 0.7); led(a, b, top - 0.3 - T0, z1 - 0.05); }
-      else if (m.t === 'cajones'){ var nc = m.nc || 4, zh = Math.min(top - y0 - 0.3, nc * 0.2); drawers(a, b, y0, y0 + zh, nc, z1); P(b - a, SHT, D - 0.03, (a + b) / 2, y0 + zh + SHT / 2, 0, SHM); shelves(a, b, y0 + zh + SHT, top, stepOf(m, top - y0 - zh - SHT, 0.36)); }
+      else if (m.t === 'cajones'){ var nc = m.nc || 4, zh = Math.min(top - y0 - 0.3, nc * 0.2); drawers(a, b, y0, y0 + zh, nc, z1);
+        if (has('cajones')) for (var ci = 1; ci <= nc; ci++){ var cy = y0 + zh / nc * ci - 0.006; strip(b - a - 0.05, 0.005, 0.008, (a + b) / 2, cy, z1 + 0.004); glowP(b - a - 0.04, 0.09, (a + b) / 2, cy - 0.045, z1 + 0.022, {top: 1}); } /* luz en cada cajón */ P(b - a, SHT, D - 0.03, (a + b) / 2, y0 + zh + SHT / 2, 0, SHM); shelves(a, b, y0 + zh + SHT, top, stepOf(m, top - y0 - zh - SHT, 0.36)); }
       else if (m.t === 'zapatera'){ for (var zy = y0 + 0.12; zy < y0 + 1.1; zy += 0.2){ var sh = P(b - a, T0, D - 0.08, (a + b) / 2, zy + 0.05, 0.02, IN); sh.rotation.x = 0.28; } shelves(a, b, y0 + 1.15, top, stepOf(m, top - y0 - 1.15, 0.36)); }
       else shelves(a, b, y0, top, stepOf(m, top - y0, f.mt === 'alacena' ? 0.32 : 0.36));
       if (has('arriba')){ strip(b - a - 0.04, 0.006, 0.012, (a + b) / 2, top - 0.006, z1 - 0.04); glowP(b - a - 0.03, 0.9, (a + b) / 2, top - 0.46, z0 + 0.012, {top: 1}); }
@@ -3388,6 +3445,13 @@ function buildMod(f){
     var yb = yBase;
     if (has('vertical')) for (var sv = 0; sv <= M.length; sv++){ var dx = Math.min(W / 2 - TD / 2, Math.max(-W / 2 + TD / 2, xs[sv])); [-1, 1].forEach(function(sd){ var fx = dx + sd * (TD / 2 + 0.004); if (fx < -W / 2 + 0.01 || fx > W / 2 - 0.01) return; strip(0.006, top - yb - 0.1, 0.012, fx, (yb + top) / 2, z1 - 0.03); glowP(0.4, top - yb - 0.05, fx + sd * 0.16, (yb + top) / 2, z0 + 0.013, {rad: 1}); }); }
     if (has('zoclo')){ strip(W - 0.06, 0.008, 0.012, 0, 0.012, z1 - 0.02); glowP(W, 0.6, 0, 0.003, z1 + 0.28, {rx: Math.PI / 2}); }
+    var CJ = typeof S !== 'undefined' && S && S.H ? modCjl(f, S.H) : null;
+    if (CJ){ // cajillo de tablaroca del mueble al techo; sale 10 cm al frente y esconde la tira que baña el frente del mueble
+      var CM = TB ? FN : 'mate:#f1efe9', tk = 0.0127, ch = CJ.h, zf = z1 + 0.1;
+      P(W, ch, tk, 0, H + ch / 2, zf - tk / 2, CM); P(W, tk, 0.1, 0, H + tk / 2, z1 + 0.05, CM);
+      [-1, 1].forEach(function(sd){ P(tk, ch, D + 0.1, sd * (W / 2 - tk / 2), H + ch / 2, 0.05, CM); });
+      if (has('cajillo')){ strip(W - 0.06, 0.006, 0.01, 0, H - 0.003, zf - 0.03); glowP(W - 0.04, Math.min(1.2, H * 0.5), 0, H - Math.min(1.2, H * 0.5) / 2, z1 + (f.open ? 0.02 : 0.04), {top: 1}); }
+    }
     if (!f.open && q.pue === 'corredizas'){ var np = Math.max(2, Math.round(W / 1.0)), pw = W / np; for (var pi = 0; pi < np; pi++){ var pz = z1 + 0.012 + (pi % 2) * 0.026; P(pw + 0.02, H - kick - 0.01, 0.02, -W / 2 + pw * (pi + 0.5), kick + (H - kick) / 2, pz); handle(-W / 2 + pw * (pi + 0.5) + (pi % 2 ? -1 : 1) * (pw / 2 - 0.05), kick + (H - kick) / 2, pz + 0.015, true); } }
   } else if (f.mt === 'ent'){
     var bh = 0.5, bd = D, ph = Math.min(H, 2.4);
@@ -4872,7 +4936,7 @@ function obraPlanHTML(P){
     task({n: (f.label || 'Mueble') + ' de tablaroca', obj: 'Armar el mueble con su estructura metálica, firme y a plomo, con los huecos exactos del dibujo.', tools: 'Taladro, atornillador, tijera para lámina, nivel, escuadra, cúter, cinta métrica.', mat: MT.filter(function(r){ return r.c.indexOf(nm2) === 0; }),
       steps: ['Marca en el muro y en el piso el centro de cada división (dibujo: el número verde es el hueco libre en cm).', 'Arma cada división como un marco: dos postes parados (frente y atrás) y canal arriba y abajo; pon un travesaño cada 60 cm para atornillar las repisas.', 'Fija las divisiones al piso, al muro y arriba a la tapa. La separación máxima entre divisiones es ' + Math.round(modSpan(f) * 100) + ' cm: no la pases porque las repisas se pandean.',
         f.q.plAb ? 'Plancha corrida de abajo a 35 cm del piso: marco de lado a lado atornillado a cada división (no lleva patas: la cargan las divisiones y la plancha de arriba).' : '', f.q.plAr ? 'Plancha corrida de arriba (maletero): marco de lado a lado atornillado a cada división.' : '',
-        'Arma cada repisa como un marco con travesaños cada 40 cm y atorníllala a los travesaños de las divisiones.', f.q.led ? 'Antes de forrar, deja el canal o perfil para la tira LED (' + (f.q.ledPos || []).join(', ') + ') y pasa el cable a la fuente.' : '',
+        'Arma cada repisa como un marco con travesaños cada 40 cm y atorníllala a los travesaños de las divisiones.', f.q.led ? 'Antes de forrar, deja el canal o perfil para la tira LED (' + (f.q.ledPos || []).map(function(k){ return MODLEDN[k] || k; }).join(', ') + ') y pasa el cable a la fuente.' : '', modCjl(f, P.H) ? 'Cajillo: del techo a la tapa del mueble (' + Math.round(modCjl(f, P.H).h * 100) + ' cm), con canal y poste, saliendo 10 cm al frente' + (f.q.led && (f.q.ledPos || []).indexOf('cajillo') >= 0 ? '; la tira LED va escondida en esa ceja y alumbra el frente del mueble.' : '.') : '',
         'Forra todo con tablaroca y pon esquinero en todas las aristas.', AC && AC.acab !== 'pintura' ? 'Recubre con ' + esc((libGet(AC.id) || {n: ''}).n) + ' (pegado o atornillado según el fabricante).' : 'Juntas y pasta: ' + nivelOf(AC && AC.nivel).slice(1, 3).join(': ') + '.',
         AC && AC.fondo ? 'Al fondo: ' + esc(libGet(AC.fondo).n) + ' en el muro de atrás, antes de poner repisas.' : '', (f.mods || []).some(function(m){ return /colgar|largo|zapcolg/.test(m.t); }) ? 'Pon los tubos de colgar a la altura del dibujo, con soportes atornillados a las divisiones.' : ''].filter(Boolean),
       check: ['Cada división está a plomo.', 'Las repisas no se mueven al cargarlas.', 'Los huecos miden lo que dice el dibujo (±5 mm).'], days: Math.max(1, f.w * f.h / 3), extra: modElevSVG(f) + '<p class="sub">Lista de cortes del armazón</p>' + cutTable(modMetal(f))}); });
@@ -5044,12 +5108,12 @@ function surfChooser(s3){
   return '<div class="row gap12"><button class="btn' + (t === 'floor' ? ' p' : '') + '" data-act="sel" data-t="floor">Piso</button><button class="btn' + (t === 'ceil' ? ' p' : '') + '" data-act="sel" data-t="ceil">Plafón</button><button class="btn' + (t === 'wall' ? ' p' : '') + '" data-act="sel" data-t="wall" data-i="' + (s3 && s3.t === 'wall' ? s3.i : 0) + '">Muros</button></div>';
 }
 /* ---------- diseñador de muebles a la medida ---------- */
-var MODLEDP = [['repisas', 'Bajo cada repisa'], ['vertical', 'Tiras en los costados'], ['arriba', 'Arriba, bañando el fondo'], ['barra', 'En la barra de colgar'], ['zoclo', 'Abajo, luz al piso']];
+var MODLEDP = [['repisas', 'Bajo cada repisa'], ['vertical', 'Tiras en los costados'], ['arriba', 'Arriba, bañando el fondo'], ['barra', 'En la barra de colgar'], ['zoclo', 'Abajo, luz al piso'], ['cajones', 'En cada cajón'], ['cajillo', 'En el cajillo de arriba']];
 function modNs(f, i){ var m = f.mods[i]; if (m.ns != null) return m.ns; var top = f.h - modTD(f), y0 = f.q && f.q.mat === 'tablaroca' ? 0 : 0.098, span = top - y0, step = f.mt === 'alacena' ? 0.32 : 0.36; if (m.t === 'cajones') span -= (m.nc || 4) * 0.2; if (m.t === 'zapatera') span -= 1.15; var n = 0; for (var y = step; y < span - 0.12; y += step) n++; return n; }
 var MODMAT = [['mat', '¿De qué se hace?', [['tablaroca', 'Tablaroca (CLC)'], ['tablero', 'Melamina 18 mm (externo)']]], ['canal', 'Canal (grueso de cada pared del mueble)', [[4, 'Canal 4.1 → 7 cm'], [6, 'Canal 6.35 → 9 cm'], [9, 'Canal 9.2 → 12 cm']]],
   ['plAb', 'Plancha corrida abajo (para cajas; sin patas, la cargan las divisiones)', [[0, 'No'], [1, 'Sí']]], ['plAr', 'Plancha corrida arriba (maletero de lado a lado)', [[0, 'No'], [1, 'Sí']]]];
 var MODQ = {
-  closet: [['p','¿Cuántas personas lo usan?', [[1, '1'], [2, '2']]], ['ropa', '¿Cómo guardan la ropa?', [['colg', 'Más colgada'], ['mitad', 'Mitad y mitad'], ['dobl', 'Más doblada']]], ['cajN', '¿Cuántos cajones? (los hace un proveedor externo)', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['zapP', '¿Cuántos pares de zapatos?', [[0, 'Ninguno'], [15, '15'], [30, '30'], [45, '45']]], ['zapMix', 'Zapatera', [[1, 'Abajo zapatos, arriba ropa colgada'], [0, 'Zapatera completa']]], ['largo', 'Colgado largo (vestidos, abrigos)', [[1, 'Sí'], [0, 'No']]], ['pue', 'Puertas (proveedor externo)', [['sin', 'Sin puertas'], ['abatibles', 'Abatibles'], ['corredizas', 'Corredizas']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
+  closet: [['p','¿Cuántas personas lo usan?', [[1, '1'], [2, '2'], [3, '3'], [4, '4']]], ['ropa', '¿Cómo guardan la ropa?', [['colg', 'Más colgada'], ['mitad', 'Mitad y mitad'], ['dobl', 'Más doblada']]], ['cajN', '¿Cuántos cajones? (los hace un proveedor externo)', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['zapP', '¿Cuántos pares de zapatos?', [[0, 'Ninguno'], [15, '15'], [30, '30'], [45, '45']]], ['zapMix', 'Zapatera', [[1, 'Abajo zapatos, arriba ropa colgada'], [0, 'Zapatera completa']]], ['largo', 'Colgado largo (vestidos, abrigos)', [[1, 'Sí'], [0, 'No']]], ['pue', 'Puertas (proveedor externo)', [['sin', 'Sin puertas'], ['abatibles', 'Abatibles'], ['corredizas', 'Corredizas']]], ['cjl', 'Cajillo de tablaroca arriba, hasta el techo', [[0, 'No'], [1, 'Sí']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
   ent: [['tv', 'Pantalla', [[55, '55"'], [65, '65"'], [75, '75"'], [85, '85"']]], ['lat', 'Repisas a los lados', [[1, 'Sí'], [0, 'No']]], ['panel', 'Panel de fondo', [['lambrin', 'Lambrín'], ['liso', 'Liso'], ['no', 'Sin panel']]], ['led', 'LED detrás de la pantalla y repisas', [[1, 'Sí'], [0, 'No']]]],
   cocina: [['est', 'Estufa', [[1, 'Sí'], [0, 'No']]], ['tar', 'Tarja', [[1, 'Sí'], [0, 'No']]], ['ref', 'Espacio para refri', [[1, 'Sí'], [0, 'No']]], ['caj', 'Módulos de cajones', [[0, 'Sin'], [1, '1'], [2, '2']]], ['alto', 'Gabinetes arriba', [[1, 'Sí'], [0, 'No']]], ['led', 'LED bajo gabinetes', [[1, 'Sí'], [0, 'No']]]],
   alacena: [['cajN', '¿Cuántos cajones? (externo)', [[0, 'Ninguno'], [4, '4'], [8, '8']]], ['ns', 'Entrepaños por módulo', [[4, '4'], [5, '5'], [6, '6'], [7, '7']]], ['pue', 'Puertas (externo)', [['sin', 'Abierta'], ['abatibles', 'Abatibles']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
@@ -5058,8 +5122,70 @@ var MODQ = {
   almacen: [['cajN', '¿Cuántos cajones? (externo)', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['ns', 'Entrepaños por módulo', [[3, '3'], [4, '4'], [5, '5'], [6, '6']]], ['pue', 'Puertas (externo)', [['sin', 'Abierto'], ['abatibles', 'Abatibles'], ['corredizas', 'Corredizas']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]]
 };
 function modCatalog(wi){ return sec('Muebles a la medida CLC', '<div class="fgrid">' + Object.keys(MODT).map(function(k){ return '<button class="fi" data-act="modnew" data-v="' + k + '"><b>' + esc(MODT[k].n) + '</b><span>' + (MOD_EXT_ALL[k] ? 'proveedor externo' : 'tablaroca CLC') + '</span></button>'; }).join('') + '</div><p class="note gap8">Se ajusta solo al ancho libre del muro ' + (wi + 1) + ' (sin tapar puertas). Luego eliges con la entrevista, módulo por módulo.</p>'); }
+/* ---------- diseñador de clóset paso a paso (entrevista una pregunta a la vez; el 3D se ve cambiar con cada respuesta) ---------- */
+function modLedOk(f, k){ if (k === 'barra') return f.mt === 'closet'; if (k === 'cajillo') return !!(f.q && f.q.cjl); if (k === 'cajones') return (f.mods || []).some(function(m){ return m.t === 'cajones'; }); return true; }
+function modSetQ(f, kq, vq){ // aplica una respuesta de la entrevista; regresa un aviso (o '')
+  var msg = ''; f.q[kq] = /^\d+$/.test(String(vq)) ? parseInt(vq, 10) : vq; if (kq === 'pue') f.open = vq === 'sin' ? 1 : 0;
+  if (kq === 'mat' && vq === 'tablaroca'){ f.fin = 'blanco'; if (!f.q.canal) f.q.canal = 4; }
+  if (kq === 'led' && f.q.led){ if (!f.q.ledPos || !f.q.ledPos.length) f.q.ledPos = ['repisas']; if (f.q.cjl && f.q.ledPos.indexOf('cajillo') < 0) f.q.ledPos.push('cajillo'); if (!f.open && /^(closet|alacena|almacen)$/.test(f.mt)){ f.open = 1; msg = 'Se muestra por dentro para que veas la luz'; } }
+  if (kq === 'cjl'){ var lp = (f.q.ledPos || []).filter(function(p){ return p !== 'cajillo'; });
+    if (f.q.cjl){ if (S.H - f.h < 0.2){ f.h = Math.round((S.H - 0.3) * 100) / 100; msg = 'Mueble de ' + fmt(f.h) + ' m y cajillo de 30 cm hasta el techo'; } else msg = 'Cajillo de ' + Math.round((S.H - f.h) * 100) + ' cm hasta el techo'; if (f.q.led) lp.push('cajillo'); }
+    f.q.ledPos = lp.length ? lp : ['repisas']; }
+  if (kq === 'canal' || kq === 'mat'){ var nw0 = (f.mods || []).length; f.mods = modSplitWide(f, f.mods); if (f.mods.length > nw0) msg = 'Se agregaron divisiones: máximo ' + Math.round(modSpan(f) * 100) + ' cm entre soportes'; }
+  if (kq === 'plAb' || kq === 'plAr'){ if (f.q[kq] && !f.open) f.open = 1; }
+  else if (!/^(mat|canal|led|cjl)$/.test(kq)){ f.mods = modGen(f); f.custom = 0; }
+  return msg;
+}
+function wizSteps(f){
+  var q = f.q || {}, TB = q.mat === 'tablaroca', L = [
+    {k: 'p', t: '¿Cuántas personas lo van a usar?', o: [[1, '1 persona'], [2, '2 personas'], [3, '3 personas'], [4, '4 personas']]},
+    {k: 'ropa', t: '¿Cómo guardan más su ropa?', h: 'Con esto se decide cuántos tubos de colgar y cuántas repisas lleva.', o: [['colg', 'Más colgada'], ['mitad', 'Mitad y mitad'], ['dobl', 'Más doblada']]},
+    {k: 'largo', t: '¿Tienen vestidos, abrigos o trajes largos?', o: [[1, 'Sí'], [0, 'No']]},
+    {k: 'zapP', t: '¿Cuántos pares de zapatos quieren guardar?', o: [[0, 'Ninguno'], [15, '15 pares'], [30, '30 pares'], [45, '45 pares']]}];
+  if (q.zapP > 0) L.push({k: 'zapMix', t: '¿Cómo quieren la zapatera?', o: [[1, 'Zapatos abajo y ropa colgada arriba'], [0, 'Zapatera completa']]});
+  L.push({k: 'cajN', t: '¿Quieren cajones?', h: 'Los cajones los hace un proveedor externo: se cotizan aparte.', o: [[0, 'Sin cajones'], [4, '4 cajones'], [8, '8 cajones'], [12, '12 cajones']]},
+    {k: 'pue', t: '¿Lleva puertas?', h: 'Las puertas las hace un proveedor externo.', o: [['sin', 'Abierto, sin puertas'], ['abatibles', 'Abatibles'], ['corredizas', 'Corredizas']]},
+    {k: 'acab', t: '¿Qué acabado lleva el mueble?', o: TB ? [['pintura:blanco', 'Pintura blanca'], ['pintura:gris', 'Pintura gris'], ['pintura:negro', 'Pintura negra'], ['pintura:verde', 'Pintura verde salvia'], ['wpc', 'Lambrín'], ['lambrin', 'Panel PVC'], ['placa', 'Placa PVC tipo mármol']] : MODFIN.map(function(c){ return ['fin:' + c[0], c[1]]; })});
+  if (TB) L.push({k: 'fondo', t: '¿Qué lleva al fondo (el muro de atrás)?', h: 'Un fondo de otro material hace que el clóset se vea de diseño.', o: [['', 'Igual que el mueble']].concat(acabIds('wpc').slice(0, 3).concat(acabIds('lambrin').slice(0, 3)).map(function(id){ return [id, libGet(id).n]; }))});
+  L.push({k: 'cjl', t: '¿Cerramos arriba hasta el techo con un cajillo de tablaroca?', h: 'Se ve más limpio, arriba no junta polvo y ahí se esconde una tira de luz.', o: [[1, 'Sí, con cajillo'], [0, 'No']]},
+    {k: 'led', t: '¿Lleva luz LED?', o: [[1, 'Sí'], [0, 'No']]});
+  if (q.led) L.push({k: 'ledPos', t: '¿Dónde van las luces?', h: 'Puedes escoger varias. Luego toca «Siguiente».', multi: 1}, {k: 'ledCol', t: '¿De qué color la luz?', color: 1});
+  return L;
+}
+function wizCur(f, k){ var q = f.q || {}; if (k === 'acab') return q.mat !== 'tablaroca' ? 'fin:' + f.fin : (!q.acab || q.acab === 'pintura' ? 'pintura:' + f.fin : q.acab); if (k === 'fondo') return q.fondo || ''; return q[k]; }
+function wizApply(f, k, v){
+  var q = f.q;
+  if (k === 'acab'){ if (/^fin:/.test(v)) f.fin = v.slice(4); else if (/^pintura:/.test(v)){ q.acab = 'pintura'; delete q.acabId; q.nivel = 4; f.fin = v.slice(8); } else { q.acab = v; delete q.acabId; q.nivel = 0; f.open = 1; } return ''; }
+  if (k === 'fondo'){ if (v) q.fondo = v; else delete q.fondo; f.open = 1; return ''; }
+  return modSetQ(f, k, v);
+}
+function modCapHTML(f){
+  var L = modCheck(f); if (!L.length) return ''; var bad = L.filter(function(x){ return !x[3]; }).length;
+  return '<div class="extbox' + (bad ? '' : ' ok') + '"><b>' + (bad ? 'No cabe todo lo que pidió' : 'Cabe todo lo que pidió') + '</b>' + L.map(function(x){ return (x[3] ? '✓ ' : '✗ ') + esc(x[0]) + ': cabe ' + esc(x[1]) + ' · pidió ' + esc(x[2]); }).join('<br>') + (bad ? '<br>Prueba otro diseño, menos zapatera o cajones, más alto o más muro.' : '') + '</div>';
+}
+function modWizard(f){
+  var S0 = wizSteps(f), n = S0.length, i = Math.max(0, Math.min(UI.wiz.i, n)), h = '<div class="wizbar"><i style="width:' + Math.round(i / n * 100) + '%"></i></div>';
+  if (i >= n){
+    var lm = modLedMl(f), X = modExt(f);
+    h += '<p class="wizq">¡Listo! Así queda el clóset</p><p class="note">' + fmt(f.w) + ' × ' + fmt(f.h) + ' m, fondo ' + fmt(f.d) + ' m · ' + esc(modSummary(f.mods)) + '</p>' + modCapHTML(f);
+    if (lm.ml) h += '<p class="note gap8">Luz LED: ' + lm.keys.map(function(k){ return MODLEDN[k] + ' ' + fmt(lm.by[k], 1) + ' m'; }).join(', ') + ' (total ' + fmt(lm.ml, 1) + ' m).</p>';
+    var cj = modCjl(f, S.H); if (cj) h += '<p class="note gap4">Cajillo de ' + Math.round(cj.h * 100) + ' cm hasta el techo.</p>';
+    h += '<div class="extbox' + (X.any ? '' : ' ok') + '">' + (X.any ? '<b>Proveedor externo</b>' + esc(modExtText(X)) + '.' : '<b>Todo lo hace CLC</b>Tablaroca, repisas y LED.') + '</div>';
+    h += '<div class="row gap12"><button class="btn p" data-act="wizexit">Listo</button><button class="btn" data-act="wizstart">Volver a empezar</button></div><p class="note gap8">Después puedes mover cada módulo, cambiar medidas o escoger otro diseño.</p>';
+    return h;
+  }
+  var st = S0[i], cur = wizCur(f, st.k);
+  h += '<p class="note">Pregunta ' + (i + 1) + ' de ' + n + '</p><p class="wizq">' + esc(st.t) + '</p>' + (st.h ? '<p class="note">' + esc(st.h) + '</p>' : '');
+  if (st.multi){ var lp = f.q.ledPos && f.q.ledPos.length ? f.q.ledPos : ['repisas']; h += '<div class="wizopts">' + MODLEDP.filter(function(p){ return modLedOk(f, p[0]); }).map(function(p){ return '<button class="' + (lp.indexOf(p[0]) >= 0 ? 'on' : '') + '" data-act="wizledp" data-v="' + p[0] + '">' + (lp.indexOf(p[0]) >= 0 ? '✓ ' : '') + esc(p[1]) + '</button>'; }).join('') + '</div><div class="row gap8"><button class="btn p" data-act="wiznext">Siguiente</button></div>'; }
+  else if (st.color) h += ledChips('wizcol', f.q.ledCol || 'calido');
+  else h += '<div class="wizopts">' + st.o.map(function(o){ return '<button class="' + (String(cur) === String(o[0]) ? 'on' : '') + '" data-act="wizans" data-v="' + esc(String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
+  h += '<div class="row gap12">' + (i ? '<button class="btn sm" data-act="wizback">‹ Atrás</button>' : '') + '<button class="btn sm" data-act="wiznext">Saltar</button><button class="btn sm" data-act="wizexit">Ver todo el editor</button></div>';
+  return h;
+}
 function modEditor(f){
+  if (UI.wiz && UI.wiz.u === f.uid && f.mt === 'closet' && !f.exist) return sec('Diseñar el clóset<small>paso a paso</small>', modWizard(f));
   var it = furnOf(f), q = f.q || {}, h = '', ma = modArea(f), ms = UI.modSel, EXI = !!f.exist;
+  if (f.mt === 'closet' && !EXI) h += '<button class="btn p wide" data-act="wizstart">Diseñar el clóset paso a paso</button>';
   if (EXI){ // clóset o repisas que ya están en el local (salieron del escaneo): se ve fiel y no se cotiza
     h += '<div class="extbox ok"><b>Ya existe en el local</b>Salió del escaneo. No se cotiza. Corrige aquí sus medidas y módulos para que quede igual al real.</div>';
     h += '<div class="row gap8"><button class="btn" data-act="modexnew">Rehacerlo nuevo (cotizar)</button><button class="btn d" data-act="fdel">Quitar del cuarto</button></div>';
@@ -5072,7 +5198,7 @@ function modEditor(f){
   if (!EXI) h += '<p class="sub gap12">Necesidades del cliente</p>';
   (EXI ? [] : (/^(closet|alacena|almacen)$/.test(f.mt) ? MODMAT : []).concat(MODQ[f.mt] || [])).forEach(function(Q){ if (Q[0] === 'canal' && q.mat !== 'tablaroca') return; h += '<p class="sub gap12">' + Q[1] + '</p>' + chipRow('modq', q[Q[0]] == null && /^pl/.test(Q[0]) ? 0 : q[Q[0]], Q[2]).replace(/data-act="modq"/g, 'data-act="modq" data-k="' + Q[0] + '"');
     if (Q[0] === 'led' && q.led){
-      if (/^(closet|alacena|almacen)$/.test(f.mt)){ var lp = q.ledPos && q.ledPos.length ? q.ledPos : ['repisas']; h += '<p class="sub gap8">¿Dónde quiere las luces? (puede ser varias)</p><div class="chips gap8">' + MODLEDP.filter(function(p){ return f.mt === 'closet' || p[0] !== 'barra'; }).map(function(p){ return '<button class="' + (lp.indexOf(p[0]) >= 0 ? 'on' : '') + '" data-act="modledp" data-v="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>'; }
+      if (/^(closet|alacena|almacen)$/.test(f.mt)){ var lp = q.ledPos && q.ledPos.length ? q.ledPos : ['repisas']; h += '<p class="sub gap8">¿Dónde quiere las luces? (puede ser varias)</p><div class="chips gap8">' + MODLEDP.filter(function(p){ return modLedOk(f, p[0]); }).map(function(p){ return '<button class="' + (lp.indexOf(p[0]) >= 0 ? 'on' : '') + '" data-act="modledp" data-v="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>'; }
       h += '<p class="sub gap8">Color de la luz</p>' + ledChips('modledc', q.ledCol || 'calido'); } });
   var TBm = q.mat === 'tablaroca' && /^(closet|alacena|almacen)$/.test(f.mt), AC = TBm ? modAcab(f) : null;
   if (TBm && !EXI){ // recubrimiento del mueble de tablaroca y su nivel de acabado
@@ -5086,6 +5212,7 @@ function modEditor(f){
     h += '<p class="sub gap12">Al fondo del mueble</p><div class="chips gap8"><button class="' + (!AC.fondo ? 'on' : '') + '" data-act="modfondo" data-v="">Igual que el mueble</button>' + ['wpc', 'lambrin', 'placa'].map(function(sy){ return acabIds(sy).map(function(id){ return '<button class="' + (AC.fondo === id ? 'on' : '') + '" data-act="modfondo" data-v="' + id + '">' + esc(libGet(id).n) + '</button>'; }).join(''); }).join('') + '</div>';
     var tw = modTooWide(f); h += '<p class="note gap8">Resistencia: divisiones verticales a no más de ' + Math.round(modSpan(f) * 100) + ' cm' + (q.plAb || q.plAr ? '; las planchas corridas se apoyan en cada división' : '') + '.</p>' + (tw ? '<div class="extbox"><b>Falta soporte</b>' + tw + ' módulo(s) pasan de ' + Math.round(modSpan(f) * 100) + ' cm. <button class="btn sm" data-act="modsoporte">Agregar divisiones</button></div>' : '');
   }
+  h += modCapHTML(f);
   h += '<p class="sub gap12">Módulos (de izquierda a derecha, viéndolo de frente)</p><div class="chips gap8">' + (f.mods || []).map(function(m, i){ return '<button class="' + (ms === i ? 'on' : '') + '" data-act="modsel" data-v="' + i + '">' + (i + 1) + '. ' + esc(MODN[m.t] || m.t) + ' · ' + Math.round(m.w * 100) + ' cm</button>'; }).join('') + '</div>';
   if (ms != null && f.mods[ms]){
     h += '<div class="objsel gap8"><b>Módulo ' + (ms + 1) + '</b><span>' + Math.round(f.mods[ms].w * 100) + ' cm · hueco libre ' + Math.round(modClear(f, ms) * 100) + ' cm</span>' + chipRow('modt', f.mods[ms].t, (MODOPT[f.mt] || []).map(function(t){ return [t, MODN[t]]; })) +
@@ -5604,17 +5731,25 @@ function onSideClick(e){
   else if (a === 'opmove'){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); var om = S.ops[UI.sel.n], st = mstep(); if (b.dataset.dx) om.pos = Math.round((om.pos + parseFloat(b.dataset.dx) * st) * 1000) / 1000; if (b.dataset.dy) om.sill = Math.max(0, Math.round((om.sill + parseFloat(b.dataset.dy) * st) * 1000) / 1000); changed(); } }
   else if (a === 'opdone'){ UI.sel = null; renderSide(); }
   else if (a === 'lampn'){ checkpoint(); S.designed = true; S.cs.spots = true; S.cs.lamps = null; S.cs.nLamps = parseInt(b.dataset.v, 10) || 0; UI.lampSel = null; changed(); toast(lampsOf(S).length + ' lámparas'); }
-  else if (a === 'modnew'){ if (UI.sel3 && UI.sel3.t === 'wall'){ var nm = newMod(S, UI.sel3.i, b.dataset.v); if (!nm){ toast('En este muro no queda espacio libre suficiente'); return; } checkpoint(); S.designed = true; S.furn.push(nm); UI.sel = {k: 'furn', n: S.furn.length - 1}; UI.sel3 = null; UI.modSel = null; changed(); toast(nm.label + ': ' + fmt(nm.w) + ' m'); } }
+  else if (a === 'modnew'){ if (UI.sel3 && UI.sel3.t === 'wall'){ var nm = newMod(S, UI.sel3.i, b.dataset.v); if (!nm){ toast('En este muro no queda espacio libre suficiente'); return; } checkpoint(); S.designed = true; S.furn.push(nm); UI.sel = {k: 'furn', n: S.furn.length - 1}; UI.sel3 = null; UI.modSel = null; UI.wiz = nm.mt === 'closet' ? {u: furnUid(nm), i: 0} : null; changed(); toast(nm.label + ': ' + fmt(nm.w) + ' m'); } }
   else if (a === 'modexnew'){ var fx0 = UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]; if (!fx0 || fx0.k !== 'mod') return; checkpoint(); S.designed = true; delete fx0.exist; fx0.auto = 0; fx0.label = (MODT[fx0.mt] || {n: 'Mueble'}).n + ' a la medida'; changed(); toast('Ahora es un mueble nuevo: se cotiza y puedes escoger su diseño'); }
+  else if (/^wiz(start|ans|back|next|exit|ledp|col)$/.test(a)){ // diseñador de clóset paso a paso
+    var fw = UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]; if (!fw || fw.k !== 'mod'){ UI.wiz = null; renderSide(); return; }
+    if (a === 'wizstart'){ UI.wiz = {u: furnUid(fw), i: 0}; UI.modSel = null; renderSide(); return; }
+    if (!UI.wiz || UI.wiz.u !== fw.uid || a === 'wizexit'){ UI.wiz = null; renderSide(); return; }
+    if (a === 'wizback'){ UI.wiz.i = Math.max(0, UI.wiz.i - 1); renderSide(); return; }
+    if (a === 'wiznext'){ UI.wiz.i++; renderSide(); return; }
+    var stw = wizSteps(fw)[UI.wiz.i]; if (!stw){ renderSide(); return; }
+    checkpoint(); S.designed = true; showDesign(); var wm = '';
+    if (a === 'wizledp'){ var lw = (fw.q.ledPos && fw.q.ledPos.length ? fw.q.ledPos : ['repisas']).slice(), pw = b.dataset.v, iw = lw.indexOf(pw); if (iw >= 0){ if (lw.length > 1) lw.splice(iw, 1); else wm = 'Deja al menos un lugar con luz'; } else lw.push(pw); fw.q.ledPos = lw; if (pw !== 'zoclo' && pw !== 'cajillo') fw.open = 1; }
+    else if (a === 'wizcol'){ fw.q.ledCol = b.dataset.v; UI.wiz.i++; }
+    else { wm = wizApply(fw, stw.k, b.dataset.v); UI.wiz.i++; }
+    changed(); if (wm) toast(wm); }
   else if (/^mod(q|fin|sel|t|w|split|del|open|var|fit|techo|ledp|ledc|ns|nc|acab|acid|niv|fondo|soporte)$/.test(a)){
     var fm0 = UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]; if (!fm0 || fm0.k !== 'mod') return;
     if (a === 'modsel'){ UI.modSel = b.dataset.v === '' ? null : parseInt(b.dataset.v, 10); renderSide(); return; }
     checkpoint(); S.designed = true; var MM = fm0.mods, si = UI.modSel;
-    if (a === 'modq'){ var kq = b.dataset.k, vq = b.dataset.v; fm0.q[kq] = /^\d+$/.test(vq) ? parseInt(vq, 10) : vq; if (kq === 'pue') fm0.open = vq === 'sin' ? 1 : 0; if (kq === 'mat' && vq === 'tablaroca'){ fm0.fin = 'blanco'; if (!fm0.q.canal) fm0.q.canal = 4; }
-      if (kq === 'led' && fm0.q.led){ if (!fm0.q.ledPos || !fm0.q.ledPos.length) fm0.q.ledPos = ['repisas']; if (!fm0.open && /^(closet|alacena|almacen)$/.test(fm0.mt)){ fm0.open = 1; toast('Se muestra por dentro para que veas la luz'); } }
-      if (kq === 'canal' || kq === 'mat'){ var nw0 = (fm0.mods || []).length; fm0.mods = modSplitWide(fm0, fm0.mods); if (fm0.mods.length > nw0) toast('Se agregaron divisiones: máximo ' + Math.round(modSpan(fm0) * 100) + ' cm entre soportes'); }
-      if (kq === 'plAb' || kq === 'plAr'){ if (fm0.q[kq] && !fm0.open) fm0.open = 1; }
-      else if (kq !== 'mat' && kq !== 'canal' && kq !== 'led'){ fm0.mods = modGen(fm0); fm0.custom = 0; } UI.modSel = null; }
+    if (a === 'modq'){ var mq = modSetQ(fm0, b.dataset.k, b.dataset.v); if (mq) toast(mq); UI.modSel = null; }
     else if (a === 'modacab'){ fm0.q.acab = b.dataset.v; delete fm0.q.acabId; fm0.q.nivel = b.dataset.v === 'pintura' ? 4 : 0; fm0.open = 1; }
     else if (a === 'modacid') fm0.q.acabId = b.dataset.v;
     else if (a === 'modniv') fm0.q.nivel = parseInt(b.dataset.v, 10);
@@ -5622,7 +5757,7 @@ function onSideClick(e){
     else if (a === 'modsoporte'){ var n0 = MM.length; fm0.mods = modSplitWide(fm0, MM); toast((fm0.mods.length - n0) + ' división(es) más para que aguante'); UI.modSel = null; }
     else if (a === 'modvar'){ var vv = (MODVAR[fm0.mt] || [])[+b.dataset.v]; if (!vv) return; modApplyQ(fm0, vv[2], vv[3]); fm0.variant = +b.dataset.v; if (fm0.q.led && /^(closet|alacena|almacen)$/.test(fm0.mt)) fm0.open = 1; UI.modSel = null; toast('Diseño «' + vv[0] + '»: ' + modSummary(fm0.mods)); }
     else if (a === 'modfit'){ if (!modRefit(S, fm0)){ toast('No se encontró el muro de este mueble'); return; } toast('Ajustado a ' + fmt(fm0.w) + ' m'); }
-    else if (a === 'modtecho'){ fm0.h = Math.round((S.H - 0.01) * 100) / 100; toast('Alto ' + fmt(fm0.h) + ' m, hasta el techo'); }
+    else if (a === 'modtecho'){ fm0.h = Math.round((S.H - 0.01) * 100) / 100; if (fm0.q.cjl) modSetQ(fm0, 'cjl', 0); toast('Alto ' + fmt(fm0.h) + ' m, hasta el techo'); }
     else if (a === 'modledp'){ var lp = (fm0.q.ledPos && fm0.q.ledPos.length ? fm0.q.ledPos : ['repisas']).slice(), pv = b.dataset.v, pi2 = lp.indexOf(pv); if (pi2 >= 0){ if (lp.length > 1) lp.splice(pi2, 1); } else lp.push(pv); fm0.q.ledPos = lp; if (pv !== 'zoclo' && !fm0.open) fm0.open = 1; }
     else if (a === 'modledc') fm0.q.ledCol = b.dataset.v;
     else if (a === 'modfin') fm0.fin = b.dataset.v;
