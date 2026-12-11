@@ -16,7 +16,9 @@ window.confirm = function(){ return false; };
 window.addEventListener('load', function(){ setTimeout(function(){
   var h = document.getElementById('home');
   var r = { errores: window.__errs, three: typeof THREE !== 'undefined', boot: typeof boot === 'function',
-            inicio: !!h && !h.classList.contains('hide'), splash: !!document.getElementById('splash') };
+            inicio: !!h && !h.classList.contains('hide'), splash: !!document.getElementById('splash'),
+            procesos: typeof window.CLCProcesos === 'object' && typeof window.CLCProcesos.trabajosDe === 'function' };
+  try { r.plan = typeof obraPlanHTML === 'function' && obraPlanHTML(S).indexOf('plan-obra') > 0; } catch (e) { r.plan = 'error: ' + e.message; }
   var p = document.createElement('pre'); p.id = '__prueba'; p.textContent = '@@' + JSON.stringify(r) + '@@';
   document.body.appendChild(p);
   console.log('@@' + JSON.stringify(r) + '@@'); // también al registro: sirve aunque Chrome no se cierre solo
@@ -36,8 +38,22 @@ def chrome():
     sys.exit('PRUEBA WEB: no encontré Chrome')
 
 
+def procesos(html):
+    # procesos.js es copia IDÉNTICA del panel de obras: su huella debe ser la de web/build.py y debe ir entero dentro de index.html
+    import hashlib
+    web = os.path.join(HERE, '..', 'web')
+    sha = re.search(r"PROCESOS_SHA = '([0-9a-f]{64})'", open(os.path.join(web, 'build.py'), encoding='utf-8').read()).group(1)
+    src = open(os.path.join(web, 'procesos.js'), 'rb').read()
+    if hashlib.sha256(src).hexdigest() != sha:
+        sys.exit('PRUEBA WEB FALLÓ: web/procesos.js no es el del panel (la huella no coincide). Los procesos solo se cambian en el panel.')
+    if src.decode('utf-8') not in html:
+        sys.exit('PRUEBA WEB FALLÓ: index.html no trae procesos.js entero (arma con python web/build.py)')
+    print('procesos.js del panel OK (' + sha[:12] + '…)')
+
+
 def main():
     html = open(INDEX, encoding='utf-8').read()
+    procesos(html)
     m = re.search(r'<head[^>]*>', html, re.I)
     if not m:
         sys.exit('PRUEBA WEB FALLÓ: index.html no tiene <head>')
@@ -73,6 +89,8 @@ def main():
     if not r['three']: mal.append('no cargó Three.js (3D) sin internet: debe ir dentro de la página (python web/build.py)')
     if not r['boot']: mal.append('el código principal no se cargó')
     if not r['inicio']: mal.append('no apareció la pantalla de Inicio')
+    if not r.get('procesos'): mal.append('no cargaron los procesos del panel (procesos.js)')
+    if r.get('plan') is not True: mal.append('no salió el plan de obra: ' + str(r.get('plan')))
     if mal:
         sys.exit('PRUEBA WEB FALLÓ: ' + '; '.join(mal))
     print('PRUEBA WEB OK: la app abre sin errores')

@@ -2,7 +2,7 @@ import simd
 import Foundation
 
 var fails = 0
-func check(_ ok: Bool, _ msg: String) { print((ok ? "OK   " : "FALLA ") + msg); if !ok { fails += 1 } }
+func check(_ ok: Bool, _ msg: String) { print((ok ? "OK " : "FALLA ") + msg); if !ok { fails += 1 } }
 
 func cam(_ t: simd_float4x4, depth: [UInt16] = [], dw: Int = 0, dh: Int = 0) -> CovCam {
     CovCam(I: simd_inverse(t), pos: SIMD3<Float>(t.columns.3.x, t.columns.3.y, t.columns.3.z),
@@ -54,5 +54,32 @@ print("avance simulado: \(hist.map(String.init).joined(separator: " "))")
 check(hist.first! < 30, "al inicio el avance es bajo (\(hist.first!)%)")
 check(hist.last! >= 90, "después de recorrer el muro el avance llega a 90 % o más (\(hist.last!)%)")
 check(zip(hist, hist.dropFirst()).allSatisfy { $0 <= $1 }, "el avance nunca baja")
+
+// --- seguir escaneando sin perder el avance (11-dic-2026) ---
+// el centro de la celda vuelve a dar la misma celda (también con negativos)
+var centerOK = true
+for p in [SIMD3<Float>(0.01, 1.2, -1.99), SIMD3<Float>(-3.27, -0.4, 5.81), SIMD3<Float>(12.3, 2.6, -40.02)] {
+    let k = CoverageMath.key(p), c = CoverageMath.center(k)
+    if CoverageMath.key(c) != k || simd_distance(c, p) > 0.05 { centerOK = false; print("  centro mal: \(p) -> \(c)") }
+}
+check(centerOK, "el centro de cada celda cae dentro de la misma celda")
+// guardar y cargar el avance da lo mismo
+var v0: [Int64: Float] = [:], cl0: [Int64: UInt8] = [:]
+for (i, p) in pts.enumerated() { let k = CoverageMath.key(p); v0[k] = score[i]; cl0[k] = 1 }
+v0[CoverageMath.key(SIMD3<Float>(-1, 0, -1))] = 0.5
+let packed = CoverageMath.pack(v0, cl0), back = CoverageMath.unpack(packed)
+check(back.v == v0 && back.c == cl0, "guardar y volver a cargar el avance no pierde nada (\(v0.count) celdas, \(packed.count) bytes)")
+check(CoverageMath.unpack(Data([1, 2, 3])).v.isEmpty, "un archivo de avance roto no truena la app")
+// con el avance cargado, el muro ya escaneado no vuelve a salir turquesa
+let quedan = pts.filter { CoverageMath.level(back.v[CoverageMath.key($0)] ?? 0) >= 0 }.count
+check(quedan * 10 < pts.count, "al seguir escaneando, lo ya escaneado no sale turquesa otra vez (\(quedan) de \(pts.count) puntos)")
+// partes del cuarto por clase de ARKit
+check(CoverageMath.part(1) == 0 && CoverageMath.part(7) == 0 && CoverageMath.part(2) == 1 && CoverageMath.part(3) == 2 && CoverageMath.part(4) == -1, "muro, piso, techo y muebles se separan bien")
+// qué falta, en palabras
+check(CoverageMath.falta([90, 80, -1], avance: 60) == "Falta el techo (apunta hacia arriba)", "si no se ha visto el techo lo dice")
+check(CoverageMath.falta([40, 95, 92], avance: 50) == "Faltan los muros (40%)", "dice la parte que más falta")
+check(CoverageMath.falta([95, 90, 88], avance: 92) == nil, "si todo está bien no dice que falte nada")
+check(CoverageMath.falta([-1, -1, -1], avance: 0) == nil, "al empezar no regaña")
+
 print(fails == 0 ? "TODAS LAS PRUEBAS PASARON" : "\(fails) PRUEBAS FALLARON")
 exit(fails == 0 ? 0 : 1)
