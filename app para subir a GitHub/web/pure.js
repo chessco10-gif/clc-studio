@@ -345,6 +345,64 @@ function modCheck(f){ function m2s(x){ return Number(x).toFixed(2); } // renglon
   if (n.caj) L.push(['Cajones', c.caj + '', n.caj + '', c.caj >= n.caj]);
   return L;
 }
+/* ===== Datos de la visita (los lee el panel de obras para elegir cómo fijar cada mueble) =====
+   P.obra = {muros: {'<i del muro>': 'concreto'|'block'|'tabique'|'tablaroca'|'otro'},
+             inst: {'<i>': {hay: true|false, alto: ['abajo','medio','arriba'], lado: ['izq','centro','der']}},
+             loseta: true|false, techo: 'losa'|'plafon', ocupada: true|false, otros: true|false}
+   En cada mueble a la medida: f.colgado true|false; f.lav = {tipo, ancho (m), modelo, desague: {h, x}, toma: {h, x}}
+   (h = altura desde el piso en m; x = m desde la esquina izquierda del muro f.wall, viéndolo desde dentro).
+   null = "no sé" (se revisa en obra). Sin la clave = no se ha preguntado. Las dos cosas salen como pendientes. */
+var OBRA_MAT = [['concreto', 'Concreto'], ['block', 'Block'], ['tabique', 'Tabique'], ['tablaroca', 'Tablaroca'], ['otro', 'Otro']];
+var OBRA_LAVT = [['ovalin', 'Ovalín empotrado'], ['sobreponer', 'De sobreponer'], ['pedestal', 'Pedestal'], ['otro', 'Otro']];
+function obraMods(P){ return (P.furn || []).filter(function(f){ return f.k === 'mod' && !f.exist && f.wall != null && P.pts && P.pts[f.wall]; }); }
+function obraWalls(P){ var o = []; obraMods(P).forEach(function(f){ if (o.indexOf(f.wall) < 0) o.push(f.wall); }); return o.sort(function(a, b){ return a - b; }); }
+function obraHasLav(f){ return f.k === 'mod' && !f.exist && (f.mods || []).some(function(m){ return m.t === 'lavabo' || m.t === 'tarja'; }); }
+function obraLavN(f){ return (f.mods || []).some(function(m){ return m.t === 'lavabo'; }) ? 'lavabo' : 'tarja'; }
+function obraFurnT(P, f){ var e = edgeInfo(P.pts, f.wall); return (f.x - e.a.x) * e.ux + (f.y - e.a.y) * e.uy; }
+function obraLavX(P, f){ /* centro del primer lavabo (o tarja) medido desde la esquina izquierda del muro */
+  if (f.wall == null || !P.pts[f.wall]) return null; var t0 = obraFurnT(P, f) - (f.w || 0) / 2, acc = 0, n = obraLavN(f), M = f.mods || [], i;
+  for (i = 0; i < M.length; i++){ if (M[i].t === n) return Math.round((t0 + acc + M[i].w / 2) * 100) / 100; acc += M[i].w; }
+  return Math.round(obraFurnT(P, f) * 100) / 100;
+}
+function obraPend(P){
+  var O = P.obra || {}, M = O.muros || {}, I = O.inst || {}, L = [];
+  obraWalls(P).forEach(function(i){ var m = M[i], wn = 'M' + (i + 1);
+    if (m == null) L.push('Material del muro ' + wn + ' (concreto, block, tabique o tablaroca)');
+    if (m !== 'tablaroca') return;
+    obraMods(P).forEach(function(f){ if (f.wall === i && f.colgado == null) L.push((f.label || 'Mueble') + ': ¿va sobre el piso o colgado? (muro ' + wn + ' de tablaroca)'); });
+    var x = I[i]; if (!x || x.hay == null) L.push('¿Hay contactos, apagadores o tubería en el muro ' + wn + '?');
+    else if (x.hay && !((x.alto || []).length || (x.lado || []).length)) L.push('Dónde están los contactos o tubos del muro ' + wn);
+  });
+  (P.furn || []).forEach(function(f){ if (!obraHasLav(f)) return; var lv = f.lav || {}, n = obraLavN(f);
+    if (!lv.tipo && !lv.modelo && !lv.ancho) L.push('Modelo o medidas del ' + n);
+    if (!lv.desague || lv.desague.h == null || lv.desague.x == null) L.push('Dónde sale el desagüe del ' + n + ' (altura y distancia a la esquina)');
+    if (!lv.toma || lv.toma.h == null || lv.toma.x == null) L.push('Dónde sale la toma de agua del ' + n + ' (altura y distancia a la esquina)');
+  });
+  if (O.loseta == null) L.push('Piso: ¿con loseta o sin loseta (concreto)?');
+  if (O.techo == null) L.push('Techo: ¿losa de concreto o plafón de tablaroca?');
+  if (O.ocupada == null) L.push('¿La obra está ocupada (funcionando mientras se trabaja)?');
+  if (O.otros == null) L.push('¿Hay otros contratistas trabajando al mismo tiempo?');
+  return L;
+}
+function obraSays(P){ /* lo ya contestado, en renglones cortos */
+  var O = P.obra || {}, M = O.muros || {}, I = O.inst || {}, L = [], AL = {abajo: 'abajo', medio: 'a media altura', arriba: 'arriba'}, LA = {izq: 'izquierda', centro: 'centro', der: 'derecha'};
+  function nm(list, v){ for (var k = 0; k < list.length; k++) if (list[k][0] === v) return list[k][1]; return v; }
+  function cm(v){ return Math.round(v * 100) + ' cm'; }
+  obraWalls(P).forEach(function(i){ var m = M[i]; if (m == null) return; var s = 'Muro M' + (i + 1) + ': ' + nm(OBRA_MAT, m).toLowerCase();
+    if (m === 'tablaroca'){ obraMods(P).forEach(function(f){ if (f.wall === i && f.colgado != null) s += '; ' + (f.label || 'mueble') + (f.colgado ? ' colgado' : ' sobre el piso'); });
+      var x = I[i]; if (x && x.hay === false) s += '; sin contactos ni tubos'; else if (x && x.hay) s += '; con contactos o tubos' + ((x.alto || []).length || (x.lado || []).length ? ' (' + (x.alto || []).map(function(a){ return AL[a] || a; }).concat((x.lado || []).map(function(a){ return LA[a] || a; })).join(', ') + ')' : ''); }
+    L.push(s); });
+  (P.furn || []).forEach(function(f){ if (!obraHasLav(f) || !f.lav) return; var lv = f.lav, n = obraLavN(f), s = (n === 'lavabo' ? 'Lavabo' : 'Tarja') + ':';
+    if (lv.tipo) s += ' ' + nm(OBRA_LAVT, lv.tipo).toLowerCase(); if (lv.ancho) s += ' de ' + cm(lv.ancho); if (lv.modelo) s += ' (' + lv.modelo + ')';
+    if (lv.desague && lv.desague.h != null) s += '; desagüe a ' + cm(lv.desague.h) + ' del piso' + (lv.desague.x != null ? ' y ' + cm(lv.desague.x) + ' de la esquina izquierda' : '');
+    if (lv.toma && lv.toma.h != null) s += '; toma a ' + cm(lv.toma.h) + ' del piso' + (lv.toma.x != null ? ' y ' + cm(lv.toma.x) + ' de la esquina izquierda' : '');
+    L.push(s); });
+  if (O.loseta != null) L.push('Piso: ' + (O.loseta ? 'con loseta (no usar pistola de fulminante)' : 'sin loseta, concreto'));
+  if (O.techo != null) L.push('Techo: ' + (O.techo === 'losa' ? 'losa de concreto' : 'plafón de tablaroca'));
+  if (O.ocupada != null) L.push(O.ocupada ? 'Obra ocupada: el lugar sigue funcionando' : 'Obra vacía');
+  if (O.otros != null) L.push(O.otros ? 'Hay otros contratistas trabajando al mismo tiempo' : 'No hay otros contratistas');
+  return L;
+}
 function modExtText(r){ var L = []; if (r.mel) L.push('melamina (' + r.mel + (r.mel > 1 ? ' hojas)' : ' hoja)')); if (r.pue) L.push(r.pue + ' puerta' + (r.pue > 1 ? 's' : '')); if (r.caj) L.push(r.caj + (r.caj > 1 ? ' cajones' : ' cajón')); return L.join(', '); }
 var NOOVER = {tapete: 1, cuadro: 1, cortina: 1, trabe: 1, ceja: 1, muro: 1};
 var STRUCT = {columna: 1, trabe: 1, muro: 1, ceja: 1}; // partes del cuarto (no son muebles)

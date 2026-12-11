@@ -311,6 +311,9 @@ function obraPlanHTML(P){
   var ext = rowsOf('Proveedor externo');
   var h = '<h3 id="plan-obra">Plan de obra para el colaborador</h3><p class="note">Hecho por CLC Studio con el escaneo y el diseño de ' + esc(P.name) + '. Sigue las tareas en orden. Cada una dice qué material lleva, con qué herramienta y cómo revisar que quedó bien. Si algo no coincide con lo que ves en obra, para y avisa a CLC.</p>';
   h += '<div class="obra-sum"><b>Trabajos incluidos:</b> ' + (W.length ? esc(W.map(function(w){ return w.n; }).join(' · ')) : 'ninguno marcado') + '<br><b>Tiempo aproximado:</b> ' + Math.ceil(tasks.reduce(function(a, t){ return a + (t.days || 0); }, 0)) + ' jornadas con 2 personas<br><b>Seguridad:</b> luz apagada al trabajar con cables, lentes y guantes al cortar, escalera firme.</div>';
+  var OS = obraSays(P), OP = obraPend(P);
+  if (OS.length) h += '<div class="obra-sum"><b>Datos de la visita:</b><ul>' + OS.map(function(s){ return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>';
+  if (OP.length) h += '<div class="obra-sum"><b>Pendiente de confirmar en visita (revísalo al llegar, antes de taladrar):</b><ul>' + OP.map(function(s){ return '<li>☐ ' + esc(s) + '</li>'; }).join('') + '</ul></div>';
   tasks.forEach(function(t, k){
     h += '<div class="task"><h4>Tarea ' + (k + 1) + ' · ' + esc(t.n) + '</h4><p><b>Objetivo:</b> ' + esc(t.obj) + '</p>';
     if (t.mat && t.mat.length) h += '<p><b>Material:</b></p>' + mat(t.mat);
