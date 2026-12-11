@@ -49,6 +49,7 @@ function elecAct(a, b){
 }
 /* ---------- ¿qué trabajos se van a hacer? (de todo lo que se movió) ---------- */
 function obraWorks(P){ /* qué trabajo va lo decide obraWorkKeys (pure.js, igual en el panel); aquí solo van los nombres */
+  (P.furn || []).forEach(function(f){ if (f.k === 'mod') furnUid(f); }); /* en la app cada mueble lleva uid fijo antes de sacar las claves */
   var W = [], q = quantities(P), cs = P.cs || {}, K = obraWorkKeys(P, q);
   function add(k, n, d){ if (k in K) W.push({k: k, n: n, d: d || '', on: K[k]}); }
   add('demo', 'Demolición de muros', 'Muros marcados para demoler');
@@ -57,8 +58,9 @@ function obraWorks(P){ /* qué trabajo va lo decide obraWorkKeys (pure.js, igual
   var caras = (q.faces || []).filter(function(w){ return !w.out && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key}); });
   add('revest', 'Revestimiento de muros (PVC, lambrín, panel)', caras.filter(function(w){ return !caraPintura(w); }).map(function(w){ return w.label; }).join(', '));
   add('muroacab', 'Pintura de muros', caras.filter(caraPintura).map(function(w){ return w.label; }).join(', '));
+  add('forro', 'Forro de columnas y trabes', (P.furn || []).filter(function(f){ return (f.k === 'columna' || f.k === 'trabe') && !f.auto; }).length + ' pieza(s)');
   add('piso', 'Piso', mn(P.floor));
-  (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + furnUid(f), f.label || 'Mueble a la medida', fmt(f.w) + ' × ' + fmt(f.h) + ' m'); });
+  (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + modKey(f), f.label || 'Mueble a la medida', fmt(f.w) + ' × ' + fmt(f.h) + ' m'); });
   add('ilum', 'Iluminación (lámparas y LED)', lightCircuits(P).map(function(c){ return c.n; }).join(', '));
   add('elec', 'Instalación eléctrica', (P.elec || []).length + ' salidas');
   add('spk', 'Bocinas empotradas', cs.spk + ' bocinas');
@@ -168,7 +170,7 @@ function obraTrabajos(P){ /* trabajosDe del panel; materials (pure.js) ya quita 
   var C = window.CLCProcesos; if (!C) return null;
   var T = C.trabajosDe(P, {}, {}), K = obraWorkKeys(P);
   T.grupos = T.grupos.filter(function(G){ return G.g !== 'Zonas' && obraGrupoVa(G.g, K); });
-  T.muebles = T.muebles.filter(function(m){ return K['mod' + furnUid(m.f)]; });
+  T.muebles = T.muebles.filter(function(m){ return K['mod' + modKey(m.f)]; });
   return T;
 }
 function obraMd(s){ return esc(String(s == null ? '' : s)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }

@@ -710,6 +710,7 @@ function giroLayout(P, giro){
 }
 /* ---------- caras de muro: cada muro del cuarto se parte donde le llega una división, y cada división tiene sus dos caras (adentro y afuera del baño, etc.) ---------- */
 function furnUid(f){ if (!f.uid) f.uid = 'f' + Math.random().toString(36).slice(2, 8); return f.uid; }
+function modKey(f){ return f.uid || ('m' + (f.mt || '') + '@' + f.wall + '@' + Math.round((f.w || 0) * 100)); } /* clave del mueble que NO escribe nada en él (el panel guarda sus muebles con su propia llave) */
 function divSeg(f){ var ux = Math.cos(f.r || 0), uy = -Math.sin(f.r || 0), L = f.w || 1; return {ux: ux, uy: uy, nx: -uy, ny: ux, L: L, d: f.d || 0.09, a: {x: f.x - ux * L / 2, y: f.y - uy * L / 2}, b: {x: f.x + ux * L / 2, y: f.y + uy * L / 2}}; }
 function faceSegs(len, cuts){ cuts.sort(function(a, b){ return a[0] - b[0]; }); var S0 = [], cur = 0; cuts.forEach(function(c){ if (c[0] - cur > 0.12) S0.push([cur, c[0]]); cur = Math.max(cur, c[1]); }); if (len - cur > 0.12) S0.push([cur, len]); return S0.length ? S0 : [[0, len]]; }
 function wallFaces(P, all){
@@ -879,7 +880,7 @@ function quantities(P){
    Un grupo de material solo va si en el diseño se cambió algo de ese trabajo y no quedó en No en
    "¿Qué trabajos se van a hacer?" (P.works). Así el piso o el plafón que no se tocan no salen en el
    material ni en los trabajos del panel. */
-var OBRA_GW = {'Demolición': ['demo'], 'Muros nuevos': ['muros'], 'Plafón': ['plafon'], 'Piso': ['piso'], 'Revestimiento': ['revest', 'plafon'] /* el Panel PVC o lambrín del plafón también va aquí */, 'Columnas y trabes': ['revest', 'muroacab'],
+var OBRA_GW = {'Demolición': ['demo'], 'Muros nuevos': ['muros'], 'Plafón': ['plafon'], 'Piso': ['piso'], 'Revestimiento': ['revest', 'plafon'] /* el Panel PVC o lambrín del plafón también va aquí */, 'Columnas y trabes': ['forro', 'revest', 'muroacab'],
   'Pintura': ['muroacab', 'plafon', 'muros'], 'Iluminación': ['ilum', 'spk'], 'Instalación eléctrica': ['elec'], 'Conexión eléctrica': ['elec']};
 function obraWorkKeys(P, q){ /* {clave: true si se hace, false si quedó en No}; sin clave = no se movió en el diseño */
   var K = {}, cs = P.cs || {}, F = P.furn || []; q = q || quantities(P);
@@ -890,8 +891,9 @@ function obraWorkKeys(P, q){ /* {clave: true si se hace, false si quedó en No};
   /* 11-dic-2026 · el acabado de muros va en dos: 'revest' (placa PVC, lambrín, panel…) y 'muroacab' (pintura).
      Un No viejo en 'muroacab' («Acabado de muros») solo apaga la pintura: nunca quita un revestimiento que sí se hace. */
   (q.faces || []).forEach(function(w){ if (w.out || !surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key})) return; add(caraPintura(w) ? 'muroacab' : 'revest'); });
+  if (F.some(function(f){ return (f.k === 'columna' || f.k === 'trabe') && !f.auto; })) add('forro'); /* forro nuevo de columna o trabe puesto a mano */
   if (surfTouched(P, {t: 'floor'})) add('piso');
-  F.forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + furnUid(f)); });
+  F.forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + modKey(f)); });
   if (lightCircuits(P).length) add('ilum');
   if ((P.elec || []).length) add('elec');
   if (cs.spk) add('spk');
@@ -1920,7 +1922,7 @@ function lightCircuits(P){
   var ps = profSegs(P); if (ps.length) L.push({id: 'prof', n: 'Perfiles LED del plafón', pts: ps.map(function(s){ return s[0]; }), led: 1});
   var wl = []; (P.wled || []).forEach(function(k, i){ if (k && i < P.pts.length){ var e = edgeInfo(P.pts, i); wl.push({x: e.mx + e.nx * 0.05, y: e.my + e.ny * 0.05}); } }); if (wl.length) L.push({id: 'wled', n: 'Perfiles LED en muros', pts: wl, led: 1});
   if (cs.stars){ var c0 = findInside(ceilZone(P)); L.push({id: 'stars', n: 'Cielo estrellado', pts: [c0], led: 1}); }
-  (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist && f.q && f.q.led) L.push({id: 'mod' + furnUid(f), n: 'LED del ' + (f.label || 'mueble').toLowerCase(), pts: [{x: f.x, y: f.y}], led: 1, mod: f}); });
+  (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist && f.q && f.q.led) L.push({id: 'mod' + modKey(f), n: 'LED del ' + (f.label || 'mueble').toLowerCase(), pts: [{x: f.x, y: f.y}], led: 1, mod: f}); });
   return L;
 }
 var ELK = {apa: 'Apagador', esc: 'Apagador de escalera', con: 'Contacto'};
