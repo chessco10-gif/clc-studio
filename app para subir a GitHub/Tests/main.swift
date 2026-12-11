@@ -81,5 +81,26 @@ check(CoverageMath.falta([40, 95, 92], avance: 50) == "Faltan los muros (40%)", 
 check(CoverageMath.falta([95, 90, 88], avance: 92) == nil, "si todo está bien no dice que falte nada")
 check(CoverageMath.falta([-1, -1, -1], avance: 0) == nil, "al empezar no regaña")
 
+// --- guía: qué sigue y lista por muro (11-dic-2026) ---
+let F0 = SIMD2<Float>(0, -1), C0 = SIMD2<Float>(0, 0)   // empezaste mirando hacia -Z, en medio del cuarto
+check(CoverageMath.grupo(0, SIMD3<Float>(0, 1, -2), SIMD3<Float>(0, 0, 1), centro: C0, f0: F0) == 0, "el muro que tenías enfrente es 'Enfrente'")
+check(CoverageMath.grupo(0, SIMD3<Float>(0, 1, -2), SIMD3<Float>(0, 0, -1), centro: C0, f0: F0) == 0, "aunque la normal venga al revés sigue siendo 'Enfrente'")
+check(CoverageMath.grupo(0, SIMD3<Float>(2, 1, 0.5), SIMD3<Float>(-1, 0, 0), centro: C0, f0: F0) == 1, "el muro de tu derecha es 'Derecha'")
+check(CoverageMath.grupo(0, SIMD3<Float>(0.3, 1, 1.5), SIMD3<Float>(0, 0, -1), centro: C0, f0: F0) == 2, "el de tu espalda es 'Atrás'")
+check(CoverageMath.grupo(0, SIMD3<Float>(-1.8, 1, 0), SIMD3<Float>(1, 0, 0), centro: C0, f0: F0) == 3, "el de tu izquierda es 'Izquierda'")
+check(CoverageMath.grupo(1, SIMD3<Float>(0, 0, 0), SIMD3<Float>(0, 1, 0), centro: C0, f0: F0) == 4 && CoverageMath.grupo(2, SIMD3<Float>(0, 2.6, 0), SIMD3<Float>(0, -1, 0), centro: C0, f0: F0) == 5, "piso y techo van aparte")
+check(CoverageMath.hacia(SIMD2<Float>(1, 0), fwd: F0).texto == "gira a tu derecha", "si el muro está a tu derecha dice 'gira a tu derecha'")
+check(CoverageMath.hacia(SIMD2<Float>(0, 1), fwd: F0).texto == "voltea hacia atrás", "si está atrás dice 'voltea hacia atrás'")
+check(CoverageMath.hacia(SIMD2<Float>(0, -1), fwd: F0).texto == "lo tienes enfrente", "si está enfrente lo dice")
+let s1 = CoverageMath.siguiente([90, 40, 95, 90, 95, 95], avance: 80, f0: F0, fwd: F0).texto
+check(s1.contains("muro derecho (40%)") && s1.contains("gira a tu derecha"), "qué sigue: el muro que más falta y hacia dónde voltear (\(s1))")
+let s2 = CoverageMath.siguiente([90, 90, 90, 90, 90, 50], avance: 85, f0: F0, fwd: F0).texto
+check(s2.contains("techo"), "con los muros listos sigue el techo (\(s2))")
+let s3 = CoverageMath.siguiente([90, 90, -1, 90, 90, 90], avance: 90, f0: F0, fwd: F0).texto
+check(s3.contains("atrás") && s3.contains("no hay muro"), "un muro nunca visto al final avisa que si no hay muro ya puede terminar (\(s3))")
+check(CoverageMath.siguiente([90, 95, 88, 99, 90, 92], avance: 92, f0: F0, fwd: F0).texto == "¡Todo listo! Toca Terminar", "todo listo dice que toque Terminar")
+check(CoverageMath.estado(-1) == -1 && CoverageMath.estado(40) == 0 && CoverageMath.estado(85) == 1, "estado de cada parte: sin escanear, a medias, lista")
+if let f = CoverageMath.unpackF0(CoverageMath.packF0(SIMD2<Float>(0.6, -0.8))) { check(abs(f.x - 0.6) < 1e-5 && abs(f.y + 0.8) < 1e-5, "se guarda hacia dónde mirabas al empezar") } else { check(false, "guardar f0") }
+
 print(fails == 0 ? "TODAS LAS PRUEBAS PASARON" : "\(fails) PRUEBAS FALLARON")
 exit(fails == 0 ? 0 : 1)
