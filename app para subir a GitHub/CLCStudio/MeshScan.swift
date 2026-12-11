@@ -25,18 +25,23 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
     @Published var located = true        // al continuar un escaneo: ya se ubicó en el cuarto
     @Published var noMap = false         // se pidió continuar pero no había mapa guardado del escaneo anterior
     @Published var zones = 0             // pedazos de malla que ARKit ya armó (para saber que sí está escaneando)
+    @Published var falta: String? = nil  // qué falta en palabras: muros, piso o techo
+    @Published var aviso: String? = nil  // muy rápido, poca luz… (lo que hace que la malla "se mueva")
+    @Published var prevCov = false       // se cargó el avance del escaneo anterior
+    private var unsteadySince: TimeInterval = 0
     var resumeId: String?
     private var scanId = ""
     private var mapLoaded = false
     private var lastMapSave: TimeInterval = 0
     private var frames: [KeyFrame] = []
     /// Pedazo de malla de ARKit con sus puntos en el mundo (para medir qué tan bien se ve cada uno).
-    final class Cover { var local: [SIMD3<Float>] = []; var world: [SIMD3<Float>] = []; var nrm: [SIMD3<Float>] = []; var faces: [UInt32] = []; var keys: [Int64] = []; var center = SIMD3<Float>(0, 0, 0); var radius: Float = 0; var dirty = true; weak var node: SCNNode? }
+    final class Cover { var local: [SIMD3<Float>] = []; var world: [SIMD3<Float>] = []; var nrm: [SIMD3<Float>] = []; var faces: [UInt32] = []; var keys: [Int64] = []; var part: [Int8] = []; var center = SIMD3<Float>(0, 0, 0); var radius: Float = 0; var dirty = true; weak var node: SCNNode? }
     private let stLock = NSLock()
     private var states: [UUID: Cover] = [:]
     // puntaje por celda de 5 cm: así el avance se conserva aunque ARKit rehaga la malla
     private let vLock = NSLock()
     private var vox: [Int64: Float] = [:]
+    private var vcls: [Int64: UInt8] = [:]   // parte de cada celda (1 muro, 2 piso, 3 techo) para guardarla con el avance
     private let covQ = DispatchQueue(label: "clc.cover", qos: .userInitiated)
     private var covBusy = false
     private var lastSample: TimeInterval = 0
@@ -66,10 +71,16 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) { cfg.frameSemantics.insert(.sceneDepth) }
         frames = []; nFrames = 0; lastT = nil; coverage = 0
         stLock.lock(); states = [:]; stLock.unlock()
-        vLock.lock(); vox = [:]; vLock.unlock()
+        vLock.lock(); vox = [:]; vcls = [:]; vLock.unlock()
         scanId = resumeId ?? UUID().uuidString
         // continuar un escaneo: se carga el mapa del cuarto para quedar en las mismas coordenadas
         if let id = resumeId {
+            // y el avance de la vez anterior: lo que ya quedó bien no vuelve a salir turquesa ni baja el %
+            if let d = try? Data(contentsOf: Self.covURL(id)) {
+                let u = CoverageMath.unpack(d)
+                vLock.lock(); vox = u.v; vcls = u.c; vLock.unlock()
+                prevCov = !u.v.isEmpty
+            }
             if let data = try? Data(contentsOf: Self.mapURL(id)),
                let map = try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: data) {
                 cfg.initialWorldMap = map; located = false; mapLoaded = true
@@ -83,13 +94,28 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
 
     static var mapDir: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("escaneos", isDirectory: true) }
     static func mapURL(_ id: String) -> URL { mapDir.appendingPathComponent(id + ".worldmap") }
+    static func covURL(_ id: String) -> URL { mapDir.appendingPathComponent(id + ".cov") }
 
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         if case .normal = camera.trackingState, !located { DispatchQueue.main.async { self.located = true } }
     }
 
+    /// Guarda el avance (puntaje por celda) junto al mapa, solo si ya se ubicó (si no, las celdas no cuadran).
+    func saveCov() {
+        guard located else { return }
+        let id = scanId
+        vLock.lock(); let v = vox, c = vcls; vLock.unlock()
+        if v.isEmpty { return }
+        covQ.async {
+            let d = CoverageMath.pack(v, c)
+            try? FileManager.default.createDirectory(at: Self.mapDir, withIntermediateDirectories: true)
+            try? d.write(to: Self.covURL(id), options: .atomic)
+        }
+    }
+
     /// Guarda el mapa del cuarto (para poder seguir escaneando después).
     func saveMap(_ then: (() -> Void)? = nil) {
+        saveCov()
         let id = scanId
         view.session.getCurrentWorldMap { map, _ in
             if let map = map, let data = try? NSKeyedArchiver.archivedData(withRootObject: map, requiringSecureCoding: true) {
@@ -122,6 +148,16 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
             steady = v < 0.45 && w < 0.7
         }
         prevT = frame.camera.transform; prevTime = frame.timestamp
+        // aviso en palabras de lo que hace que la malla salga movida o chueca
+        if steady { unsteadySince = 0 } else if unsteadySince == 0 { unsteadySince = frame.timestamp }
+        var av: String? = nil
+        switch frame.camera.trackingState {
+        case .limited(.excessiveMotion): av = "Más despacio: te estás moviendo muy rápido"
+        case .limited(.insufficientFeatures): av = "Hay poca luz o poco detalle: prende la luz o apunta a otra parte"
+        case .limited(.initializing): av = "Mueve el iPhone despacio de lado a lado para empezar"
+        default: if located && unsteadySince > 0 && frame.timestamp - unsteadySince > 0.6 { av = "Más despacio para que las fotos salgan nítidas" }
+        }
+        if av != aviso { aviso = av }
         if located, case .normal = frame.camera.trackingState {
             // cada 6 s se guarda el mapa del cuarto, por si al final no se puede
             if frame.timestamp - lastMapSave > 6, frame.worldMappingStatus == .mapped || frame.worldMappingStatus == .extending {
@@ -215,6 +251,7 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
     }
 }
 
+/// La malla se dibuja en vivo (líneas turquesa) mientras escaneas, para ver qué falta.
 /// Malla en vivo: turquesa fuerte donde falta; se va desvaneciendo conforme la cámara ve bien esa zona
 /// (de frente, cerca, sin nada enfrente) y desaparece cuando ya quedó bien capturada.
 extension MeshScanModel: ARSCNViewDelegate {
@@ -269,10 +306,16 @@ extension MeshScanModel: ARSCNViewDelegate {
         if v.count > 0 { s.center = (lo + hi) * 0.5; s.radius = simd_length(hi - lo) * 0.5 }
         let base = f.buffer.contents()
         s.faces.reserveCapacity(f.count * 3)
+        s.part = [Int8](repeating: -1, count: v.count)
+        let cb = g.classification
         for fi in 0..<f.count {
+            var p = -1
+            if let cb = cb { p = CoverageMath.part(cb.buffer.contents().advanced(by: cb.offset + cb.stride * fi).assumingMemoryBound(to: UInt8.self).pointee) }
             for k in 0..<3 {
                 let off = (fi * f.indexCountPerPrimitive + k) * f.bytesPerIndex
-                s.faces.append(f.bytesPerIndex == 2 ? UInt32(base.advanced(by: off).loadUnaligned(as: UInt16.self)) : base.advanced(by: off).loadUnaligned(as: UInt32.self))
+                let vi = f.bytesPerIndex == 2 ? UInt32(base.advanced(by: off).loadUnaligned(as: UInt16.self)) : base.advanced(by: off).loadUnaligned(as: UInt32.self)
+                s.faces.append(vi)
+                if p >= 0, Int(vi) < s.part.count, s.part[Int(vi)] != 0 { s.part[Int(vi)] = Int8(p) }   // muro manda sobre piso/techo
             }
         }
         stLock.lock(); states[m.identifier] = s; let n = states.count; stLock.unlock()
@@ -305,10 +348,21 @@ extension MeshScanModel: ARSCNViewDelegate {
             self.vLock.lock()
             for (k, a) in add { self.vox[k] = min(CoverageMath.need * 1.5, (self.vox[k] ?? 0) + a) }
             var sum: Float = 0, n = 0
-            for s in list { for k in s.keys { sum += min(1, (self.vox[k] ?? 0) / CoverageMath.need) }; n += s.keys.count }
+            var ps: [Float] = [0, 0, 0], pn: [Int] = [0, 0, 0]
+            for s in list {
+                for (i, k) in s.keys.enumerated() {
+                    let q = min(1, (self.vox[k] ?? 0) / CoverageMath.need); sum += q
+                    let p = i < s.part.count ? Int(s.part[i]) : -1
+                    if p >= 0 { ps[p] += q; pn[p] += 1; if self.vox[k] != nil { self.vcls[k] = UInt8(p + 1) } }
+                }
+                n += s.keys.count
+            }
             self.vLock.unlock()
             let pct = n > 0 ? min(100, Int(sum * 100 / Float(n))) : 0
-            DispatchQueue.main.async { self.covBusy = false; if self.coverage != pct { self.coverage = pct } }
+            // menos de ~300 puntos de una parte = casi no se ha visto
+            let pcts = (0..<3).map { pn[$0] < 300 ? -1 : min(100, Int(ps[$0] * 100 / Float(pn[$0]))) }
+            let fa = CoverageMath.falta(pcts, avance: pct)
+            DispatchQueue.main.async { self.covBusy = false; if self.coverage != pct { self.coverage = pct }; if self.falta != fa { self.falta = fa } }
         }
     }
 
@@ -369,9 +423,17 @@ struct MeshScanScreen: View {
                         HStack(spacing: 10) { ProgressView().tint(.white); Text("Apunta a una parte que ya escaneaste para ubicarte…").font(.footnote.weight(.semibold)) }
                             .padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal).padding(.top, 12)
                     } else {
-                        Text(model.coverage >= 85 ? "¡Muy bien! Ya casi todo quedó capturado. Repasa lo que siga turquesa o toca Terminar." : (resumeId == nil ? "Camina despacio y apunta a lo turquesa: se desvanece conforme queda bien capturado." : "Apunta a lo turquesa: son las zonas que faltan. Lo nuevo se une al escaneo anterior."))
+                        Text(model.coverage >= 85 && model.falta == nil ? "¡Muy bien! Ya casi todo quedó capturado. Repasa lo que siga turquesa o toca Terminar." : (resumeId == nil ? "Camina despacio y apunta a lo turquesa: se desvanece conforme queda bien capturado." : (model.prevCov ? "Lo que ya escaneaste no sale turquesa. Apunta a lo turquesa: es lo que falta. Nada de lo anterior se pierde." : "Apunta a lo turquesa: son las zonas que faltan. Lo nuevo se une al escaneo anterior.")))
                             .font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
                             .padding(10).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal).padding(.top, 12)
+                        if let f = model.falta {
+                            Text(f).font(.footnote.weight(.heavy)).foregroundStyle(.black)
+                                .padding(.horizontal, 12).padding(.vertical, 6).background(Color(red: 0.15, green: 0.92, blue: 1.0), in: Capsule())
+                        }
+                    }
+                    if let a = model.aviso {
+                        Text(a).font(.footnote.weight(.heavy)).multilineTextAlignment(.center)
+                            .padding(.horizontal, 12).padding(.vertical, 6).background(Color.orange.opacity(0.9), in: Capsule()).padding(.horizontal)
                     }
                     HStack(spacing: 10) {
                         Text("Avance \(model.coverage)%").font(.caption.weight(.heavy))
