@@ -641,7 +641,8 @@ function buildMod(f){
         var zm = y0 + Math.min(1.0, (top - y0) / 2), ry2 = top - 0.06; zapS(a, b, y0, zm); P(b - a, SHT, D - 0.03, (a + b) / 2, zm + SHT / 2, z0 + (D - 0.03) / 2 + 0.01, SHM); led(a, b, zm - 0.004, z1 - 0.05);
         rod(a, b, ry2); if (f.open && !f.exist) clothes(a, b, ry2, Math.min(1.0, ry2 - 0.12 - zm - SHT)); barra(ry2, 1.0); }
       else if (m.t === 'colgar2'){ var mid = y0 + (top - y0) / 2; P(b - a, T0, D - 0.03, (a + b) / 2, top - 0.3, 0, IN); rod(a, b, top - 0.38); P(b - a, T0, D - 0.03, (a + b) / 2, mid, 0, IN); rod(a, b, mid - 0.08); if (f.open && !f.exist){ clothes(a, b, top - 0.38, 0.75); clothes(a, b, mid - 0.08, 0.7); } barra(top - 0.38, 0.75); barra(mid - 0.08, 0.7); led(a, b, top - 0.3 - T0, z1 - 0.05); }
-      else if (m.t === 'cajones'){ var nc = m.nc || 4, zh = Math.min(top - y0 - 0.3, nc * 0.2); drawers(a, b, y0, y0 + zh, nc, z1); P(b - a, SHT, D - 0.03, (a + b) / 2, y0 + zh + SHT / 2, 0, SHM); shelves(a, b, y0 + zh + SHT, top, stepOf(m, top - y0 - zh - SHT, 0.36)); }
+      else if (m.t === 'cajones'){ var nc = m.nc || 4, zh = Math.min(top - y0 - 0.3, nc * 0.2); drawers(a, b, y0, y0 + zh, nc, z1);
+        if (has('cajones')) for (var ci = 1; ci <= nc; ci++){ var cy = y0 + zh / nc * ci - 0.006; strip(b - a - 0.05, 0.005, 0.008, (a + b) / 2, cy, z1 + 0.004); glowP(b - a - 0.04, 0.09, (a + b) / 2, cy - 0.045, z1 + 0.022, {top: 1}); } /* luz en cada cajón */ P(b - a, SHT, D - 0.03, (a + b) / 2, y0 + zh + SHT / 2, 0, SHM); shelves(a, b, y0 + zh + SHT, top, stepOf(m, top - y0 - zh - SHT, 0.36)); }
       else if (m.t === 'zapatera'){ for (var zy = y0 + 0.12; zy < y0 + 1.1; zy += 0.2){ var sh = P(b - a, T0, D - 0.08, (a + b) / 2, zy + 0.05, 0.02, IN); sh.rotation.x = 0.28; } shelves(a, b, y0 + 1.15, top, stepOf(m, top - y0 - 1.15, 0.36)); }
       else shelves(a, b, y0, top, stepOf(m, top - y0, f.mt === 'alacena' ? 0.32 : 0.36));
       if (has('arriba')){ strip(b - a - 0.04, 0.006, 0.012, (a + b) / 2, top - 0.006, z1 - 0.04); glowP(b - a - 0.03, 0.9, (a + b) / 2, top - 0.46, z0 + 0.012, {top: 1}); }
@@ -651,6 +652,13 @@ function buildMod(f){
     var yb = yBase;
     if (has('vertical')) for (var sv = 0; sv <= M.length; sv++){ var dx = Math.min(W / 2 - TD / 2, Math.max(-W / 2 + TD / 2, xs[sv])); [-1, 1].forEach(function(sd){ var fx = dx + sd * (TD / 2 + 0.004); if (fx < -W / 2 + 0.01 || fx > W / 2 - 0.01) return; strip(0.006, top - yb - 0.1, 0.012, fx, (yb + top) / 2, z1 - 0.03); glowP(0.4, top - yb - 0.05, fx + sd * 0.16, (yb + top) / 2, z0 + 0.013, {rad: 1}); }); }
     if (has('zoclo')){ strip(W - 0.06, 0.008, 0.012, 0, 0.012, z1 - 0.02); glowP(W, 0.6, 0, 0.003, z1 + 0.28, {rx: Math.PI / 2}); }
+    var CJ = typeof S !== 'undefined' && S && S.H ? modCjl(f, S.H) : null;
+    if (CJ){ // cajillo de tablaroca del mueble al techo; sale 10 cm al frente y esconde la tira que baña el frente del mueble
+      var CM = TB ? FN : 'mate:#f1efe9', tk = 0.0127, ch = CJ.h, zf = z1 + 0.1;
+      P(W, ch, tk, 0, H + ch / 2, zf - tk / 2, CM); P(W, tk, 0.1, 0, H + tk / 2, z1 + 0.05, CM);
+      [-1, 1].forEach(function(sd){ P(tk, ch, D + 0.1, sd * (W / 2 - tk / 2), H + ch / 2, 0.05, CM); });
+      if (has('cajillo')){ strip(W - 0.06, 0.006, 0.01, 0, H - 0.003, zf - 0.03); glowP(W - 0.04, Math.min(1.2, H * 0.5), 0, H - Math.min(1.2, H * 0.5) / 2, z1 + (f.open ? 0.02 : 0.04), {top: 1}); }
+    }
     if (!f.open && q.pue === 'corredizas'){ var np = Math.max(2, Math.round(W / 1.0)), pw = W / np; for (var pi = 0; pi < np; pi++){ var pz = z1 + 0.012 + (pi % 2) * 0.026; P(pw + 0.02, H - kick - 0.01, 0.02, -W / 2 + pw * (pi + 0.5), kick + (H - kick) / 2, pz); handle(-W / 2 + pw * (pi + 0.5) + (pi % 2 ? -1 : 1) * (pw / 2 - 0.05), kick + (H - kick) / 2, pz + 0.015, true); } }
   } else if (f.mt === 'ent'){
     var bh = 0.5, bd = D, ph = Math.min(H, 2.4);

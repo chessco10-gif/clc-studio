@@ -135,12 +135,12 @@ function surfChooser(s3){
   return '<div class="row gap12"><button class="btn' + (t === 'floor' ? ' p' : '') + '" data-act="sel" data-t="floor">Piso</button><button class="btn' + (t === 'ceil' ? ' p' : '') + '" data-act="sel" data-t="ceil">Plafón</button><button class="btn' + (t === 'wall' ? ' p' : '') + '" data-act="sel" data-t="wall" data-i="' + (s3 && s3.t === 'wall' ? s3.i : 0) + '">Muros</button></div>';
 }
 /* ---------- diseñador de muebles a la medida ---------- */
-var MODLEDP = [['repisas', 'Bajo cada repisa'], ['vertical', 'Tiras en los costados'], ['arriba', 'Arriba, bañando el fondo'], ['barra', 'En la barra de colgar'], ['zoclo', 'Abajo, luz al piso']];
+var MODLEDP = [['repisas', 'Bajo cada repisa'], ['vertical', 'Tiras en los costados'], ['arriba', 'Arriba, bañando el fondo'], ['barra', 'En la barra de colgar'], ['zoclo', 'Abajo, luz al piso'], ['cajones', 'En cada cajón'], ['cajillo', 'En el cajillo de arriba']];
 function modNs(f, i){ var m = f.mods[i]; if (m.ns != null) return m.ns; var top = f.h - modTD(f), y0 = f.q && f.q.mat === 'tablaroca' ? 0 : 0.098, span = top - y0, step = f.mt === 'alacena' ? 0.32 : 0.36; if (m.t === 'cajones') span -= (m.nc || 4) * 0.2; if (m.t === 'zapatera') span -= 1.15; var n = 0; for (var y = step; y < span - 0.12; y += step) n++; return n; }
 var MODMAT = [['mat', '¿De qué se hace?', [['tablaroca', 'Tablaroca (CLC)'], ['tablero', 'Melamina 18 mm (externo)']]], ['canal', 'Canal (grueso de cada pared del mueble)', [[4, 'Canal 4.1 → 7 cm'], [6, 'Canal 6.35 → 9 cm'], [9, 'Canal 9.2 → 12 cm']]],
   ['plAb', 'Plancha corrida abajo (para cajas; sin patas, la cargan las divisiones)', [[0, 'No'], [1, 'Sí']]], ['plAr', 'Plancha corrida arriba (maletero de lado a lado)', [[0, 'No'], [1, 'Sí']]]];
 var MODQ = {
-  closet: [['p','¿Cuántas personas lo usan?', [[1, '1'], [2, '2']]], ['ropa', '¿Cómo guardan la ropa?', [['colg', 'Más colgada'], ['mitad', 'Mitad y mitad'], ['dobl', 'Más doblada']]], ['cajN', '¿Cuántos cajones? (los hace un proveedor externo)', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['zapP', '¿Cuántos pares de zapatos?', [[0, 'Ninguno'], [15, '15'], [30, '30'], [45, '45']]], ['zapMix', 'Zapatera', [[1, 'Abajo zapatos, arriba ropa colgada'], [0, 'Zapatera completa']]], ['largo', 'Colgado largo (vestidos, abrigos)', [[1, 'Sí'], [0, 'No']]], ['pue', 'Puertas (proveedor externo)', [['sin', 'Sin puertas'], ['abatibles', 'Abatibles'], ['corredizas', 'Corredizas']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
+  closet: [['p','¿Cuántas personas lo usan?', [[1, '1'], [2, '2'], [3, '3'], [4, '4']]], ['ropa', '¿Cómo guardan la ropa?', [['colg', 'Más colgada'], ['mitad', 'Mitad y mitad'], ['dobl', 'Más doblada']]], ['cajN', '¿Cuántos cajones? (los hace un proveedor externo)', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['zapP', '¿Cuántos pares de zapatos?', [[0, 'Ninguno'], [15, '15'], [30, '30'], [45, '45']]], ['zapMix', 'Zapatera', [[1, 'Abajo zapatos, arriba ropa colgada'], [0, 'Zapatera completa']]], ['largo', 'Colgado largo (vestidos, abrigos)', [[1, 'Sí'], [0, 'No']]], ['pue', 'Puertas (proveedor externo)', [['sin', 'Sin puertas'], ['abatibles', 'Abatibles'], ['corredizas', 'Corredizas']]], ['cjl', 'Cajillo de tablaroca arriba, hasta el techo', [[0, 'No'], [1, 'Sí']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
   ent: [['tv', 'Pantalla', [[55, '55"'], [65, '65"'], [75, '75"'], [85, '85"']]], ['lat', 'Repisas a los lados', [[1, 'Sí'], [0, 'No']]], ['panel', 'Panel de fondo', [['lambrin', 'Lambrín'], ['liso', 'Liso'], ['no', 'Sin panel']]], ['led', 'LED detrás de la pantalla y repisas', [[1, 'Sí'], [0, 'No']]]],
   cocina: [['est', 'Estufa', [[1, 'Sí'], [0, 'No']]], ['tar', 'Tarja', [[1, 'Sí'], [0, 'No']]], ['ref', 'Espacio para refri', [[1, 'Sí'], [0, 'No']]], ['caj', 'Módulos de cajones', [[0, 'Sin'], [1, '1'], [2, '2']]], ['alto', 'Gabinetes arriba', [[1, 'Sí'], [0, 'No']]], ['led', 'LED bajo gabinetes', [[1, 'Sí'], [0, 'No']]]],
   alacena: [['cajN', '¿Cuántos cajones? (externo)', [[0, 'Ninguno'], [4, '4'], [8, '8']]], ['ns', 'Entrepaños por módulo', [[4, '4'], [5, '5'], [6, '6'], [7, '7']]], ['pue', 'Puertas (externo)', [['sin', 'Abierta'], ['abatibles', 'Abatibles']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]],
@@ -149,8 +149,70 @@ var MODQ = {
   almacen: [['cajN', '¿Cuántos cajones? (externo)', [[0, 'Ninguno'], [4, '4'], [8, '8'], [12, '12']]], ['ns', 'Entrepaños por módulo', [[3, '3'], [4, '4'], [5, '5'], [6, '6']]], ['pue', 'Puertas (externo)', [['sin', 'Abierto'], ['abatibles', 'Abatibles'], ['corredizas', 'Corredizas']]], ['led', 'Luz LED', [[1, 'Sí'], [0, 'No']]]]
 };
 function modCatalog(wi){ return sec('Muebles a la medida CLC', '<div class="fgrid">' + Object.keys(MODT).map(function(k){ return '<button class="fi" data-act="modnew" data-v="' + k + '"><b>' + esc(MODT[k].n) + '</b><span>' + (MOD_EXT_ALL[k] ? 'proveedor externo' : 'tablaroca CLC') + '</span></button>'; }).join('') + '</div><p class="note gap8">Se ajusta solo al ancho libre del muro ' + (wi + 1) + ' (sin tapar puertas). Luego eliges con la entrevista, módulo por módulo.</p>'); }
+/* ---------- diseñador de clóset paso a paso (entrevista una pregunta a la vez; el 3D se ve cambiar con cada respuesta) ---------- */
+function modLedOk(f, k){ if (k === 'barra') return f.mt === 'closet'; if (k === 'cajillo') return !!(f.q && f.q.cjl); if (k === 'cajones') return (f.mods || []).some(function(m){ return m.t === 'cajones'; }); return true; }
+function modSetQ(f, kq, vq){ // aplica una respuesta de la entrevista; regresa un aviso (o '')
+  var msg = ''; f.q[kq] = /^\d+$/.test(String(vq)) ? parseInt(vq, 10) : vq; if (kq === 'pue') f.open = vq === 'sin' ? 1 : 0;
+  if (kq === 'mat' && vq === 'tablaroca'){ f.fin = 'blanco'; if (!f.q.canal) f.q.canal = 4; }
+  if (kq === 'led' && f.q.led){ if (!f.q.ledPos || !f.q.ledPos.length) f.q.ledPos = ['repisas']; if (f.q.cjl && f.q.ledPos.indexOf('cajillo') < 0) f.q.ledPos.push('cajillo'); if (!f.open && /^(closet|alacena|almacen)$/.test(f.mt)){ f.open = 1; msg = 'Se muestra por dentro para que veas la luz'; } }
+  if (kq === 'cjl'){ var lp = (f.q.ledPos || []).filter(function(p){ return p !== 'cajillo'; });
+    if (f.q.cjl){ if (S.H - f.h < 0.2){ f.h = Math.round((S.H - 0.3) * 100) / 100; msg = 'Mueble de ' + fmt(f.h) + ' m y cajillo de 30 cm hasta el techo'; } else msg = 'Cajillo de ' + Math.round((S.H - f.h) * 100) + ' cm hasta el techo'; if (f.q.led) lp.push('cajillo'); }
+    f.q.ledPos = lp.length ? lp : ['repisas']; }
+  if (kq === 'canal' || kq === 'mat'){ var nw0 = (f.mods || []).length; f.mods = modSplitWide(f, f.mods); if (f.mods.length > nw0) msg = 'Se agregaron divisiones: máximo ' + Math.round(modSpan(f) * 100) + ' cm entre soportes'; }
+  if (kq === 'plAb' || kq === 'plAr'){ if (f.q[kq] && !f.open) f.open = 1; }
+  else if (!/^(mat|canal|led|cjl)$/.test(kq)){ f.mods = modGen(f); f.custom = 0; }
+  return msg;
+}
+function wizSteps(f){
+  var q = f.q || {}, TB = q.mat === 'tablaroca', L = [
+    {k: 'p', t: '¿Cuántas personas lo van a usar?', o: [[1, '1 persona'], [2, '2 personas'], [3, '3 personas'], [4, '4 personas']]},
+    {k: 'ropa', t: '¿Cómo guardan más su ropa?', h: 'Con esto se decide cuántos tubos de colgar y cuántas repisas lleva.', o: [['colg', 'Más colgada'], ['mitad', 'Mitad y mitad'], ['dobl', 'Más doblada']]},
+    {k: 'largo', t: '¿Tienen vestidos, abrigos o trajes largos?', o: [[1, 'Sí'], [0, 'No']]},
+    {k: 'zapP', t: '¿Cuántos pares de zapatos quieren guardar?', o: [[0, 'Ninguno'], [15, '15 pares'], [30, '30 pares'], [45, '45 pares']]}];
+  if (q.zapP > 0) L.push({k: 'zapMix', t: '¿Cómo quieren la zapatera?', o: [[1, 'Zapatos abajo y ropa colgada arriba'], [0, 'Zapatera completa']]});
+  L.push({k: 'cajN', t: '¿Quieren cajones?', h: 'Los cajones los hace un proveedor externo: se cotizan aparte.', o: [[0, 'Sin cajones'], [4, '4 cajones'], [8, '8 cajones'], [12, '12 cajones']]},
+    {k: 'pue', t: '¿Lleva puertas?', h: 'Las puertas las hace un proveedor externo.', o: [['sin', 'Abierto, sin puertas'], ['abatibles', 'Abatibles'], ['corredizas', 'Corredizas']]},
+    {k: 'acab', t: '¿Qué acabado lleva el mueble?', o: TB ? [['pintura:blanco', 'Pintura blanca'], ['pintura:gris', 'Pintura gris'], ['pintura:negro', 'Pintura negra'], ['pintura:verde', 'Pintura verde salvia'], ['wpc', 'Lambrín'], ['lambrin', 'Panel PVC'], ['placa', 'Placa PVC tipo mármol']] : MODFIN.map(function(c){ return ['fin:' + c[0], c[1]]; })});
+  if (TB) L.push({k: 'fondo', t: '¿Qué lleva al fondo (el muro de atrás)?', h: 'Un fondo de otro material hace que el clóset se vea de diseño.', o: [['', 'Igual que el mueble']].concat(acabIds('wpc').slice(0, 3).concat(acabIds('lambrin').slice(0, 3)).map(function(id){ return [id, libGet(id).n]; }))});
+  L.push({k: 'cjl', t: '¿Cerramos arriba hasta el techo con un cajillo de tablaroca?', h: 'Se ve más limpio, arriba no junta polvo y ahí se esconde una tira de luz.', o: [[1, 'Sí, con cajillo'], [0, 'No']]},
+    {k: 'led', t: '¿Lleva luz LED?', o: [[1, 'Sí'], [0, 'No']]});
+  if (q.led) L.push({k: 'ledPos', t: '¿Dónde van las luces?', h: 'Puedes escoger varias. Luego toca «Siguiente».', multi: 1}, {k: 'ledCol', t: '¿De qué color la luz?', color: 1});
+  return L;
+}
+function wizCur(f, k){ var q = f.q || {}; if (k === 'acab') return q.mat !== 'tablaroca' ? 'fin:' + f.fin : (!q.acab || q.acab === 'pintura' ? 'pintura:' + f.fin : q.acab); if (k === 'fondo') return q.fondo || ''; return q[k]; }
+function wizApply(f, k, v){
+  var q = f.q;
+  if (k === 'acab'){ if (/^fin:/.test(v)) f.fin = v.slice(4); else if (/^pintura:/.test(v)){ q.acab = 'pintura'; delete q.acabId; q.nivel = 4; f.fin = v.slice(8); } else { q.acab = v; delete q.acabId; q.nivel = 0; f.open = 1; } return ''; }
+  if (k === 'fondo'){ if (v) q.fondo = v; else delete q.fondo; f.open = 1; return ''; }
+  return modSetQ(f, k, v);
+}
+function modCapHTML(f){
+  var L = modCheck(f); if (!L.length) return ''; var bad = L.filter(function(x){ return !x[3]; }).length;
+  return '<div class="extbox' + (bad ? '' : ' ok') + '"><b>' + (bad ? 'No cabe todo lo que pidió' : 'Cabe todo lo que pidió') + '</b>' + L.map(function(x){ return (x[3] ? '✓ ' : '✗ ') + esc(x[0]) + ': cabe ' + esc(x[1]) + ' · pidió ' + esc(x[2]); }).join('<br>') + (bad ? '<br>Prueba otro diseño, menos zapatera o cajones, más alto o más muro.' : '') + '</div>';
+}
+function modWizard(f){
+  var S0 = wizSteps(f), n = S0.length, i = Math.max(0, Math.min(UI.wiz.i, n)), h = '<div class="wizbar"><i style="width:' + Math.round(i / n * 100) + '%"></i></div>';
+  if (i >= n){
+    var lm = modLedMl(f), X = modExt(f);
+    h += '<p class="wizq">¡Listo! Así queda el clóset</p><p class="note">' + fmt(f.w) + ' × ' + fmt(f.h) + ' m, fondo ' + fmt(f.d) + ' m · ' + esc(modSummary(f.mods)) + '</p>' + modCapHTML(f);
+    if (lm.ml) h += '<p class="note gap8">Luz LED: ' + lm.keys.map(function(k){ return MODLEDN[k] + ' ' + fmt(lm.by[k], 1) + ' m'; }).join(', ') + ' (total ' + fmt(lm.ml, 1) + ' m).</p>';
+    var cj = modCjl(f, S.H); if (cj) h += '<p class="note gap4">Cajillo de ' + Math.round(cj.h * 100) + ' cm hasta el techo.</p>';
+    h += '<div class="extbox' + (X.any ? '' : ' ok') + '">' + (X.any ? '<b>Proveedor externo</b>' + esc(modExtText(X)) + '.' : '<b>Todo lo hace CLC</b>Tablaroca, repisas y LED.') + '</div>';
+    h += '<div class="row gap12"><button class="btn p" data-act="wizexit">Listo</button><button class="btn" data-act="wizstart">Volver a empezar</button></div><p class="note gap8">Después puedes mover cada módulo, cambiar medidas o escoger otro diseño.</p>';
+    return h;
+  }
+  var st = S0[i], cur = wizCur(f, st.k);
+  h += '<p class="note">Pregunta ' + (i + 1) + ' de ' + n + '</p><p class="wizq">' + esc(st.t) + '</p>' + (st.h ? '<p class="note">' + esc(st.h) + '</p>' : '');
+  if (st.multi){ var lp = f.q.ledPos && f.q.ledPos.length ? f.q.ledPos : ['repisas']; h += '<div class="wizopts">' + MODLEDP.filter(function(p){ return modLedOk(f, p[0]); }).map(function(p){ return '<button class="' + (lp.indexOf(p[0]) >= 0 ? 'on' : '') + '" data-act="wizledp" data-v="' + p[0] + '">' + (lp.indexOf(p[0]) >= 0 ? '✓ ' : '') + esc(p[1]) + '</button>'; }).join('') + '</div><div class="row gap8"><button class="btn p" data-act="wiznext">Siguiente</button></div>'; }
+  else if (st.color) h += ledChips('wizcol', f.q.ledCol || 'calido');
+  else h += '<div class="wizopts">' + st.o.map(function(o){ return '<button class="' + (String(cur) === String(o[0]) ? 'on' : '') + '" data-act="wizans" data-v="' + esc(String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
+  h += '<div class="row gap12">' + (i ? '<button class="btn sm" data-act="wizback">‹ Atrás</button>' : '') + '<button class="btn sm" data-act="wiznext">Saltar</button><button class="btn sm" data-act="wizexit">Ver todo el editor</button></div>';
+  return h;
+}
 function modEditor(f){
+  if (UI.wiz && UI.wiz.u === f.uid && f.mt === 'closet' && !f.exist) return sec('Diseñar el clóset<small>paso a paso</small>', modWizard(f));
   var it = furnOf(f), q = f.q || {}, h = '', ma = modArea(f), ms = UI.modSel, EXI = !!f.exist;
+  if (f.mt === 'closet' && !EXI) h += '<button class="btn p wide" data-act="wizstart">Diseñar el clóset paso a paso</button>';
   if (EXI){ // clóset o repisas que ya están en el local (salieron del escaneo): se ve fiel y no se cotiza
     h += '<div class="extbox ok"><b>Ya existe en el local</b>Salió del escaneo. No se cotiza. Corrige aquí sus medidas y módulos para que quede igual al real.</div>';
     h += '<div class="row gap8"><button class="btn" data-act="modexnew">Rehacerlo nuevo (cotizar)</button><button class="btn d" data-act="fdel">Quitar del cuarto</button></div>';
@@ -163,7 +225,7 @@ function modEditor(f){
   if (!EXI) h += '<p class="sub gap12">Necesidades del cliente</p>';
   (EXI ? [] : (/^(closet|alacena|almacen)$/.test(f.mt) ? MODMAT : []).concat(MODQ[f.mt] || [])).forEach(function(Q){ if (Q[0] === 'canal' && q.mat !== 'tablaroca') return; h += '<p class="sub gap12">' + Q[1] + '</p>' + chipRow('modq', q[Q[0]] == null && /^pl/.test(Q[0]) ? 0 : q[Q[0]], Q[2]).replace(/data-act="modq"/g, 'data-act="modq" data-k="' + Q[0] + '"');
     if (Q[0] === 'led' && q.led){
-      if (/^(closet|alacena|almacen)$/.test(f.mt)){ var lp = q.ledPos && q.ledPos.length ? q.ledPos : ['repisas']; h += '<p class="sub gap8">¿Dónde quiere las luces? (puede ser varias)</p><div class="chips gap8">' + MODLEDP.filter(function(p){ return f.mt === 'closet' || p[0] !== 'barra'; }).map(function(p){ return '<button class="' + (lp.indexOf(p[0]) >= 0 ? 'on' : '') + '" data-act="modledp" data-v="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>'; }
+      if (/^(closet|alacena|almacen)$/.test(f.mt)){ var lp = q.ledPos && q.ledPos.length ? q.ledPos : ['repisas']; h += '<p class="sub gap8">¿Dónde quiere las luces? (puede ser varias)</p><div class="chips gap8">' + MODLEDP.filter(function(p){ return modLedOk(f, p[0]); }).map(function(p){ return '<button class="' + (lp.indexOf(p[0]) >= 0 ? 'on' : '') + '" data-act="modledp" data-v="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>'; }
       h += '<p class="sub gap8">Color de la luz</p>' + ledChips('modledc', q.ledCol || 'calido'); } });
   var TBm = q.mat === 'tablaroca' && /^(closet|alacena|almacen)$/.test(f.mt), AC = TBm ? modAcab(f) : null;
   if (TBm && !EXI){ // recubrimiento del mueble de tablaroca y su nivel de acabado
@@ -177,6 +239,7 @@ function modEditor(f){
     h += '<p class="sub gap12">Al fondo del mueble</p><div class="chips gap8"><button class="' + (!AC.fondo ? 'on' : '') + '" data-act="modfondo" data-v="">Igual que el mueble</button>' + ['wpc', 'lambrin', 'placa'].map(function(sy){ return acabIds(sy).map(function(id){ return '<button class="' + (AC.fondo === id ? 'on' : '') + '" data-act="modfondo" data-v="' + id + '">' + esc(libGet(id).n) + '</button>'; }).join(''); }).join('') + '</div>';
     var tw = modTooWide(f); h += '<p class="note gap8">Resistencia: divisiones verticales a no más de ' + Math.round(modSpan(f) * 100) + ' cm' + (q.plAb || q.plAr ? '; las planchas corridas se apoyan en cada división' : '') + '.</p>' + (tw ? '<div class="extbox"><b>Falta soporte</b>' + tw + ' módulo(s) pasan de ' + Math.round(modSpan(f) * 100) + ' cm. <button class="btn sm" data-act="modsoporte">Agregar divisiones</button></div>' : '');
   }
+  h += modCapHTML(f);
   h += '<p class="sub gap12">Módulos (de izquierda a derecha, viéndolo de frente)</p><div class="chips gap8">' + (f.mods || []).map(function(m, i){ return '<button class="' + (ms === i ? 'on' : '') + '" data-act="modsel" data-v="' + i + '">' + (i + 1) + '. ' + esc(MODN[m.t] || m.t) + ' · ' + Math.round(m.w * 100) + ' cm</button>'; }).join('') + '</div>';
   if (ms != null && f.mods[ms]){
     h += '<div class="objsel gap8"><b>Módulo ' + (ms + 1) + '</b><span>' + Math.round(f.mods[ms].w * 100) + ' cm · hueco libre ' + Math.round(modClear(f, ms) * 100) + ' cm</span>' + chipRow('modt', f.mods[ms].t, (MODOPT[f.mt] || []).map(function(t){ return [t, MODN[t]]; })) +
@@ -695,17 +758,25 @@ function onSideClick(e){
   else if (a === 'opmove'){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); var om = S.ops[UI.sel.n], st = mstep(); if (b.dataset.dx) om.pos = Math.round((om.pos + parseFloat(b.dataset.dx) * st) * 1000) / 1000; if (b.dataset.dy) om.sill = Math.max(0, Math.round((om.sill + parseFloat(b.dataset.dy) * st) * 1000) / 1000); changed(); } }
   else if (a === 'opdone'){ UI.sel = null; renderSide(); }
   else if (a === 'lampn'){ checkpoint(); S.designed = true; S.cs.spots = true; S.cs.lamps = null; S.cs.nLamps = parseInt(b.dataset.v, 10) || 0; UI.lampSel = null; changed(); toast(lampsOf(S).length + ' lámparas'); }
-  else if (a === 'modnew'){ if (UI.sel3 && UI.sel3.t === 'wall'){ var nm = newMod(S, UI.sel3.i, b.dataset.v); if (!nm){ toast('En este muro no queda espacio libre suficiente'); return; } checkpoint(); S.designed = true; S.furn.push(nm); UI.sel = {k: 'furn', n: S.furn.length - 1}; UI.sel3 = null; UI.modSel = null; changed(); toast(nm.label + ': ' + fmt(nm.w) + ' m'); } }
+  else if (a === 'modnew'){ if (UI.sel3 && UI.sel3.t === 'wall'){ var nm = newMod(S, UI.sel3.i, b.dataset.v); if (!nm){ toast('En este muro no queda espacio libre suficiente'); return; } checkpoint(); S.designed = true; S.furn.push(nm); UI.sel = {k: 'furn', n: S.furn.length - 1}; UI.sel3 = null; UI.modSel = null; UI.wiz = nm.mt === 'closet' ? {u: furnUid(nm), i: 0} : null; changed(); toast(nm.label + ': ' + fmt(nm.w) + ' m'); } }
   else if (a === 'modexnew'){ var fx0 = UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]; if (!fx0 || fx0.k !== 'mod') return; checkpoint(); S.designed = true; delete fx0.exist; fx0.auto = 0; fx0.label = (MODT[fx0.mt] || {n: 'Mueble'}).n + ' a la medida'; changed(); toast('Ahora es un mueble nuevo: se cotiza y puedes escoger su diseño'); }
+  else if (/^wiz(start|ans|back|next|exit|ledp|col)$/.test(a)){ // diseñador de clóset paso a paso
+    var fw = UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]; if (!fw || fw.k !== 'mod'){ UI.wiz = null; renderSide(); return; }
+    if (a === 'wizstart'){ UI.wiz = {u: furnUid(fw), i: 0}; UI.modSel = null; renderSide(); return; }
+    if (!UI.wiz || UI.wiz.u !== fw.uid || a === 'wizexit'){ UI.wiz = null; renderSide(); return; }
+    if (a === 'wizback'){ UI.wiz.i = Math.max(0, UI.wiz.i - 1); renderSide(); return; }
+    if (a === 'wiznext'){ UI.wiz.i++; renderSide(); return; }
+    var stw = wizSteps(fw)[UI.wiz.i]; if (!stw){ renderSide(); return; }
+    checkpoint(); S.designed = true; showDesign(); var wm = '';
+    if (a === 'wizledp'){ var lw = (fw.q.ledPos && fw.q.ledPos.length ? fw.q.ledPos : ['repisas']).slice(), pw = b.dataset.v, iw = lw.indexOf(pw); if (iw >= 0){ if (lw.length > 1) lw.splice(iw, 1); else wm = 'Deja al menos un lugar con luz'; } else lw.push(pw); fw.q.ledPos = lw; if (pw !== 'zoclo' && pw !== 'cajillo') fw.open = 1; }
+    else if (a === 'wizcol'){ fw.q.ledCol = b.dataset.v; UI.wiz.i++; }
+    else { wm = wizApply(fw, stw.k, b.dataset.v); UI.wiz.i++; }
+    changed(); if (wm) toast(wm); }
   else if (/^mod(q|fin|sel|t|w|split|del|open|var|fit|techo|ledp|ledc|ns|nc|acab|acid|niv|fondo|soporte)$/.test(a)){
     var fm0 = UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]; if (!fm0 || fm0.k !== 'mod') return;
     if (a === 'modsel'){ UI.modSel = b.dataset.v === '' ? null : parseInt(b.dataset.v, 10); renderSide(); return; }
     checkpoint(); S.designed = true; var MM = fm0.mods, si = UI.modSel;
-    if (a === 'modq'){ var kq = b.dataset.k, vq = b.dataset.v; fm0.q[kq] = /^\d+$/.test(vq) ? parseInt(vq, 10) : vq; if (kq === 'pue') fm0.open = vq === 'sin' ? 1 : 0; if (kq === 'mat' && vq === 'tablaroca'){ fm0.fin = 'blanco'; if (!fm0.q.canal) fm0.q.canal = 4; }
-      if (kq === 'led' && fm0.q.led){ if (!fm0.q.ledPos || !fm0.q.ledPos.length) fm0.q.ledPos = ['repisas']; if (!fm0.open && /^(closet|alacena|almacen)$/.test(fm0.mt)){ fm0.open = 1; toast('Se muestra por dentro para que veas la luz'); } }
-      if (kq === 'canal' || kq === 'mat'){ var nw0 = (fm0.mods || []).length; fm0.mods = modSplitWide(fm0, fm0.mods); if (fm0.mods.length > nw0) toast('Se agregaron divisiones: máximo ' + Math.round(modSpan(fm0) * 100) + ' cm entre soportes'); }
-      if (kq === 'plAb' || kq === 'plAr'){ if (fm0.q[kq] && !fm0.open) fm0.open = 1; }
-      else if (kq !== 'mat' && kq !== 'canal' && kq !== 'led'){ fm0.mods = modGen(fm0); fm0.custom = 0; } UI.modSel = null; }
+    if (a === 'modq'){ var mq = modSetQ(fm0, b.dataset.k, b.dataset.v); if (mq) toast(mq); UI.modSel = null; }
     else if (a === 'modacab'){ fm0.q.acab = b.dataset.v; delete fm0.q.acabId; fm0.q.nivel = b.dataset.v === 'pintura' ? 4 : 0; fm0.open = 1; }
     else if (a === 'modacid') fm0.q.acabId = b.dataset.v;
     else if (a === 'modniv') fm0.q.nivel = parseInt(b.dataset.v, 10);
@@ -713,7 +784,7 @@ function onSideClick(e){
     else if (a === 'modsoporte'){ var n0 = MM.length; fm0.mods = modSplitWide(fm0, MM); toast((fm0.mods.length - n0) + ' división(es) más para que aguante'); UI.modSel = null; }
     else if (a === 'modvar'){ var vv = (MODVAR[fm0.mt] || [])[+b.dataset.v]; if (!vv) return; modApplyQ(fm0, vv[2], vv[3]); fm0.variant = +b.dataset.v; if (fm0.q.led && /^(closet|alacena|almacen)$/.test(fm0.mt)) fm0.open = 1; UI.modSel = null; toast('Diseño «' + vv[0] + '»: ' + modSummary(fm0.mods)); }
     else if (a === 'modfit'){ if (!modRefit(S, fm0)){ toast('No se encontró el muro de este mueble'); return; } toast('Ajustado a ' + fmt(fm0.w) + ' m'); }
-    else if (a === 'modtecho'){ fm0.h = Math.round((S.H - 0.01) * 100) / 100; toast('Alto ' + fmt(fm0.h) + ' m, hasta el techo'); }
+    else if (a === 'modtecho'){ fm0.h = Math.round((S.H - 0.01) * 100) / 100; if (fm0.q.cjl) modSetQ(fm0, 'cjl', 0); toast('Alto ' + fmt(fm0.h) + ' m, hasta el techo'); }
     else if (a === 'modledp'){ var lp = (fm0.q.ledPos && fm0.q.ledPos.length ? fm0.q.ledPos : ['repisas']).slice(), pv = b.dataset.v, pi2 = lp.indexOf(pv); if (pi2 >= 0){ if (lp.length > 1) lp.splice(pi2, 1); } else lp.push(pv); fm0.q.ledPos = lp; if (pv !== 'zoclo' && !fm0.open) fm0.open = 1; }
     else if (a === 'modledc') fm0.q.ledCol = b.dataset.v;
     else if (a === 'modfin') fm0.fin = b.dataset.v;

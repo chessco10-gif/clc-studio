@@ -160,6 +160,10 @@ function modGen(f){ // arma los módulos según la entrevista y el ancho
     var r = Math.max(1, n - nCaj - nZap - nLar), hang = [];
     for (i = 0; i < r; i++){ var t = q.ropa === 'dobl' ? (i === 0 ? 'colgar2' : 'repisas') : q.ropa === 'colg' ? (r >= 3 && i === r - 1 ? 'repisas' : (i === 1 ? 'colgar2' : 'colgar')) : (i % 2 ? 'repisas' : 'colgar'); hang.push(t); }
     if (q.p >= 2 && r >= 2 && hang.filter(function(x){ return /colgar/.test(x); }).length < 2) hang[1] = 'colgar';
+    // más personas = más ropa colgada: doble barra (o repisas → doble barra) hasta que quepa lo que piden, dejando al menos una repisa
+    var needC = (q.p || 1) * (q.ropa === 'colg' ? 1.2 : q.ropa === 'dobl' ? 0.4 : 0.8), mw = W / n;
+    function capC(){ return hang.reduce(function(a, t){ return a + (t === 'colgar' ? mw : t === 'colgar2' ? 2 * mw : 0); }, 0) + (q.zapMix === 0 ? 0 : nZap * mw); }
+    for (var gu = 0; gu < 16 && capC() < needC - 0.05; gu++){ var ixc = hang.indexOf('colgar'); if (ixc >= 0){ hang[ixc] = 'colgar2'; continue; } var nrep = hang.filter(function(t){ return t === 'repisas'; }).length; ixc = hang.indexOf('repisas'); if (ixc >= 0 && nrep > 1) hang[ixc] = 'colgar2'; else break; }
     var hl = hang.slice(0, Math.ceil(hang.length / 2)), hr = hang.slice(Math.ceil(hang.length / 2)), cj = [], left = cajN;
     for (i = 0; i < nCaj; i++){ var k = Math.max(2, Math.min(6, Math.ceil(left / (nCaj - i)))); cj.push({t: 'cajones', w: 1, nc: k}); left -= k; }
     hl.forEach(function(t){ L.push({t: t, w: 1}); }); cj.forEach(function(m){ L.push(m); }); if (nLar) L.push({t: 'largo', w: 1});
@@ -294,6 +298,52 @@ function modExt(f){
   if (f.mt === 'bano' && q.alto) r.pue += Math.max(1, Math.round(f.w / 0.5));
   r.any = !!(r.mel || r.pue || r.caj);
   return r;
+}
+/* diseñador de clóset: metros de tira LED por lugar, cajillo de tablaroca arriba del mueble y lo que cabe contra lo que pidió el cliente */
+var MODLEDN = {repisas: 'bajo repisas', vertical: 'costados', arriba: 'arriba', barra: 'barra de colgar', zoclo: 'zoclo', cajones: 'cajones', cajillo: 'cajillo', mueble: 'mueble'};
+function modShelfK(f, m){ var td = modTD(f); return m.ns != null ? m.ns + (m.t === 'cajones' ? 1 : 0) : m.t === 'cajones' ? 2 : /colgar|largo|zapcolg/.test(m.t) ? 1 : Math.max(1, Math.floor((f.h - td) / 0.4)); }
+function modLedMl(f){
+  var q = f.q || {}, r = {ml: 0, by: {}, keys: []}; if (!q.led || f.exist) return r;
+  var LP = q.ledPos && q.ledPos.length ? q.ledPos : ['repisas'], M = f.mods || [], W = f.w, td = modTD(f);
+  function add(k, v){ if (!(v > 0)) return; if (!r.by[k]){ r.by[k] = 0; r.keys.push(k); } r.by[k] += v; r.ml += v; }
+  if (!/^(closet|alacena|almacen)$/.test(f.mt)) add('mueble', W * (f.mt === 'ent' ? 1.5 : 1));
+  else LP.forEach(function(p){
+    if (p === 'repisas'){ M.forEach(function(m){ if (m.t === 'zapatera' && m.ns == null) return; add('repisas', modShelfK(f, m) * Math.max(0, m.w - td)); }); if (q.plAb) add('repisas', W); }
+    else if (p === 'vertical') add('vertical', 2 * M.length * Math.max(0, f.h - 0.1));
+    else if (p === 'arriba' || p === 'zoclo') add(p, W);
+    else if (p === 'barra' && f.mt === 'closet') M.forEach(function(m){ if (/colgar|largo|zapcolg/.test(m.t)) add('barra', m.w * (m.t === 'colgar2' ? 2 : 1)); });
+    else if (p === 'cajones') M.forEach(function(m){ if (m.t === 'cajones') add('cajones', (m.nc || 4) * Math.max(0, m.w - td)); });
+    else if (p === 'cajillo' && q.cjl) add('cajillo', W);
+  });
+  r.ml = Math.round(r.ml * 10) / 10; r.keys.forEach(function(k){ r.by[k] = Math.round(r.by[k] * 10) / 10; });
+  return r;
+}
+function modCjl(f, H){ // cajillo: caja de tablaroca del mueble al techo, sale 10 cm al frente para esconder la tira LED
+  var q = f.q || {}; if (!q.cjl || f.exist || !/^(closet|alacena|almacen)$/.test(f.mt)) return null;
+  var h = Math.round((H - f.h) * 100) / 100; if (h < 0.08) return null;
+  var dd = f.d + 0.1, m2 = f.w * h + f.w * 0.1 + 2 * dd * h, can = 3 * f.w + 4 * (h + dd);
+  return {h: h, d: dd, m2: Math.round(m2 * 10) / 10, hojas: Math.ceil(m2 * 1.12 / 2.9768), canalMl: Math.round(can * 10) / 10};
+}
+function modCap(f){ // lo que cabe en el clóset tal como está armado
+  var c = {colg: 0, largo: 0, zap: 0, caj: 0, rep: 0}, td = modTD(f);
+  (f.mods || []).forEach(function(m){ var w = Math.max(0, m.w - td), per = Math.max(1, Math.floor(w / 0.22)); /* un par de zapatos ≈ 22 cm */
+    if (m.t === 'colgar') c.colg += w; else if (m.t === 'colgar2') c.colg += 2 * w; else if (m.t === 'zapcolg'){ c.colg += w; c.zap += 4 * per; }
+    else if (m.t === 'largo'){ c.largo += w; c.zap += Math.max(0, Math.floor((f.h - 1.8) / 0.2)) * per; }
+    else if (m.t === 'zapatera') c.zap += 5 * per; else if (m.t === 'cajones') c.caj += m.nc || 4;
+    if (/repisas|cajones|zapatera|alacena/.test(m.t)) c.rep += modShelfK(f, m); });
+  c.colg = Math.round(c.colg * 100) / 100; c.largo = Math.round(c.largo * 100) / 100; return c;
+}
+function modNeed(f){ // lo que pidió el cliente en la entrevista; colgado por persona: 1.2 m (más colgada), 0.8 (mitad), 0.4 (más doblada)
+  var q = f.q || {}, p = q.p || 1, per = q.ropa === 'colg' ? 1.2 : q.ropa === 'dobl' ? 0.4 : 0.8;
+  return {colg: Math.round(p * per * 100) / 100, largo: q.largo ? 0.4 * Math.min(2, p) : 0, zap: q.zapP | 0, caj: q.cajN | 0};
+}
+function modCheck(f){ function m2s(x){ return Number(x).toFixed(2); } // renglones [qué, cabe, pidió, ok]
+  if (f.mt !== 'closet' || f.exist) return []; var c = modCap(f), n = modNeed(f), L = [];
+  L.push(['Ropa colgada', m2s(c.colg) + ' m de barra', m2s(n.colg) + ' m', c.colg + 0.05 >= n.colg]);
+  if (n.largo) L.push(['Colgado largo', m2s(c.largo) + ' m', m2s(n.largo) + ' m', c.largo + 0.05 >= n.largo]);
+  if (n.zap) L.push(['Zapatos', c.zap + ' pares', n.zap + ' pares', c.zap >= n.zap]);
+  if (n.caj) L.push(['Cajones', c.caj + '', n.caj + '', c.caj >= n.caj]);
+  return L;
 }
 function modExtText(r){ var L = []; if (r.mel) L.push('melamina (' + r.mel + (r.mel > 1 ? ' hojas)' : ' hoja)')); if (r.pue) L.push(r.pue + ' puerta' + (r.pue > 1 ? 's' : '')); if (r.caj) L.push(r.caj + (r.caj > 1 ? ' cajones' : ' cajón')); return L.join(', '); }
 var NOOVER = {tapete: 1, cuadro: 1, cortina: 1, trabe: 1, ceja: 1, muro: 1};
@@ -847,7 +897,9 @@ function materials(P){
     var ex = modExt(f), EX = 'Proveedor externo';
     if (ex.mel) row(EX, nmf + ': cuerpo de melamina 18 mm', ex.mel, 'hojas', fmt0(ex.melM2) + ' m², ' + (f.mods || []).length + ' módulos');
     if (ex.pue) row(EX, nmf + ': puertas ' + ex.pueT, ex.pue, 'pzas', 'hojas de puerta con herrajes');
-    if (ex.caj) row(EX, nmf + ': cajones con correderas', ex.caj, 'pzas'); });
+    if (ex.caj) row(EX, nmf + ': cajones con correderas', ex.caj, 'pzas');
+    var cj = modCjl(f, P.H); if (cj){ row('Muebles a la medida', nmf + ': cajillo de tablaroca arriba', cj.hojas, 'hojas', fmt0(cj.m2) + ' m², ' + Math.round(cj.h * 100) + ' cm del mueble al techo'); row('Muebles a la medida', nmf + ': canal y poste del cajillo', Math.ceil(cj.canalMl * 1.05 / STOCK), 'piezas', fmt0(cj.canalMl) + ' ml'); }
+    var lm = modLedMl(f); if (lm.ml > 0.1){ var lcn = typeof LED_COLS !== 'undefined' ? ((LED_COLS.filter(function(c){ return c[0] === (f.q.ledCol || 'calido'); })[0] || [0, ''])[1]) : ''; row('Iluminación', nmf + ': tira LED' + (lcn ? ' ' + lcn.toLowerCase() : '') + ' (' + lm.keys.map(function(k){ return MODLEDN[k] + ' ' + fmt0(lm.by[k]) + ' m'; }).join(', ') + ')', Math.ceil(lm.ml * 1.05), 'ml', 'con perfil de aluminio y difusor'); row('Iluminación', nmf + ': fuente de 12 V para la tira LED', Math.max(1, Math.ceil(lm.ml / 10)), 'pzas', 'una por cada 10 m de tira'); } });
   // muros nuevos de tablaroca, separados por canal: canal arriba y abajo, poste cada 61 cm
   var MW = {}; (P.furn || []).forEach(function(f){ if (f.k !== 'muro' || f.auto) return; var c = f.canal || canalOfD(f.d || 0.09), L = f.w || 2, h = f.h || P.H, m = MW[c] = MW[c] || {a: 0, can: 0, pos: 0, n: 0, pasta: 0, cinta: 0, nv: {}}; m.a += L * h - pasoOpen(f, 0, L, h); var NVm = nivelOf(f.nivel); m.pasta += (L * h - pasoOpen(f, 0, L, h)) * 2 * NVm[3]; m.cinta += (L * h) * 2 * NVm[4]; m.nv[NVm[1].toLowerCase()] = 1; m.can += 2 * L; m.pos += (Math.ceil(L / 0.61) + 1) * Math.ceil(h / STOCK); m.n++; });
   Object.keys(MW).forEach(function(c){ var m = MW[c], tag = 'muro de ' + Math.round(canalT(c) * 100) + ' cm (canal ' + canalN(c) + ')'; row('Muros nuevos', 'Tablaroca 2 caras, ' + tag, Math.ceil(m.a * 2 * 1.1 / SHEET), 'hojas', fmt0(m.a) + ' m² de muro, ' + m.n + ' muro' + (m.n > 1 ? 's' : '')); row('Muros nuevos', 'Canal ' + canalN(c) + ' de 3.05 m', Math.ceil(m.can * 1.05 / STOCK), 'piezas', fmt0(m.can) + ' ml'); row('Muros nuevos', 'Poste ' + canalN(c) + ' de 3.05 m', m.pos, 'piezas', 'uno cada 61 cm'); if (m.pasta > 0.05) row('Muros nuevos', 'Pasta y cinta para juntas (' + Object.keys(m.nv).join(', ') + ')', Math.ceil(m.pasta), 'kg', Math.ceil(m.cinta) + ' ml de cinta'); });
