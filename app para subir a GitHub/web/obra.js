@@ -48,19 +48,18 @@ function elecAct(a, b){
   changed();
 }
 /* ---------- ¿qué trabajos se van a hacer? (de todo lo que se movió) ---------- */
-function obraWorks(P){
-  var W = [], q = quantities(P), cs = P.cs || {};
-  function add(k, n, d){ W.push({k: k, n: n, d: d || '', on: !(P.works && P.works[k] === false)}); }
-  if ((P.furn || []).some(function(f){ return f.k === 'muro' && f.demo; })) add('demo', 'Demolición de muros', 'Muros marcados para demoler');
-  var nm = (P.furn || []).filter(function(f){ return f.k === 'muro' && !f.auto; }); if (nm.length) add('muros', 'Muros nuevos de tablaroca', nm.length + ' muro(s)');
-  if (surfTouched(P, {t: 'ceil'}) || regOn(P) || cs.type !== 'liso') add('plafon', 'Plafón', mn(P.ceil) + (cs.type === 'cajillo' ? ' con cajillo' : regOn(P) ? ' registrable' : ''));
-  var fc = (q.faces || []).filter(function(w){ return !w.out && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key}); });
-  if (fc.length) add('muroacab', 'Acabado de muros', fc.map(function(w){ return w.label; }).join(', '));
-  if (surfTouched(P, {t: 'floor'})) add('piso', 'Piso', mn(P.floor));
+function obraWorks(P){ /* qué trabajo va lo decide obraWorkKeys (pure.js, igual en el panel); aquí solo van los nombres */
+  var W = [], q = quantities(P), cs = P.cs || {}, K = obraWorkKeys(P, q);
+  function add(k, n, d){ if (k in K) W.push({k: k, n: n, d: d || '', on: K[k]}); }
+  add('demo', 'Demolición de muros', 'Muros marcados para demoler');
+  add('muros', 'Muros nuevos de tablaroca', (P.furn || []).filter(function(f){ return f.k === 'muro' && !f.auto; }).length + ' muro(s)');
+  add('plafon', 'Plafón', mn(P.ceil) + (cs.type === 'cajillo' ? ' con cajillo' : regOn(P) ? ' registrable' : ''));
+  add('muroacab', 'Acabado de muros', (q.faces || []).filter(function(w){ return !w.out && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key}); }).map(function(w){ return w.label; }).join(', '));
+  add('piso', 'Piso', mn(P.floor));
   (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + furnUid(f), f.label || 'Mueble a la medida', fmt(f.w) + ' × ' + fmt(f.h) + ' m'); });
-  if (lightCircuits(P).length) add('ilum', 'Iluminación (lámparas y LED)', lightCircuits(P).map(function(c){ return c.n; }).join(', '));
-  if ((P.elec || []).length) add('elec', 'Instalación eléctrica', (P.elec || []).length + ' salidas');
-  if (cs.spk) add('spk', 'Bocinas empotradas', cs.spk + ' bocinas');
+  add('ilum', 'Iluminación (lámparas y LED)', lightCircuits(P).map(function(c){ return c.n; }).join(', '));
+  add('elec', 'Instalación eléctrica', (P.elec || []).length + ' salidas');
+  add('spk', 'Bocinas empotradas', cs.spk + ' bocinas');
   return W;
 }
 function workOn(P, k){ return !(P.works && P.works[k] === false); }
@@ -163,14 +162,11 @@ function ceilSVG(P){
 /* La app no escribe pasos propios: orden, nombres, quién, horas y fotos los manda el panel. Debajo de cada sección van los anexos
    que solo saca la app (diagrama eléctrico, tramos de cable, plafón, frente del mueble, cortes de metal). */
 var OBRA_EQUIPO = [{email: 'oficial', puesto: 'oficial'}, {email: 'ayudante', puesto: 'ayudante'}]; /* cuadrilla de ejemplo: oficial + ayudante */
-var OBRA_GW = {'Demolición': ['demo'], 'Muros nuevos': ['muros'], 'Plafón': ['plafon'], 'Piso': ['piso'], 'Revestimiento': ['muroacab'], 'Columnas y trabes': ['muroacab'],
-  'Pintura': ['muroacab', 'plafon', 'muros'], 'Iluminación': ['ilum', 'spk'], 'Instalación eléctrica': ['elec'], 'Conexión eléctrica': ['elec']};
-function obraTrabajos(P){ /* trabajosDe del panel, sin lo que en "¿Qué trabajos se van a hacer?" quedó en No */
+function obraTrabajos(P){ /* trabajosDe del panel; materials (pure.js) ya quita lo que no se toca o quedó en No (OBRA_GW, obraWorkKeys) */
   var C = window.CLCProcesos; if (!C) return null;
-  var T = C.trabajosDe(P, {}, {}), keys = {}; obraWorks(P).forEach(function(w){ keys[w.k] = w.on; });
-  function vale(ks){ return !ks.length || ks.some(function(k){ return keys[k]; }); } /* sin cambio en el diseño = no es trabajo de esta obra */
-  T.grupos = T.grupos.filter(function(G){ return G.g !== 'Zonas' && vale(OBRA_GW[G.g] || []); });
-  T.muebles = T.muebles.filter(function(m){ return vale(['mod' + furnUid(m.f)]); });
+  var T = C.trabajosDe(P, {}, {}), K = obraWorkKeys(P);
+  T.grupos = T.grupos.filter(function(G){ return G.g !== 'Zonas' && obraGrupoVa(G.g, K); });
+  T.muebles = T.muebles.filter(function(m){ return K['mod' + furnUid(m.f)]; });
   return T;
 }
 function obraMd(s){ return esc(String(s == null ? '' : s)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }

@@ -87,9 +87,9 @@ const PLANTILLAS = {
     INICIO,
     { t: 'Revisar el muro: plano, seco y firme', p: 'oficial', f: 1, a: 'Descargar piezas sin rayarlas; acomodar por tono',
       c: 'Revisa con la regla que el muro esté plano. ¿Tiene humedad o está flojo? Avisa antes de pegar: el PVC no quita la humedad, la esconde, y luego se despega. Huecos, grietas y escalones de más de 1 mm se rellenan con Easy Set y se raspan a ras; nunca con silicón, porque el pegamento no pega encima. No hace falta empastar todo el muro.' },
-    { t: 'Trazo, niveles y acomodo de piezas', p: 'oficial', r: 60, c: 'Empieza por el centro o por el lado que más se ve. Acomoda las piezas antes de pegar, para que las vetas del mármol casen.' },
-    { t: 'Instalación de piezas', p: 'todos', r: 12, a: 'Cortes y aplicación de adhesivo',
-      c: 'Pegamento en cordones parados, no en puntitos. Deja la junta que pide la pieza. No quites el plástico hasta el final.' },
+    { t: 'Trazo, niveles y acomodo de piezas', p: 'oficial', r: 60, c: 'Empieza por el centro o por el lado que más se ve. Acomoda las piezas antes de pegar, para que las vetas del mármol casen: en los muros la veta va hacia arriba. Escribe en el plástico de cada pieza su número del acomodo y una flecha ↑ de la veta.' },
+    { t: 'Instalación de piezas', p: 'todos', r: 12, a: 'Cortes con la cortadora de tiras y aplicación de adhesivo',
+      c: 'Placa PVC: corta las tiras con la cortadora de tiras (la de tablaroca), a lo largo de la placa, y luego cada pieza con cúter y escuadra; es mucho más rápido que con regla. En una esquina de afuera, las dos caras salen de la misma tira, una tras otra, para que la veta siga. Pega cada pieza donde dice su número. Pegamento en cordones parados, no en puntitos. Deja la junta que pide la pieza. No quites el plástico hasta el final.' },
     { t: 'Remates, esquinas y molduras', p: 'oficial', r: 30, c: 'Cortes a 45°, limpios. Lija la orilla del corte.' },
     { t: 'Sellado de juntas', p: 'oficial', r: 40, c: 'Silicón del color de la pieza. Limpia lo que sobre en ese momento.' },
     FINAL
@@ -259,10 +259,11 @@ function hojaTabla(S, cfg, solo) {
     const chicas = h.tiras.filter(t => t.w + C.extra <= C.max + 0.0005), grande = h.tiras.find(t => t.w + C.extra > C.max + 0.0005);
     const pasos = [];
     let resta = HOJA.w;
-    chicas.forEach(t => { const pon = t.w + C.extra; pasos.push({ pon, saca: t, txt: 'Cortador en ' + cm1(pon) + ' cm → tira de ' + cm1(t.w) + ' cm' }); resta -= pon; });
+    chicas.forEach(t => { const pon = t.w + C.extra; pasos.push({ pon, saca: t, txt: 'Cortador en ' + cm1(pon) + ' cm → tira de ' + cm1(t.w) + ' cm' }); resta -= t.w; });
     if (grande) {
-      const quita = resta - grande.w - C.extra;
-      if (quita > 0.004) pasos.push({ pon: quita, sobra: true, txt: 'Cortador en ' + cm1(quita) + ' cm → esa tira sale de sobra (guárdala); lo que queda es la tira de ' + cm1(grande.w) + ' cm' });
+      /* v49 · regla de Javier: tira de más de 61 = se corta lo que sobra (lo que queda de la hoja − la tira) + 2 mm de la máquina; lo que queda es la tira exacta */
+      const sobra = resta - grande.w, quita = sobra + C.extra;
+      if (sobra > 0.004) pasos.push({ pon: quita, sobra: true, txt: 'Cortador en ' + cm1(quita) + ' cm → esa tira sale de sobra (guárdala); lo que queda es la tira de ' + cm1(grande.w) + ' cm' });
       else pasos.push({ pon: 0, txt: 'Lo que queda de la hoja (' + cm1(resta) + ' cm) es la tira de ' + cm1(grande.w) + ' cm: no se corta' });
       pasos.push({ saca: grande, grande: true, txt: 'Tira de ' + cm1(grande.w) + ' cm (la que queda)' });
     } else if (resta > 0.02) pasos.push({ txt: 'Sobra una tira de ' + cm1(resta) + ' cm: guárdala para reparaciones' });
@@ -859,13 +860,94 @@ function planoCorte(tiras) {
   });
   return hojas.map(h => h.cols.flatMap(c => c.items));
 }
+/* v49 · placa PVC siguiendo la veta (Javier, 11 dic 2026). La placa se corta en tiras a lo largo con la cortadora de tiras
+   (la de tablaroca) y cada tira se corta en piezas, una tras otra. La veta corre a lo largo de la tira, así que:
+   - lo vertical (costados, fondos, muros) va con la veta hacia arriba; lo horizontal (planchas), a lo largo del mueble;
+   - cadenas: piezas que se ven juntas salen de la MISMA tira, en orden. Primero la cara de afuera del costado y, de lo
+     que sobra de esa tira, la plancha: así la veta sube por el costado y sigue en la plancha.
+   Cada pieza lleva su número (1, 2, 3…) en el orden de corte, para escribirlo en el plástico y saber dónde va.
+   t.v = lo que mide la pieza en el sentido de la veta (si no viene, el lado largo). Cada tira gasta su ancho + 2 mm. */
+function planoVeta(tiras, cadenas) {
+  const K = CORTADOR.extra, TOL = 0.06;
+  const pz = t => {
+    let l = t.v != null ? t.v : Math.max(t.a, t.b), w = t.v != null ? (Math.abs(t.a - t.v) < 1e-9 ? t.b : t.a) : Math.min(t.a, t.b);
+    const L0 = l, out = [];
+    /* más ancha que la placa (un fondo de más de 1.22): va en columnas de 1.22 y el resto, como un muro, con la veta igual */
+    for (let r = w; r > 0.02; r -= HOJA.w) {
+      const ww = Math.min(HOJA.w, r), uni = r > HOJA.w + 0.0005 || ww < w - 0.001;
+      let ll = L0;
+      while (ll > HOJA.l + 0.001) { out.push({ l: HOJA.l, w: ww, n: t.n, emp: 0 }); ll -= HOJA.l; }
+      if (ll > 0.02) out.push({ l: ll, w: ww, n: t.n, emp: ll < L0 - 0.001 || uni ? 1 : 0 });
+    }
+    return out;
+  };
+  const gasto = w => (w >= HOJA.w - 0.001 ? HOJA.w : w + K);
+  const hojas = [];
+  const abrir = w => {
+    let h = hojas.find(x => HOJA.w - x.x >= gasto(w) - 0.0005);
+    if (!h) { h = { x: 0, cols: [] }; hojas.push(h); }
+    const c = { x: h.x, w, y: 0, items: [] }; h.cols.push(c); h.x += gasto(w); return c;
+  };
+  const poner = (c, p, cad) => { c.items.push({ ...p, x: c.x, y: c.y, cad: cad || 0 }); c.y += p.l; };
+  const usadas = new Set();
+  (cadenas || []).forEach((cad, ci) => {
+    const ps = cad.flatMap(t => { usadas.add(t); return pz(t); });
+    if (!ps.length) return;
+    const w = Math.max(...ps.map(p => p.w));
+    let c = abrir(w);
+    ps.forEach(p => { if (HOJA.l - c.y < p.l - 0.0005) c = abrir(w); poner(c, p, ci + 1); });
+  });
+  const resto = tiras.filter(t => !usadas.has(t)).flatMap(pz).sort((a, b) => b.l - a.l || b.w - a.w);
+  resto.forEach(p => {
+    let c = null;
+    for (const h of hojas) { c = h.cols.find(k => k.w >= p.w - 0.0005 && k.w - p.w < TOL && HOJA.l - k.y >= p.l - 0.0005); if (c) break; }
+    poner(c || abrir(p.w), p);
+  });
+  /* número de corte: en cada placa, primero las tiras angostas desde la orilla (la ancha, > 61 cm, es la que queda); en cada tira, de un extremo al otro */
+  let num = 0;
+  return hojas.map(h => {
+    const cols = h.cols.slice().sort((a, b) => ((a.w + K > CORTADOR.max) - (b.w + K > CORTADOR.max)) || a.x - b.x);
+    return cols.flatMap((c, ti) => c.items.map(it => ({ ...it, num: ++num, tira: ti + 1, tw: c.w })));
+  });
+}
+/* v49 · pasos de la cortadora de tiras para UNA placa del acomodo (sale de planoVeta): igual que en la tablaroca */
+function cortesPlaca(items) {
+  const K = CORTADOR.extra, tiras = [];
+  items.forEach(it => { let t = tiras.find(x => x.tira === it.tira); if (!t) { t = { tira: it.tira, w: it.tw, items: [] }; tiras.push(t); } t.items.push(it); });
+  tiras.sort((a, b) => a.tira - b.tira);
+  const pasos = []; let resta = HOJA.w;
+  tiras.forEach(t => {
+    const nums = t.items.map(it => it.num).join(', ');
+    const ancha = t.w + K > CORTADOR.max + 0.0005;
+    if (t.w >= HOJA.w - 0.001) pasos.push('Placa entera a lo ancho (' + cm1(HOJA.w) + ' cm): no lleva tira. Corta de un extremo las piezas ' + nums + '.');
+    else if (!ancha) { pasos.push('Cortadora en ' + cm1(t.w + K) + ' cm → tira de ' + cm1(t.w) + ' cm. Córtala de un extremo al otro: piezas ' + nums + '.'); resta -= t.w; }
+    else {
+      /* regla de Javier: más de 61 → cortadora en (lo que queda − la tira) + 2 mm; lo que queda es la tira exacta */
+      const sobra = resta - t.w;
+      if (sobra > 0.004) pasos.push('Cortadora en ' + cm1(sobra + K) + ' cm (' + cm1(resta) + ' − ' + cm1(t.w) + ' + 0.2 de la máquina) → esa tira sale de sobra (guárdala).');
+      pasos.push('Lo que queda es la tira de ' + cm1(t.w) + ' cm. Córtala de un extremo al otro: piezas ' + nums + '.');
+      resta = 0;
+    }
+  });
+  if (resta > 0.02 && resta < HOJA.w - 0.001) pasos.push('Sobra una tira de ' + cm1(resta) + ' cm: guárdala para remates.');
+  return pasos;
+}
+function cadenasVeta(T) {
+  const planchas = T.filter(t => t.k === 'plancha').sort((a, b) => b.y - a.y), usadas = new Set();
+  return T.filter(t => t.k === 'fuera').map(c => {
+    const wc = c.b, resta = HOJA.l - c.v - CORTADOR.extra;
+    const p = planchas.find(x => !usadas.has(x) && x.v <= resta + 0.0005 && x.b <= wc + 0.0005 && wc - x.b < 0.06);
+    if (p) usadas.add(p);
+    return p ? [c, p] : [c];
+  });
+}
 function fichaDe(f) {
   usarLav(f);
   const G = piezasDe(f), q = f.q || {}, TD = G.TD, clc = esTabla(f);
   const grupos = {}, tiras = [];
   let canal = 0, poste = 0, nPost = 0, esq = 0, m2 = 0, nPiezas = 0, m2Pvc = 0, m2Tex = 0;
   const acab = acabDe(f), pvc = clc && acab === 'pvc', tirasPvc = [];
-  const aPvc = (a, b, n) => { if (!pvc) return; tirasPvc.push({ a, b, n }); m2Pvc += a * b; };
+  const aPvc = (a, b, n, o) => { if (!pvc) return; tirasPvc.push({ a, b, n, v: a, ...(o || {}) }); m2Pvc += a * b; };   /* v49 · v = a: el primer lado va en el sentido de la veta */
   /* etiqueta de cada pieza para marcarla con plumón: C1 y C2 costados, D1… divisiones, T tapa, E1… entrepaños, Z1… zapatera */
   const metal = [], cuenta = { D: 0, E: 0, Z: 0, T: 0 }, nTapas = G.P.filter(p => p.tipo === 'tapa').length;
   const etiqueta = p => p.tipo === 'tapa' ? 'T' + (nTapas > 1 ? ++cuenta.T : '') :p.tipo === 'div' ? (/izquierdo/.test(p.nombre) ? 'C1' : /derecho/.test(p.nombre) ? 'C2' : 'D' + (++cuenta.D)) : p.tipo === 'zap' ? 'Z' + (++cuenta.Z) : 'E' + (++cuenta.E);
@@ -882,7 +964,7 @@ function fichaDe(f) {
       const cara = c[2] ? ' (' + c[2] + ')' : '';
       tiras.push({ a: c[0], b: c[1], n: et + ' ' + p.nombre + cara }); m2 += c[0] * c[1];
       if (pvc && /cielo/.test(c[2])) m2Tex += c[0] * c[1];   /* cara de abajo = cielo: texturizado */
-      else aPvc(c[0], c[1], et + ' ' + p.nombre + cara);
+      else aPvc(c[0], c[1], et + ' ' + p.nombre + cara, /cara de afuera/.test(c[2] || '') ? { k: 'fuera' } : c[2] === 'arriba' ? { k: 'plancha', y: p.y1 } : null);
     });
     (b.cantos || [b.canto]).forEach((cn, j, A) => tiras.push({ a: cn[0], b: cn[1], n: et + ' canto' + (A.length > 1 ? ' ' + (j + 1) : '') + (b.escM ? ' (+' + cm1(b.escM) + ' cm de ancho para recortar al muro)' : '') })); m2 += b.canto[0] * b.canto[1];
     aPvc(b.canto[0], b.canto[1] + (pvc ? (b.canto[2] || 2) * ESP_PVC : 0), et + ' ' + p.nombre + ' (canto)');
@@ -891,7 +973,7 @@ function fichaDe(f) {
      Al techo no lleva: el metal va pegado al techo */
   if (clc && !G.alTecho) {
     const escT = (f.pegado === 'ambos' ? 2 : f.pegado ? 1 : 0) * escribeMuro(f), w = G.W - G.eL - G.eR + escT, dm = G.D - ESP - (pvc ? ESP_PVC : 0);
-    tiras.push({ a: w, b: dm, n: 'T tabla de arriba (entera)' + (escT ? ' (+' + cm1(escT) + ' cm para recortar al muro del costado)' : '') }); m2 += w * dm; aPvc(w, dm, 'T tabla de arriba');
+    tiras.push({ a: w, b: dm, n: 'T tabla de arriba (entera)' + (escT ? ' (+' + cm1(escT) + ' cm para recortar al muro del costado)' : '') }); m2 += w * dm; aPvc(w, dm, 'T tabla de arriba', { k: 'plancha', y: 99 });
   }
   /* metal en serie: todas las piezas iguales se cortan juntas */
   const serie = [];
@@ -903,7 +985,10 @@ function fichaDe(f) {
   }));
   serie.sort((a, b) => (a.mt === b.mt ? b.l - a.l : a.mt === 'Canal' ? -1 : 1));
   /* interiores: el fondo de cada hueco (el muro de atrás) también lleva placa */
-  if (pvc) (f.mods || []).forEach((m, i) => { const w = carasMetal(G, i)[1] - carasMetal(G, i)[0] - 2 * (ESP + ESP_PVC), h = (G.top || G.H - TD) - (G.yBase || 0); if (w > 0.05 && h > 0.05) aPvc(w, h, 'Fondo módulo ' + (i + 1)); });
+  if (pvc) (f.mods || []).forEach((m, i) => { const w = carasMetal(G, i)[1] - carasMetal(G, i)[0] - 2 * (ESP + ESP_PVC), h = (G.top || G.H - TD) - (G.yBase || 0); if (w > 0.05 && h > 0.05) aPvc(w, h, 'Fondo módulo ' + (i + 1), { v: h }); });
+  /* v49 · cadenas de veta: cara de afuera de cada costado + de lo que sobra de su tira, la plancha más alta que quepa (primero la de arriba) */
+  let _pv = null;
+  const placasDeVeta = () => _pv || (_pv = planoVeta(tirasPvc, cadenasVeta(tirasPvc)));
   const cortes = Object.values(grupos).sort((a, b) => (b.vert - a.vert) || b.L - a.L);
   const hojas = clc ? planoCorte(tiras) : [];
   const barras = G.P.filter(p => p.tipo === 'barra'), ledMl = G.P.filter(p => p.tipo === 'led').reduce((s, p) => s + (p.ml || 0), 0);
@@ -944,14 +1029,14 @@ function fichaDe(f) {
       if (nv[0]) mat.push([FR.pasta, Math.ceil(m2 * nv[0] * 1.1), 'kg', 'nivel ' + (q.nivel != null ? q.nivel : 4)]);
     }
     if (pvc) {
-      mat.push(['Placa PVC 1.22 × 2.44', planoCorte(tirasPvc).length, 'placas', fm(m2Pvc) + ' m² en planchas, lados, fondos y cantos (sin cielos)']);
+      mat.push(['Placa PVC 1.22 × 2.44', placasDeVeta().length, 'placas', fm(m2Pvc) + ' m² en planchas, lados, fondos y cantos (sin cielos)']);
       mat.push(['Adhesivo para placa PVC', Math.max(1, Math.ceil(m2Pvc / 1.5)), 'cartuchos', '']);
       mat.push(['Perfil esquinero para placa PVC', Math.ceil(esq / 2 / 2.9), 'tramos', fm(esq / 2) + ' m de cantos del frente, o corte a 45°']);
       mat.push(['Silicón del color de la placa', Math.max(1, Math.ceil(esq / 6)), 'cartuchos', 'remates con muro, piso y cielos']);
     } else if (acab === 'pintura') mat.push([pb ? 'Sellador y pintura de esmalte (zona húmeda)' : 'Sellador y pintura', fm(m2), 'm²', 'dos manos']);
     else mat.push([{ wpc: 'Lambrín', lambrin: 'Panel PVC' }[acab] || 'Recubrimiento', fm(m2), 'm²', 'recubrimiento sobre el forro']);
   }
-  const placasPvc = pvc ? planoCorte(tirasPvc) : [];
+  const placasPvc = pvc ? placasDeVeta() : [];
   if (barras.length) {
     mat.push(['Tubo para colgar', fm(barras.reduce((s, p) => s + p.ml, 0) * 1.05), 'm', barras.length + ' barras · ' + barras.map(p => cm(p.ml) + ' cm').join(', ')]);
     mat.push(['Soporte para tubo', barras.length * 2, 'pzas', '2 por barra']);
@@ -1441,23 +1526,29 @@ function pasosDe(m) {
       rev: ['Todos los cielos con el mismo dibujo, sin partes pelonas.'],
       mal: ['Si una parte quedó dispareja: dale otra pasada solo ahí.'] },
     { t: 'Cortar placa PVC según el acomodo', p: 'ayudante', f: 0.5, r: 12, q: F.placasPvc.length,
-      c: F.placasPvc.length + ' placas PVC. Sigue el acomodo de placas; todas las vetas en la misma dirección. Cortes con cúter y regla, sin quitar el plástico protector.',
-      que: 'Cortar todas las placas PVC siguiendo el acomodo.',
-      nec: F.placasPvc.length + ' placas PVC, cúter, regla y plumón.',
-      det: ['Sigue el acomodo de placas.', 'Todas las vetas van para el mismo lado.', 'Corta con cúter y regla. ⚠️ No quites el plástico protector.', 'Escribe en el plástico de cada pedazo dónde va.'],
-      rev: ['Cuenta los pedazos contra el acomodo: no falta ninguno.'],
-      mal: ['Si un pedazo salió mal: avisa al encargado antes de abrir otra placa.'] },
+      c: F.placasPvc.length + ' placas PVC. ' + 'Con la cortadora de tiras (la de tablaroca): ponla al ancho de la tira y pásala a lo largo de la placa; la veta corre a lo largo de la tira. Luego corta cada pieza de la tira con cúter y escuadra, en el orden del acomodo.' + ' Primero la cara de afuera de cada costado y, de lo que sobra de esa misma tira, la plancha: así la veta sube por el costado y sigue en la plancha. Escribe en el plástico de cada pieza su número y su nombre. No quites el plástico protector.',
+      que: 'Cortar todas las placas PVC en tiras con la cortadora, siguiendo la veta, y numerar cada pieza.',
+      nec: F.placasPvc.length + ' placas PVC, la cortadora de tiras, cúter, escuadra y plumón.',
+      det: ['Abre el acomodo de placa PVC (pestaña Cortes). Cada pieza trae su número: 1, 2, 3…',
+        'Pon la cortadora al ancho de la tira que dice la placa y pásala a lo largo. La veta corre a lo largo de la tira.',
+        'Corta las tiras angostas primero, desde la orilla; la ancha es la que queda al final.',
+        'Corta cada tira en piezas con cúter y escuadra, de un extremo al otro, en el orden de los números.',
+        'Costado y plancha salen de la misma tira: primero la cara de afuera del costado y, de lo que sobra, la plancha. Así la veta sube por el costado y sigue en la plancha.',
+        'Con plumón, escribe en el plástico de cada pieza su número y su nombre (por ejemplo «3 · C1 cara de afuera») y una flecha ↑ hacia donde corre la veta.',
+        '⚠️ No quites el plástico protector.'],
+      rev: ['Cuenta las piezas contra el acomodo: están todos los números.', 'Cada pieza tiene número, nombre y flecha de la veta.'],
+      mal: ['Si una pieza salió mal: avisa al encargado antes de abrir otra placa. Sácala de la misma tira si sobra, para que la veta siga.'] },
     { t: 'Placa PVC en planchas, lados e interiores', p: 'oficial', r: 6, q: F.m2Pvc,
       c: 'Sobre el forro limpio, seco y plano. Va en la cara de arriba de la tapa y de cada plancha, los costados por dentro y por fuera, el fondo de cada hueco y los cantos del frente (' + fm(F.m2Pvc) + ' m²). Los cielos NO llevan placa. Adhesivo para placa PVC, cantos con perfil o corte a 45° y silicón del color en los remates. Quita el plástico al final.',
       que: 'Pegar la placa PVC en todo lo que se ve, menos en los cielos.',
       nec: 'las placas cortadas, adhesivo para placa PVC, cúter y silicón del color de la placa.',
-      a: 'Pasar las placas cortadas por nombre y limpiar cada cara antes de que la peguen',
+      a: 'Pasar las piezas por número y limpiar cada cara antes de que la peguen',
       det: ['Limpia el forro: seco, plano y sin polvo.',
         'Debajo de la placa **no** lleva cinta ni pasta. Solo si hay un hueco o un escalón de más de **1 mm**: rellénalo con Easy Set y ráspalo a ras con la espátula.',
-        '⚠️ Nunca rellenes con silicón: el adhesivo de la placa no pega sobre el silicón.', 'En el fondo de cada hueco va el muro: quítale el polvo y la pintura floja para que pegue.', 'Pega la placa arriba de la tapa y de cada repisa, en las patas por dentro y por fuera, en el fondo de cada hueco y en los cantos del frente.', '⚠️ Los cielos **no** llevan placa.']
+        '⚠️ Nunca rellenes con silicón: el adhesivo de la placa no pega sobre el silicón.', 'En el fondo de cada hueco va el muro: quítale el polvo y la pintura floja para que pegue.', 'Pega la placa arriba de la tapa y de cada repisa, en las patas por dentro y por fuera, en el fondo de cada hueco y en los cantos del frente.', 'Pega cada pieza donde dice su número y nombre, con la flecha de la veta como la marcaste: hacia arriba en lo parado y a lo largo en las planchas. El costado y su plancha van seguidos, para que la veta siga.', '⚠️ Los cielos **no** llevan placa.']
         .concat(lavs.length ? ['En la tapa del lavabo, corta la placa con el mismo hueco: calca desde abajo por el hueco de la tabla.'] : [],
           ['En los cantos, perfil o corte a 45°.', 'Silicón del color en los remates.', 'Al final, quita el plástico.']),
-      rev: ['Sin burbujas ni orillas levantadas.', 'Todas las vetas para el mismo lado.'],
+      rev: ['Sin burbujas ni orillas levantadas.', 'La veta sube por los costados y sigue en la plancha, sin cortes de dibujo.'],
       mal: ['Si una orilla se levanta: ponle adhesivo y sujétala con cinta hasta que pegue.'] }] : F.pb ? [
     { t: 'Esquinero, cinta de malla y basecoat', p: 'oficial', r: 35, q: F.m2, s: 1,
       c: 'Esquinero galvanizado en los cantos del frente (' + fm(F.esq) + ' m). Cinta de malla de fibra de vidrio en juntas y basecoat encima; cubre tornillos. Deja secar.',
@@ -1758,7 +1849,7 @@ function piezasPlaca(nombre, len, h) {
   const P = [];
   for (let x = 0; x < len - 0.005; x += HOJA.w) {
     const w = Math.min(HOJA.w, len - x);
-    for (let y = 0; y < h - 0.005; y += HOJA.l) P.push({ a: w, b: Math.min(HOJA.l, h - y), n: nombre });
+    for (let y = 0; y < h - 0.005; y += HOJA.l) P.push({ a: w, b: Math.min(HOJA.l, h - y), n: nombre, v: Math.min(HOJA.l, h - y) });   /* v49 · veta hacia arriba */
   }
   return P;
 }
@@ -1781,10 +1872,10 @@ function fichaExtra(x, H) {
     { t: 'Castillo: trazo y estructura en escuadra', p: 'oficial', f: 2,
       c: (donde ? donde + '. ' : '') + 'Marca ' + cm(a) + ' cm sobre un muro y ' + cm(b) + ' cm sobre el otro, desde la esquina, y cierra en escuadra (revisa 3-4-5). Canal arriba y abajo con taquete; 3 postes a plomo (esquina de afuera y junto a cada muro). El castillo redondo queda adentro sin tocarlo.' },
     { t: 'Castillo: forro con ' + FR.n.toLowerCase(), p: 'oficial', f: 1.5, c: 'Dos tiras de ' + cm(a) + ' y ' + cm(b) + ' cm por ' + cm(h) + ' cm de alto' + (h > HOJA.l ? ' (más de 2.44: lleva empalme, que no quede a la altura de los ojos)' : '') + '. Tornillo a cada 20–30 cm; esquina a plomo.' },
-    pvc ? { t: 'Castillo: placa PVC igual que los muros', p: 'oficial', f: 2, c: 'Usa la misma placa de los muros del baño y acomoda las vetas en la misma dirección. Esquina con perfil o corte a 45°; sella con silicón del color de la placa.' }
+    pvc ? { t: 'Castillo: placa PVC igual que los muros', p: 'oficial', f: 2, c: 'Usa la misma placa de los muros del baño, con la veta hacia arriba. Corta las dos caras con la cortadora de tiras, una junto a la otra de la misma placa, y numéralas: así la veta sigue al dar la vuelta a la esquina. Esquina con perfil o corte a 45°; sella con silicón del color de la placa.' }
       : { t: 'Castillo: esquinero, pasta y pintura', p: 'oficial', f: 2, s: 1, c: 'Esquinero vinílico en la esquina de afuera, asentado en Easy Set. Las juntas con el muro NO llevan cinta ni pasta: sellador acrílico pintable, antes de pintar. Dos manos de Easy Set el mismo día (se raspa con espátula, sin lijar), una mano delgada de Redimix, lija cuando esté blanca y pintura.' }
   ];
-  return { a, b, h, FR, pvc, hojas, mat, pasos, donde, nombre: EXTRAS[x.t] || 'Trabajo extra', placa: pvc ? [{ a, b: h, n: 'Castillo cara 1' }, { a: b, b: h, n: 'Castillo cara 2' }] : [] };
+  return { a, b, h, FR, pvc, hojas, mat, pasos, donde, nombre: EXTRAS[x.t] || 'Trabajo extra', placa: pvc ? [{ a, b: h, n: 'Castillo cara 1', v: h }, { a: b, b: h, n: 'Castillo cara 2', v: h }] : [] };
 }
 /* Agrupa el material de CLC Studio por trabajo y le pone dónde va, cuánto es y sus pasos */
 function trabajosDe(S, aj) {
@@ -1805,7 +1896,7 @@ function trabajosDe(S, aj) {
       G.donde = cs.map(c => c.label + ' · ' + cm(c.len) + ' × ' + cm(c.h) + ' cm' + (c.open > 0.01 ? ' (menos vanos)' : '') + ' = ' + fm(c.net) + ' m² · ' + nomDe(c.mat));
       const tiras = cs.filter(c => sysDe(c.mat) === 'placa').flatMap(c => piezasPlaca(c.label, c.len, c.h));
       extras.forEach(e => e.F.placa.forEach(p => tiras.push(p)));
-      if (tiras.length) { G.placas = planoCorte(tiras); G.extraM2 = extras.reduce((s, e) => s + (e.F.pvc ? (e.F.a + e.F.b) * e.F.h : 0), 0); G.q += G.extraM2; }
+      if (tiras.length) { G.placas = planoVeta(tiras); G.extraM2 = extras.reduce((s, e) => s + (e.F.pvc ? (e.F.a + e.F.b) * e.F.h : 0), 0); G.q += G.extraM2; }
     } else if (G.g === 'Pintura') {
       G.donde = [caras.filter(c => esPintura(c.mat) && !c.off && (c.net || 0) > 0.05).map(c => c.label + ' ' + fm(c.net)).join(' · ') + ' (m² por muro)'];
     } else if (G.g === 'Piso') G.donde = ['Todo el piso: ' + fm(G.q) + ' m² · ' + nomDe(S.floor)];
@@ -1936,7 +2027,7 @@ const CP = {
   hojaMetal, hojaTabla, horasDe, laborable, lados, lavDe, lavX0, lavaboAjuste,
   lavaboPos, lavabosDe, letras, limpiarDim, llaveMueble, medidasCliente, mmTxt, modsLavaboLado,
   moverLav, muebles, mueblesDe, muroDe, nomDe, nuevoId, objVisita, pasosDe,
-  pasosPlantilla, pesosDe, piezasDe, piezasPlaca, planoCorte, ponerMedidas, programar, quienHace,
+  pasosPlantilla, pesosDe, piezasDe, piezasPlaca, planoCorte, planoVeta, cortesPlaca, cadenasVeta, ponerMedidas, programar, quienHace,
   r2, revisarSemaforo, seccionesDe, svgTiras, svgUbicacion, sysDe, tareaDePaso, textoSem,
   tipoPlantilla, trabajosDe, tramosCara, tramosDe, ubicacionDe, usarLav, visitaDe, xsReales,
   get LAV() { return LAV; },

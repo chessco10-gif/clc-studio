@@ -524,6 +524,8 @@ function lampsOf(P){
   if (P.cs.lamps && P.cs.lamps.length) return P.cs.lamps.filter(function(p){ return pip(p, P.pts); });
   return lampLayout(lampZone(P), P.cs.nLamps || lampAuto(P));
 }
+/* lámparas que sí son de la obra: el plafón se cambió o se eligieron a mano (las de un cuarto sin tocar no se cotizan) */
+function lampsOn(P){ var cs = P.cs || {}; return !!cs.spots && (surfTouched(P, {t: 'ceil'}) || regOn(P) || cs.nLamps != null || !!(cs.lamps && cs.lamps.length)); }
 function regOn(P){ var m = libGet(P.ceil); return !!m && m.sys === 'reg'; } // plafón registrable (colgado bajo la losa)
 function regDrop(P){ return Math.max(0.1, Math.min(1.2, (P.cs && P.cs.regDrop) || 0.25)); }
 function lampY(P, p){ // altura del plafón donde va la lámpara (en la ceja del cajillo va más abajo)
@@ -873,10 +875,38 @@ function quantities(P){
   return q;
 }
 
+/* ---------- ¿qué trabajos van en la obra? (lo usan la app y el panel, 11-dic-2026) ----------
+   Un grupo de material solo va si en el diseño se cambió algo de ese trabajo y no quedó en No en
+   "¿Qué trabajos se van a hacer?" (P.works). Así el piso o el plafón que no se tocan no salen en el
+   material ni en los trabajos del panel. */
+var OBRA_GW = {'Demolición': ['demo'], 'Muros nuevos': ['muros'], 'Plafón': ['plafon'], 'Piso': ['piso'], 'Revestimiento': ['muroacab', 'plafon'] /* el Panel PVC o lambrín del plafón también va aquí */, 'Columnas y trabes': ['muroacab'],
+  'Pintura': ['muroacab', 'plafon', 'muros'], 'Iluminación': ['ilum', 'spk'], 'Instalación eléctrica': ['elec'], 'Conexión eléctrica': ['elec']};
+function obraWorkKeys(P, q){ /* {clave: true si se hace, false si quedó en No}; sin clave = no se movió en el diseño */
+  var K = {}, cs = P.cs || {}, F = P.furn || []; q = q || quantities(P);
+  function add(k){ K[k] = !(P.works && P.works[k] === false); }
+  if (F.some(function(f){ return f.k === 'muro' && f.demo; })) add('demo');
+  if (F.some(function(f){ return f.k === 'muro' && !f.auto; })) add('muros');
+  if (surfTouched(P, {t: 'ceil'}) || regOn(P) || cs.type !== 'liso') add('plafon');
+  if ((q.faces || []).some(function(w){ return !w.out && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key}); })) add('muroacab');
+  if (surfTouched(P, {t: 'floor'})) add('piso');
+  F.forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + furnUid(f)); });
+  if (lightCircuits(P).length) add('ilum');
+  if ((P.elec || []).length) add('elec');
+  if (cs.spk) add('spk');
+  return K;
+}
+function faceEnObra(P, w, K){ /* cara de muro que lleva material: se cambió su acabado, o es de un muro nuevo */
+  var f = w.kind === 'd' ? (P.furn || []).filter(function(x){ return x.uid === w.uid; })[0] : null;
+  if (f && f.k === 'muro' && !f.auto) return !!K.muros;
+  return !!K.muroacab && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key});
+}
+function obraGrupoVa(g, K){ var ks = OBRA_GW[g]; return !ks || ks.some(function(k){ return K[k]; }); }
+
 /* ---------- cálculo de material (cantidades, sin precios) ---------- */
 function materials(P){
   var q = quantities(P), R = [], i;
   if (!P.closed) return R;
+  var K = obraWorkKeys(P, q); /* qué trabajos van en la obra */
   var SHEET = 1.22 * 2.44, STOCK = 3.05, area = Math.max(0, q.area - (q.areaOff || 0)), per = q.perim;
   function row(g, c, qty, u, nota){ R.push({g: g, c: c, q: qty, u: u, n: nota || ''}); }
   var plafArea = area + (q.cajillo ? q.cajillo.ml * P.cs.drop : 0);
@@ -922,11 +952,12 @@ function materials(P){
   });
   var wpcM2 = 0, microM2 = 0;
   var cuadM2 = 0, demoM2 = 0;
-  (q.faces || []).forEach(function(w){ var m = libGet(w.mat) || libGet('pared_blanco'); if (m.sys === 'paint') paintM2 += w.net; else if (m.sys === 'lambrin') slatM2 += w.net; else if (m.sys === 'wpc') wpcM2 += w.net; else if (m.sys === 'micro') microM2 += w.net; else if (m.sys === 'cuad') cuadM2 += w.net; else plateM2 += w.net; });
+  (q.faces || []).forEach(function(w){ if (!faceEnObra(P, w, K)) return; /* muro que no se toca o quedó en No: no lleva material */
+    var m = libGet(w.mat) || libGet('pared_blanco'); if (m.sys === 'paint') paintM2 += w.net; else if (m.sys === 'lambrin') slatM2 += w.net; else if (m.sys === 'wpc') wpcM2 += w.net; else if (m.sys === 'micro') microM2 += w.net; else if (m.sys === 'cuad') cuadM2 += w.net; else plateM2 += w.net; });
   (P.furn || []).forEach(function(f){ if (f.k === 'muro' && f.demo) demoM2 += (f.w || 0) * (f.h || P.H); });
   if (demoM2 > 0.05) row('Demolición', 'Demoler muro divisorio y retirar escombro', +demoM2.toFixed(1), 'm²', (P.furn || []).filter(function(f){ return f.k === 'muro' && f.demo; }).length + ' muro(s); resanar piso, muros y plafón donde estaba');
   if (cuadM2 > 0.05) row('Revestimiento', 'Panel cuadriculado (industrial / oficina)', +(cuadM2 * 1.10).toFixed(1), 'm²', cuadM2.toFixed(1) + ' m² + 10% de desperdicio');
-  var cm = libGet(P.ceil) || libGet('plafon_blanco'); if (cm.sys === 'paint') paintM2 += plafArea; else if (cm.sys === 'wpc') wpcM2 += area; else if (cm.sys !== 'reg') slatM2 += area;
+  var cm = libGet(P.ceil) || libGet('plafon_blanco'); if (!K.plafon){ /* plafón sin tocar o en No: sin material */ } else if (cm.sys === 'paint') paintM2 += plafArea; else if (cm.sys === 'wpc') wpcM2 += area; else if (cm.sys !== 'reg') slatM2 += area;
   if (paintM2 > 0.05){ var L = paintM2 * 2 / 10; row('Pintura', 'Pintura vinílica, 2 manos', Math.ceil(L), 'litros', paintM2.toFixed(1) + ' m² · ' + (L >= 19 ? Math.ceil(L / 19) + ' cubeta(s) de 19 L' : Math.ceil(L / 3.785) + ' galón(es)')); row('Pintura', 'Sellador vinílico', Math.ceil(paintM2 / 10 / 1), 'litros', 'una mano'); }
   if (slatM2 > 0.05) row('Revestimiento', 'Panel PVC', +(slatM2 * 1.10).toFixed(1), 'm²', slatM2.toFixed(1) + ' m² + 10% de desperdicio');
   if (wpcM2 > 0.05) row('Revestimiento', 'Lambrín', +(wpcM2 * 1.10).toFixed(1), 'm²', wpcM2.toFixed(1) + ' m² + 10% de desperdicio');
@@ -941,7 +972,7 @@ function materials(P){
   if (puertas) row('Vanos', 'Puertas', puertas, 'pzas'); if (vent) row('Vanos', 'Ventanas', vent, 'pzas');
   // iluminación y servicios especiales del plafón
   var cs = P.cs || {};
-  if (cs.spots){ var nl = lampsOf(P).filter(function(p){ var z = P.zones ? zoneOfPoint(P, p) : null; return !(z && z.off); }).length; /* las de zonas que no entran no se cotizan */ if (nl) row('Iluminación', (regOn(P) ? 'Panel LED 61 × 61 para plafón registrable, ' : 'Lámpara empotrable LED ') + (({frio: 'luz fría 6500 K', calido: 'luz cálida 3000 K', cct: 'de 3 tonos (3000/4000/6500 K)'})[cs.temp] || 'luz neutra 4000 K'), nl, 'pzas'); }
+  if (lampsOn(P)){ var nl = lampsOf(P).filter(function(p){ var z = P.zones ? zoneOfPoint(P, p) : null; return !(z && z.off); }).length; /* las de zonas que no entran no se cotizan */ if (nl) row('Iluminación', (regOn(P) ? 'Panel LED 61 × 61 para plafón registrable, ' : 'Lámpara empotrable LED ') + (({frio: 'luz fría 6500 K', calido: 'luz cálida 3000 K', cct: 'de 3 tonos (3000/4000/6500 K)'})[cs.temp] || 'luz neutra 4000 K'), nl, 'pzas'); }
   var ledMl = 0; if (cs.type === 'cajillo' && cs.led && q.cajillo) ledMl += q.cajillo.ml * (cs.ledPos === 'ambos' ? 2 : 1); if (cs.ledLiso) ledMl += per;
   if (ledMl > 0.1) row('Iluminación', 'Tira LED ' + ((typeof LED_COLS !== 'undefined' && (LED_COLS.filter(function(c){ return c[0] === (cs.ledCol || 'calido'); })[0] || [])[1]) || '').toLowerCase() + (cs.ledCol === 'rgb' ? ' con controlador' : ''), Math.ceil(ledMl * 1.05), 'ml', fmt0(ledMl) + ' ml + 5%');
   var pl = profLen(P); if (pl > 0.1) row('Iluminación', 'Perfil LED de aluminio empotrado con difusor', Math.ceil(pl * 1.05), 'ml', fmt0(pl) + ' ml');
@@ -966,7 +997,7 @@ function materials(P){
   Object.keys(MW).forEach(function(c){ var m = MW[c], tag = 'muro de ' + Math.round(canalT(c) * 100) + ' cm (canal ' + canalN(c) + ')'; row('Muros nuevos', 'Tablaroca 2 caras, ' + tag, Math.ceil(m.a * 2 * 1.1 / SHEET), 'hojas', fmt0(m.a) + ' m² de muro, ' + m.n + ' muro' + (m.n > 1 ? 's' : '')); row('Muros nuevos', 'Canal ' + canalN(c) + ' de 3.05 m', Math.ceil(m.can * 1.05 / STOCK), 'piezas', fmt0(m.can) + ' ml'); row('Muros nuevos', 'Poste ' + canalN(c) + ' de 3.05 m', m.pos, 'piezas', 'uno cada 61 cm'); if (m.pasta > 0.05) row('Muros nuevos', 'Pasta y cinta para juntas (' + Object.keys(m.nv).join(', ') + ')', Math.ceil(m.pasta), 'kg', Math.ceil(m.cinta) + ' ml de cinta'); });
   if (q.areaOff > 0.05) row('Zonas', 'Área que no entra en la obra', +q.areaOff.toFixed(1), 'm²', zoneList(P).filter(function(z){ return z.off; }).map(function(z){ return z.n; }).join(', '));
   if (typeof elecMaterials === 'function') elecMaterials(P, row); /* apagadores, contactos, cable y tubo (obra.js) */
-  return R;
+  return R.filter(/* fuera lo que no se toca o quedó en No */function(r){ return obraGrupoVa(r.g, K); });
 }
 function fmt0(x){ return Number(x).toFixed(1); }
 
@@ -1880,7 +1911,7 @@ function alignFrameT(t, R){ // t: matriz 4×4 por columnas (cámara → mundo)
 /* ---------- lo que se prende con apagador (circuitos de alumbrado) ---------- */
 function lightCircuits(P){
   var cs = P.cs || {}, L = [];
-  if (cs.spots){ var lp = lampsOf(P); if (lp.length) L.push({id: 'lamp', n: regOn(P) ? 'Paneles LED del plafón' : 'Lámparas empotrables', pts: lp, led: 0}); }
+  if (lampsOn(P)){ var lp = lampsOf(P); if (lp.length) L.push({id: 'lamp', n: regOn(P) ? 'Paneles LED del plafón' : 'Lámparas empotrables', pts: lp, led: 0}); }
   if (cs.type === 'cajillo' && cs.led){ var bz = offsetPoly(P.pts, Math.max(0.1, (cs.width || 0.6) - 0.08)); L.push({id: 'ledcaj', n: 'Tira LED del cajillo', pts: bz ? [bz[0]] : [], led: 1}); }
   if (cs.ledLiso) L.push({id: 'ledliso', n: 'Tira LED perimetral', pts: [offsetPoly(P.pts, 0.1) ? offsetPoly(P.pts, 0.1)[0] : P.pts[0]], led: 1});
   var ps = profSegs(P); if (ps.length) L.push({id: 'prof', n: 'Perfiles LED del plafón', pts: ps.map(function(s){ return s[0]; }), led: 1});
@@ -1968,7 +1999,7 @@ function elecMaterials(P, row){
   if (es.length) row(G, 'Apagador de escalera (3 vías)', es.length + 1, 'pzas', 'uno en cada puerta; el primer botón del apagador principal también es de escalera');
   if (con.length) row(G, 'Contacto dúplex con tierra y placa', con.length, 'pzas');
   row(G, 'Chalupa (caja) para apagador o contacto', sw.length + es.length + con.length, 'pzas');
-  var nl = (P.cs && P.cs.spots) ? lampsOf(P).length : 0; row(G, 'Caja octagonal (registro en plafón)', nl + 1, 'pzas', 'una por lámpara y una de registro R1');
+  var nl = lampsOn(P) ? lampsOf(P).length : 0; row(G, 'Caja octagonal (registro en plafón)', nl + 1, 'pzas', 'una por lámpara y una de registro R1');
   var T0 = elecTotals(P); Object.keys(T0.cab).sort().forEach(function(k){ row(G, k, Math.ceil(T0.cab[k] * 1.1), 'm', 'según el diagrama eléctrico + 10%'); });
   Object.keys(T0.tub).forEach(function(k){ row(G, 'Tubo poliducto ' + k, Math.ceil(T0.tub[k] * 1.1), 'm'); });
   var nLed = lightCircuits(P).filter(function(c){ return c.led; }).length; if (nLed) row(G, 'Fuente (driver) LED 12 V', nLed, 'pzas', 'una por cada tira o grupo de perfiles; de la potencia de los metros de tira');
