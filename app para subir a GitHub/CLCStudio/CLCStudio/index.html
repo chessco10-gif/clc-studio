@@ -856,12 +856,15 @@ function modCheck(f){ function m2s(x){ return Number(x).toFixed(2); } // renglon
   return L;
 }
 /* ===== Datos de la visita (los lee el panel de obras para elegir cómo fijar cada mueble) =====
-   P.obra = {muros: {'<i del muro>': 'concreto'|'block'|'tabique'|'tablaroca'|'otro'},
+   P.visita = {muros: {'<i del muro>': 'concreto'|'block'|'tabique'|'tablaroca'|'otro'},
              inst: {'<i>': {hay: true|false, alto: ['abajo','medio','arriba'], lado: ['izq','centro','der']}},
              loseta: true|false, techo: 'losa'|'plafon', ocupada: true|false, otros: true|false}
    En cada mueble a la medida: f.colgado true|false; f.lav = {tipo, ancho (m), modelo, desague: {h, x}, toma: {h, x}}
    (h = altura desde el piso en m; x = m desde la esquina izquierda del muro f.wall, viéndolo desde dentro).
    null = "no sé" (se revisa en obra). Sin la clave = no se ha preguntado. Las dos cosas salen como pendientes. */
+/* OJO: P.obra es el NOMBRE de la obra (texto). Los datos de la visita van en P.visita. */
+function visitaOf(P){ return P && P.visita && typeof P.visita === 'object' ? P.visita : {}; }
+function visitaFix(P){ /* la versión ETAPA18 los guardó en P.obra y borró el nombre: se pasan a P.visita */ if (P && P.obra && typeof P.obra === 'object'){ if (!P.visita || typeof P.visita !== 'object') P.visita = P.obra; P.obra = ''; } return P; }
 var OBRA_MAT = [['concreto', 'Concreto'], ['block', 'Block'], ['tabique', 'Tabique'], ['tablaroca', 'Tablaroca'], ['otro', 'Otro']];
 var OBRA_LAVT = [['ovalin', 'Ovalín empotrado'], ['sobreponer', 'De sobreponer'], ['pedestal', 'Pedestal'], ['otro', 'Otro']];
 function obraMods(P){ return (P.furn || []).filter(function(f){ return f.k === 'mod' && !f.exist && f.wall != null && P.pts && P.pts[f.wall]; }); }
@@ -875,7 +878,7 @@ function obraLavX(P, f){ /* centro del primer lavabo (o tarja) medido desde la e
   return Math.round(obraFurnT(P, f) * 100) / 100;
 }
 function obraPend(P){
-  var O = P.obra || {}, M = O.muros || {}, I = O.inst || {}, L = [];
+  var O = visitaOf(P), M = O.muros || {}, I = O.inst || {}, L = [];
   obraWalls(P).forEach(function(i){ var m = M[i], wn = 'M' + (i + 1);
     if (m == null) L.push('Material del muro ' + wn + ' (concreto, block, tabique o tablaroca)');
     if (m !== 'tablaroca') return;
@@ -895,7 +898,7 @@ function obraPend(P){
   return L;
 }
 function obraSays(P){ /* lo ya contestado, en renglones cortos */
-  var O = P.obra || {}, M = O.muros || {}, I = O.inst || {}, L = [], AL = {abajo: 'abajo', medio: 'a media altura', arriba: 'arriba'}, LA = {izq: 'izquierda', centro: 'centro', der: 'derecha'};
+  var O = visitaOf(P), M = O.muros || {}, I = O.inst || {}, L = [], AL = {abajo: 'abajo', medio: 'a media altura', arriba: 'arriba'}, LA = {izq: 'izquierda', centro: 'centro', der: 'derecha'};
   function nm(list, v){ for (var k = 0; k < list.length; k++) if (list[k][0] === v) return list[k][1]; return v; }
   function cm(v){ return Math.round(v * 100) + ' cm'; }
   obraWalls(P).forEach(function(i){ var m = M[i]; if (m == null) return; var s = 'Muro M' + (i + 1) + ': ' + nm(OBRA_MAT, m).toLowerCase();
@@ -2401,7 +2404,7 @@ function undo(){
 
 /* ---------- persistencia ---------- */
 var STORE = 'clc-studio-v1', DB = {cur: null, list: {}, thumbs: {}, lastObra: ''};
-function dbLoad(){ try { var r = localStorage.getItem(STORE); if (r) DB = JSON.parse(r); } catch (e) {} if (!DB.thumbs) DB.thumbs = {}; if (!DB.list) DB.list = {}; }
+function dbLoad(){ try { var r = localStorage.getItem(STORE); if (r) DB = JSON.parse(r); } catch (e) {} if (!DB.thumbs) DB.thumbs = {}; if (!DB.list) DB.list = {}; Object.keys(DB.list).forEach(function(k){ visitaFix(DB.list[k]); }); }
 function dbWrite(){
   try { localStorage.setItem(STORE, JSON.stringify(DB)); }
   catch (e) { // sin espacio: soltar miniaturas viejas y reintentar
@@ -4080,7 +4083,7 @@ function restoreMesh(id){
 function openRoom(id){
   if (!DB.list[id]) return;
   if (id !== DB.cur){ snapThumb(); dbSave(); }
-  DB.cur = id; S = Object.assign(newProject(), JSON.parse(JSON.stringify(DB.list[id]))); clampOps(S); try { mergeCejas(S); } catch (e) {}
+  DB.cur = id; S = Object.assign(newProject(), JSON.parse(JSON.stringify(DB.list[id]))); visitaFix(S); clampOps(S); try { mergeCejas(S); } catch (e) {}
   hist = []; $('bUndo').disabled = true; UI.sel = null; UI.sel3 = null; UI.props = null; T.meshMode = null; UI.chat = [];
   if (T.meshG) removeMeshLayer(); if (T.ok){ measClear(); measToggle(false); }
   closeLib(); hideHome(); fitPlan(); setMode(S.closed ? 'edit' : 'draw'); changed();
@@ -5254,16 +5257,16 @@ function obq(path, cur, list){
 }
 function obqMulti(path, cur, list){ cur = cur || []; return '<div class="chips gap8">' + list.map(function(c){ return '<button class="' + (cur.indexOf(c[0]) >= 0 ? 'on' : '') + '" data-act="obqm" data-k="' + path + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>'; }
 function obraVal(v){ if (v === 'nose') return null; if (v === 'true') return true; if (v === 'false') return false; if (v !== '' && !isNaN(Number(v))) return Number(v); return v; }
-function obraRoot(path){ /* 'f.<uid>.x' = un mueble; lo demás va en S.obra */
+function obraRoot(path){ /* 'f.<uid>.x' = un mueble; lo demás va en S.visita (S.obra es el nombre de la obra) */
   var p = path.split('.'); if (p[0] === 'f'){ var u = p[1], f = (S.furn || []).filter(function(g){ return g.uid === u; })[0]; return f ? {o: f, p: p.slice(2)} : null; }
-  S.obra = S.obra && typeof S.obra === 'object' ? S.obra : {}; return {o: S.obra, p: p};
+  S.visita = S.visita && typeof S.visita === 'object' ? S.visita : {}; return {o: S.visita, p: p};
 }
 function obraSet(path, v){ var r = obraRoot(path); if (!r) return; var o = r.o, p = r.p, i;
   for (i = 0; i < p.length - 1; i++){ if (!o[p[i]] || typeof o[p[i]] !== 'object') o[p[i]] = {}; o = o[p[i]]; }
   if (v === undefined) delete o[p[p.length - 1]]; else o[p[p.length - 1]] = v;
 }
 function obraGet(path){ var r = obraRoot(path); if (!r) return undefined; var o = r.o; for (var i = 0; i < r.p.length; i++){ if (o == null || typeof o !== 'object') return undefined; o = o[r.p[i]]; } return o; }
-function obraInstHTML(i){ var I = ((S.obra || {}).inst || {})[i], hay = I ? I.hay : undefined, h = '<p class="note gap8">¿Hay contactos, apagadores o tubería en este muro?</p>' + obq('inst.' + i + '.hay', hay, [['true', 'Sí hay'], ['false', 'No hay']]);
+function obraInstHTML(i){ var I = (visitaOf(S).inst || {})[i], hay = I ? I.hay : undefined, h = '<p class="note gap8">¿Hay contactos, apagadores o tubería en este muro?</p>' + obq('inst.' + i + '.hay', hay, [['true', 'Sí hay'], ['false', 'No hay']]);
   if (hay) h += '<p class="note gap8">¿Dónde, más o menos? (viendo el muro de frente; puede ser varias)</p>' + obqMulti('inst.' + i + '.alto', I.alto, [['abajo', 'Abajo (contactos)'], ['medio', 'A media altura (apagadores)'], ['arriba', 'Arriba']]) + obqMulti('inst.' + i + '.lado', I.lado, [['izq', 'Izquierda'], ['centro', 'Centro'], ['der', 'Derecha']]);
   return h; }
 function obraPipeHTML(f, k, nm, hs){ var u = furnUid(f), lv = f.lav || {}, o = lv[k], p = 'f.' + u + '.lav.' + k, h = '<p class="note gap8"><b>' + nm + '</b>: ¿a qué altura sale del piso?</p><div class="chips gap8">';
@@ -5278,14 +5281,14 @@ function obraLavHTML(f){ var u = furnUid(f), lv = f.lav || {}, n = obraLavN(f);
     obraPipeHTML(f, 'desague', 'Desagüe', [0.4, 0.45, 0.5, 0.55]) + obraPipeHTML(f, 'toma', 'Toma de agua', [0.5, 0.55, 0.6]); }
 function obraModHTML(f){ /* lo que necesita saber el colaborador para fijar este mueble */
   if (f.k !== 'mod' || f.exist || f.wall == null || !S.pts[f.wall]) return '';
-  var M = (S.obra || {}).muros || {}, i = f.wall, h = '<p class="sub gap12">Datos para instalarlo</p><p class="note gap4">Si no sabes, toca «No sé»: queda pendiente de confirmar en la visita.</p>';
+  var M = visitaOf(S).muros || {}, i = f.wall, h = '<p class="sub gap12">Datos para instalarlo</p><p class="note gap4">Si no sabes, toca «No sé»: queda pendiente de confirmar en la visita.</p>';
   h += '<p class="note gap8">¿De qué es el muro M' + (i + 1) + '?</p>' + obq('muros.' + i, M[i], OBRA_MAT);
   if (M[i] === 'tablaroca') h += '<p class="note gap8">¿El mueble va sobre el piso o colgado (sin tocar el piso)?</p>' + obq('f.' + furnUid(f) + '.colgado', f.colgado, [['false', 'Sobre el piso'], ['true', 'Colgado']]) + obraInstHTML(i);
   if (obraHasLav(f)) h += obraLavHTML(f);
   return h;
 }
 function obraCard(){
-  var O = S.obra || {}, PD = obraPend(S), h = '<p class="note">Lo que el colaborador necesita saber antes de llegar. Contesta con un toque; si no sabes, «No sé» y queda pendiente de confirmar en la visita.</p>';
+  var O = visitaOf(S), PD = obraPend(S), h = '<p class="note">Lo que el colaborador necesita saber antes de llegar. Contesta con un toque; si no sabes, «No sé» y queda pendiente de confirmar en la visita.</p>';
   h += '<p class="note gap4">' + (PD.length ? '<b>Faltan ' + PD.length + '</b> por confirmar' : '<b>✓ Todo contestado</b>') + '</p>';
   h += '<p class="sub gap12">Piso</p><p class="note gap4">Con loseta no se usa la pistola de fulminante.</p>' + obq('loseta', O.loseta, [['true', 'Con loseta'], ['false', 'Sin loseta (concreto)']]);
   h += '<p class="sub gap12">Techo</p>' + obq('techo', O.techo, [['losa', 'Losa de concreto'], ['plafon', 'Plafón de tablaroca']]);
@@ -6007,7 +6010,7 @@ function init(){
   if (SHARE){ DB = {cur: 'share', list: {}, thumbs: {}, lastObra: ''}; dbWrite = function(){}; } else dbLoad();
   if (SHARE){ DB.cur = 'share'; DB.list.share = SHARE.S; }
   if (DB.cur && DB.list[DB.cur]) S = Object.assign(newProject(), DB.list[DB.cur]); else { DB.cur = uid(); S = newProject(); }
-  try { mergeCejas(S); } catch (e) {}
+  visitaFix(S); try { mergeCejas(S); } catch (e) {}
   clampOps(S);
   $('pname').value = S.name;
   $('pname').addEventListener('change', function(){ S.name = this.value.trim() || 'Proyecto sin nombre'; dbSave(); if (UI.tab === 'doc') renderDoc(); });
