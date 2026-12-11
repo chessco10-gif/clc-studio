@@ -1,104 +1,6 @@
 
 /* ================= OBRA: instalación eléctrica, trabajos que se hacen y plan de obra para el colaborador ================= */
-/* ---------- lo que se prende con apagador (circuitos de alumbrado) ---------- */
-function lightCircuits(P){
-  var cs = P.cs || {}, L = [];
-  if (cs.spots){ var lp = lampsOf(P); if (lp.length) L.push({id: 'lamp', n: regOn(P) ? 'Paneles LED del plafón' : 'Lámparas empotrables', pts: lp, led: 0}); }
-  if (cs.type === 'cajillo' && cs.led){ var bz = offsetPoly(P.pts, Math.max(0.1, (cs.width || 0.6) - 0.08)); L.push({id: 'ledcaj', n: 'Tira LED del cajillo', pts: bz ? [bz[0]] : [], led: 1}); }
-  if (cs.ledLiso) L.push({id: 'ledliso', n: 'Tira LED perimetral', pts: [offsetPoly(P.pts, 0.1) ? offsetPoly(P.pts, 0.1)[0] : P.pts[0]], led: 1});
-  var ps = profSegs(P); if (ps.length) L.push({id: 'prof', n: 'Perfiles LED del plafón', pts: ps.map(function(s){ return s[0]; }), led: 1});
-  var wl = []; (P.wled || []).forEach(function(k, i){ if (k && i < P.pts.length){ var e = edgeInfo(P.pts, i); wl.push({x: e.mx + e.nx * 0.05, y: e.my + e.ny * 0.05}); } }); if (wl.length) L.push({id: 'wled', n: 'Perfiles LED en muros', pts: wl, led: 1});
-  if (cs.stars){ var c0 = findInside(ceilZone(P)); L.push({id: 'stars', n: 'Cielo estrellado', pts: [c0], led: 1}); }
-  (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist && f.q && f.q.led) L.push({id: 'mod' + furnUid(f), n: 'LED del ' + (f.label || 'mueble').toLowerCase(), pts: [{x: f.x, y: f.y}], led: 1, mod: f}); });
-  return L;
-}
-var ELK = {apa: 'Apagador', esc: 'Apagador de escalera', con: 'Contacto'};
-function elecXY(P, p){ var e = edgeInfo(P.pts, Math.min(p.wall, P.pts.length - 1)); return {x: e.a.x + e.ux * p.pos + e.nx * 0.012, y: e.a.y + e.uy * p.pos + e.ny * 0.012, e: e}; }
-function elecBlocked(P, wall, t, h){
-  if (P.ops.some(function(o){ return o.wall === wall && Math.abs(t - o.pos) < o.w / 2 + 0.08 && h > o.sill - 0.05 && h < o.sill + o.h + 0.05; })) return true;
-  var e = edgeInfo(P.pts, wall);
-  return (P.furn || []).some(function(f){ if (f.k !== 'mod' || f.wall !== wall) return false; var tc = (f.x - e.a.x) * e.ux + (f.y - e.a.y) * e.uy; return Math.abs(t - tc) < f.w / 2 + 0.05 && h < (f.h || 2.4); });
-}
-/* apagadores junto a cada puerta (del lado con muro libre), contactos cada ~3 m a 30 cm y los que piden los muebles */
-function elecSuggest(P){
-  var C = lightCircuits(P), out = [], n = P.pts.length;
-  var doors = P.ops.filter(function(o){ return o.type === 'puerta' && !o.vano; }).sort(function(a, b){ return b.w - a.w; });
-  if (!doors.length) doors = P.ops.filter(function(o){ return o.type === 'puerta'; });
-  function side(o, h){ var e = edgeInfo(P.pts, o.wall), a = o.pos - o.w / 2 - 0.15, b = o.pos + o.w / 2 + 0.15;
-    var okA = a > 0.12 && !elecBlocked(P, o.wall, a, h), okB = b < e.len - 0.12 && !elecBlocked(P, o.wall, b, h);
-    if (okA && okB) return e.len - b > a ? b : a; if (okB) return b; if (okA) return a; return Math.max(0.12, Math.min(e.len - 0.12, b)); }
-  if (C.length){
-    var d0 = doors[0] || {wall: 0, pos: 0.3, w: 0}, t0 = side(d0, 1.2), dir = t0 > d0.pos ? 1 : -1;
-    for (var k = 0; k * 3 < C.length; k++) out.push({k: 'apa', wall: d0.wall, pos: Math.round((t0 + dir * k * 0.12) * 100) / 100, h: 1.2, circ: C.slice(k * 3, k * 3 + 3).map(function(c){ return c.id; })});
-    doors.slice(1).forEach(function(o){ out.push({k: 'esc', wall: o.wall, pos: Math.round(side(o, 1.2) * 100) / 100, h: 1.2, circ: [C[0].id]}); });
-  }
-  for (var i = 0; i < n; i++){
-    var e = edgeInfo(P.pts, i); if (e.len < 1.0) continue;
-    var cnt = Math.max(1, Math.round(e.len / 3));
-    for (var j = 0; j < cnt; j++){ var t = e.len * (j + 0.5) / cnt, ok = null;
-      [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9].some(function(dt){ var tt = t + dt; if (tt > 0.25 && tt < e.len - 0.25 && !elecBlocked(P, i, tt, 0.3) && !out.some(function(p){ return p.wall === i && Math.abs(p.pos - tt) < 0.3; })){ ok = tt; return true; } return false; });
-      if (ok != null) out.push({k: 'con', wall: i, pos: Math.round(ok * 100) / 100, h: 0.3}); }
-  }
-  (P.furn || []).forEach(function(f){ if (f.k !== 'mod' || f.exist || f.wall == null || f.wall >= n) return; var e = edgeInfo(P.pts, f.wall), tc = (f.x - e.a.x) * e.ux + (f.y - e.a.y) * e.uy;
-    if (f.mt === 'ent') out.push({k: 'con', wall: f.wall, pos: Math.round(tc * 100) / 100, h: 1.0, nota: 'pantalla'});
-    if (f.mt === 'cocina') for (var tk = tc - f.w / 2 + 0.4; tk < tc + f.w / 2 - 0.2; tk += 1.2) out.push({k: 'con', wall: f.wall, pos: Math.round(tk * 100) / 100, h: 1.1, nota: 'barra de cocina'});
-    if (f.mt === 'bano') out.push({k: 'con', wall: f.wall, pos: Math.round((tc + f.w / 2 + 0.2) * 100) / 100, h: 1.1, nota: 'junto al espejo'}); });
-  return out;
-}
-function elecLabel(P, p){ var E = P.elec || [], same = E.filter(function(q){ return q.k === p.k || (p.k !== 'con' && q.k !== 'con'); }), i = same.indexOf(p); return (p.k === 'con' ? 'C' : 'S') + (i + 1); }
-function circName(P, id){ var c = lightCircuits(P).filter(function(x){ return x.id === id; })[0]; return c ? c.n : id; }
-/* cable: [uso, color, calibre] · tubo según cuántos cables lleva */
-function wire(u, col, cal){ return {u: u, c: col, cal: cal}; }
-function tubeFor(H){ var u = H.reduce(function(a, w){ return a + (w.cal <= 12 ? 1.3 : w.cal >= 18 ? 0.5 : 1); }, 0); return u <= 5 ? '1/2"' : u <= 9 ? '3/4"' : '1"'; }
-function mDist(a, b){ return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); } // la tubería corre derecha (a escuadra)
-function chainLen(start, pts){ var rest = pts.slice(), cur = start, L = 0; while (rest.length){ var bi = 0, bd = 1e9; rest.forEach(function(p, i){ var d = mDist(cur, p); if (d < bd){ bd = d; bi = i; } }); L += bd; cur = rest.splice(bi, 1)[0]; } return L; }
-function perimS(P, wall, pos){ var s = 0; for (var i = 0; i < wall; i++) s += edgeInfo(P.pts, i).len; return s + pos; }
-function elecRuns(P){
-  var E = P.elec || [], C = lightCircuits(P), R = [], H = P.H, per = perim(P.pts);
-  if (!E.length) return {runs: R};
-  var sw = E.filter(function(p){ return p.k === 'apa'; }), es = E.filter(function(p){ return p.k === 'esc'; }), con = E.filter(function(p){ return p.k === 'con'; });
-  var main = sw[0] || es[0] || con[0], pm = elecXY(P, main), reg = {x: pm.x + pm.e.nx * 0.35, y: pm.y + pm.e.ny * 0.35};
-  function push(o){ o.tubo = tubeFor(o.hilos); o.largo = Math.round(o.largo * 10) / 10; R.push(o); }
-  var lightSw = sw.concat(es);
-  if (lightSw.length){
-    push({id: 'A1', circ: 'A', de: 'Centro de carga', a: 'Registro R1 (caja en el plafón, arriba del apagador)', largo: 1.5 + (H - 1.6) + 0.35, hilos: [wire('Fase', 'negro', 14), wire('Neutro', 'blanco', 14), wire('Tierra', 'verde', 14)]});
-    sw.forEach(function(s){ var xy = elecXY(P, s), ret = (s.circ || []).map(function(id, k){ return wire('Retorno ' + circName(P, id), 'rojo', 14); });
-      push({id: 'A' + (R.length + 1), circ: 'A', de: 'Registro R1', a: 'Apagador ' + elecLabel(P, s) + ' (' + (s.circ || []).length + ((s.circ || []).length > 1 ? ' botones' : ' botón') + ')', largo: (H - s.h) + mDist(reg, xy) + 0.3, hilos: [wire('Fase', 'negro', 14)].concat(ret)}); });
-    es.forEach(function(s){ var xy = elecXY(P, s);
-      push({id: 'A' + (R.length + 1), circ: 'A', de: 'Registro R1', a: 'Apagador de escalera ' + elecLabel(P, s), largo: (H - s.h) + mDist(reg, xy) + 0.3, hilos: [wire('Viajero', 'amarillo', 14), wire('Viajero', 'amarillo', 14), wire('Retorno', 'rojo', 14)], nota: 'el otro extremo es el primer botón de ' + elecLabel(P, sw[0] || s) + ' (también de escalera)'}); });
-    C.forEach(function(c){ var used = E.some(function(p){ return p.k !== 'con' && (p.circ || []).indexOf(c.id) >= 0; }); if (!used || !c.pts.length) return;
-      var Lc = chainLen(reg, c.pts) + c.pts.length * 0.15; if (c.mod) Lc += H - (c.mod.h || 2.4);
-      push({id: 'A' + (R.length + 1), circ: 'A', de: 'Registro R1', a: c.n + (c.pts.length > 1 ? ' (' + c.pts.length + ' salidas, de una en una)' : ''), largo: Lc, hilos: [wire('Retorno', 'rojo', 14), wire('Neutro', 'blanco', 14), wire('Tierra', 'verde', 14)], nota: c.led ? 'llega a la fuente LED de 12 V; de la fuente a la tira van 2 cables cal. 18 (rojo + y negro −), sin tubo' : ''}); });
-  }
-  if (con.length){
-    var srt = con.slice().sort(function(a, b){ return perimS(P, a.wall, a.pos) - perimS(P, b.wall, b.pos); }), s0 = perimS(P, main.wall, main.pos), prev = null;
-    srt.forEach(function(c, i){ var s = perimS(P, c.wall, c.pos), d = prev ? Math.min(Math.abs(s - prev.s), per - Math.abs(s - prev.s)) : Math.min(Math.abs(s - s0), per - Math.abs(s - s0)), dh = prev ? Math.abs(c.h - prev.h) : Math.abs(1.6 - c.h);
-      push({id: 'C' + (i + 1), circ: 'C', de: prev ? 'Contacto ' + elecLabel(P, prev.p) : 'Centro de carga', a: 'Contacto ' + elecLabel(P, c) + (c.nota ? ' (' + c.nota + ')' : '') + ' a ' + Math.round(c.h * 100) + ' cm', largo: d + dh + 0.4, hilos: [wire('Fase', 'negro', 12), wire('Neutro', 'blanco', 12), wire('Tierra', 'verde', 12)]});
-      prev = {s: s, h: c.h, p: c}; });
-  }
-  return {runs: R, reg: reg, main: main};
-}
-function elecTotals(P){
-  var RR = elecRuns(P).runs, cab = {}, tub = {};
-  RR.forEach(function(r){ r.hilos.forEach(function(w){ var k = 'Cable THW cal. ' + w.cal + ' ' + w.c; cab[k] = (cab[k] || 0) + r.largo + 0.4; }); tub[r.tubo] = (tub[r.tubo] || 0) + r.largo; });
-  return {cab: cab, tub: tub, runs: RR};
-}
-function elecMaterials(P, row){
-  var E = P.elec || []; if (!E.length) return;
-  var G = 'Instalación eléctrica', sw = E.filter(function(p){ return p.k === 'apa'; }), es = E.filter(function(p){ return p.k === 'esc'; }), con = E.filter(function(p){ return p.k === 'con'; });
-  var bt = {1: 0, 2: 0, 3: 0}; sw.forEach(function(s){ bt[Math.max(1, Math.min(3, (s.circ || []).length || 1))]++; });
-  if (bt[1]) row(G, 'Apagador sencillo con placa', bt[1], 'pzas'); if (bt[2]) row(G, 'Apagador doble con placa', bt[2], 'pzas'); if (bt[3]) row(G, 'Apagador triple con placa', bt[3], 'pzas');
-  if (es.length) row(G, 'Apagador de escalera (3 vías)', es.length + 1, 'pzas', 'uno en cada puerta; el primer botón del apagador principal también es de escalera');
-  if (con.length) row(G, 'Contacto dúplex con tierra y placa', con.length, 'pzas');
-  row(G, 'Chalupa (caja) para apagador o contacto', sw.length + es.length + con.length, 'pzas');
-  var nl = (P.cs && P.cs.spots) ? lampsOf(P).length : 0; row(G, 'Caja octagonal (registro en plafón)', nl + 1, 'pzas', 'una por lámpara y una de registro R1');
-  var T0 = elecTotals(P); Object.keys(T0.cab).sort().forEach(function(k){ row(G, k, Math.ceil(T0.cab[k] * 1.1), 'm', 'según el diagrama eléctrico + 10%'); });
-  Object.keys(T0.tub).forEach(function(k){ row(G, 'Tubo poliducto ' + k, Math.ceil(T0.tub[k] * 1.1), 'm'); });
-  var nLed = lightCircuits(P).filter(function(c){ return c.led; }).length; if (nLed) row(G, 'Fuente (driver) LED 12 V', nLed, 'pzas', 'una por cada tira o grupo de perfiles; de la potencia de los metros de tira');
-  if (sw.length || es.length) row(G, 'Pastilla termomagnética 15 A (alumbrado)', 1, 'pza');
-  if (con.length) row(G, 'Pastilla termomagnética 20 A (contactos)', 1, 'pza');
-  row(G, 'Conectores de resorte, cinta de aislar y guía', 1, 'juego');
-}
+/* el cálculo eléctrico (lightCircuits, elecSuggest, elecRuns, elecTotals, elecMaterials) vive en pure.js: lo usa también el panel */
 /* ---------- en 3D: placas en el muro ---------- */
 function elec3D(grp){
   if (!S.elec || !S.elec.length || stageOf(S) !== 'diseno') return;
@@ -257,70 +159,74 @@ function ceilSVG(P){
   o += '<text x="40" y="' + (F.H - 8) + '" font-size="10" fill="#0f2230">' + (reg ? 'Gruesa: te principal cada 1.22 m · delgada: te secundaria cada 61 cm · colgante cada 1.22 m sobre la te principal' : 'Gruesa: canaleta de carga cada 1.22 m (con colgante cada 1.22 m) · verde: listón cada 61 cm, atravesado') + '</text>';
   return o + '</svg>';
 }
-/* ---------- el plan de obra, paso por paso ---------- */
+/* ---------- el plan de obra, paso por paso: los MISMOS pasos del panel de obras (procesos.js, window.CLCProcesos) ---------- */
+/* La app no escribe pasos propios: orden, nombres, quién, horas y fotos los manda el panel. Debajo de cada sección van los anexos
+   que solo saca la app (diagrama eléctrico, tramos de cable, plafón, frente del mueble, cortes de metal). */
+var OBRA_EQUIPO = [{email: 'oficial', puesto: 'oficial'}, {email: 'ayudante', puesto: 'ayudante'}]; /* cuadrilla de ejemplo: oficial + ayudante */
+var OBRA_GW = {'Demolición': ['demo'], 'Muros nuevos': ['muros'], 'Plafón': ['plafon'], 'Piso': ['piso'], 'Revestimiento': ['muroacab'], 'Columnas y trabes': ['muroacab'],
+  'Pintura': ['muroacab', 'plafon', 'muros'], 'Iluminación': ['ilum', 'spk'], 'Instalación eléctrica': ['elec'], 'Conexión eléctrica': ['elec']};
+function obraTrabajos(P){ /* trabajosDe del panel, sin lo que en "¿Qué trabajos se van a hacer?" quedó en No */
+  var C = window.CLCProcesos; if (!C) return null;
+  var T = C.trabajosDe(P, {}, {}), keys = {}; obraWorks(P).forEach(function(w){ keys[w.k] = w.on; });
+  function vale(ks){ return !ks.length || ks.some(function(k){ return keys[k]; }); } /* sin cambio en el diseño = no es trabajo de esta obra */
+  T.grupos = T.grupos.filter(function(G){ return G.g !== 'Zonas' && vale(OBRA_GW[G.g] || []); });
+  T.muebles = T.muebles.filter(function(m){ return vale(['mod' + furnUid(m.f)]); });
+  return T;
+}
+function obraMd(s){ return esc(String(s == null ? '' : s)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+function obraPasoHTML(p, k){
+  var C = window.CLCProcesos, hrs = C.horasDe(p, p.q), h = '<div class="paso"><p><b>' + k + '. ' + esc(p.t) + '</b><br><small>👷 ' + esc(C.QUIEN[p.p] || p.p || '') +
+    (hrs ? ' · ⏱️ ' + fmt(Math.max(0.5, Math.round(hrs * 2) / 2), 1) + ' h' : '') + (p.s ? ' · ⏳ esperar secado (sigue otro día)' : '') + (p.foto ? ' · 📷 foto: ' + esc(p.foto) : '') + '</small></p>';
+  if (p.que || p.det){
+    if (p.que) h += '<p><b>Qué se hace:</b> ' + obraMd(p.que) + '</p>';
+    if (p.nec) h += '<p><b>Qué necesitas:</b> ' + obraMd(p.nec) + '</p>';
+    if (p.det && p.det.length) h += '<ol>' + p.det.map(function(s){ return '<li>' + obraMd(s) + '</li>'; }).join('') + '</ol>';
+    if (p.rev && p.rev.length) h += '<p><b>Revisa:</b></p><ul class="chk">' + p.rev.map(function(s){ return '<li>☐ ' + obraMd(s) + '</li>'; }).join('') + '</ul>';
+    if (p.mal && p.mal.length) h += '<p><b>Si algo sale mal:</b></p><ul>' + p.mal.map(function(s){ return '<li>' + obraMd(s) + '</li>'; }).join('') + '</ul>';
+  } else if (p.c) h += '<p>' + obraMd(p.c) + '</p>';
+  if (p.a) h += '<p class="note">Mientras tanto el ayudante: ' + esc(p.a) + '</p>';
+  return h + '</div>';
+}
 function obraPlanHTML(P){
-  var W = obraWorks(P).filter(function(w){ return w.on; }), on = {}; W.forEach(function(w){ on[w.k] = 1; });
-  var MT = materials(P), cs = P.cs || {}, H = P.H, q = quantities(P), tasks = [], i;
-  function rowsOf(g, filt){ return MT.filter(function(r){ return r.g === g && (!filt || filt(r)); }); }
-  function mat(rows){ return rows.length ? '<ul class="mat">' + rows.map(function(r){ return '<li><b>' + esc(String(r.q)) + ' ' + esc(r.u) + '</b> · ' + esc(r.c) + (r.n ? ' <small>(' + esc(r.n) + ')</small>' : '') + '</li>'; }).join('') + '</ul>' : ''; }
-  function task(t){ tasks.push(t); }
-  task({n: 'Preparar y trazar', obj: 'Dejar el lugar protegido y marcado antes de cortar o atornillar nada.', tools: 'Cinta métrica, nivel láser o manguera de nivel, hilo de marcar (reventón), lápiz de carpintero, plástico y cartón para proteger.',
-    steps: ['Cubre el piso y lo que se queda en el cuarto con cartón y plástico.', 'Apaga la luz del cuarto desde el centro de carga y pon una nota para que nadie la prenda.', 'Marca con el láser una línea de nivel a 1.00 m del piso en todos los muros: de ahí se miden todas las alturas.',
-      on.plafon ? 'Marca la altura del plafón: ' + (regOn(P) ? fmt(H - regDrop(P)) + ' m (registrable, ' + Math.round(regDrop(P) * 100) + ' cm abajo de la losa)' : cs.type === 'cajillo' ? fmt(H) + ' m el plafón y ' + fmt(H - (cs.drop || 0.2)) + ' m el fondo del cajillo, con ' + Math.round((cs.width || 0.6) * 100) + ' cm de ceja' : fmt(H) + ' m') + '.' : '',
-      on.muros ? 'Marca en el piso los muros nuevos con hilo (las medidas están en el plano). Pasa la marca al techo con plomada o láser.' : '',
-      on.elec ? 'Marca dónde van apagadores (1.20 m) y contactos (30 cm o lo que diga el diagrama).' : '',
-      Object.keys(on).some(function(k){ return /^mod/.test(k); }) ? 'Marca en el muro el ancho y el alto de cada mueble y el centro de cada división.' : ''].filter(Boolean),
-    check: ['Las marcas de nivel cierran en todo el cuarto (no hay diferencia al dar la vuelta).', 'Nada del cliente queda sin proteger.'], days: 0.5});
-  if (on.demo) task({n: 'Demoler muros', obj: 'Quitar los muros marcados en rojo en el plano sin dañar lo demás.', tools: 'Marro, cincel, careta, guantes, cubrebocas, carretilla y costales.', mat: rowsOf('Demolición'),
-    steps: ['Revisa que no pasen tubos o cables por el muro (si hay, desconéctalos y avisa).', 'Quita primero el acabado y luego el muro de arriba hacia abajo.', 'Saca el escombro en costales al final del día.', 'Resana piso, muros y techo donde estaba el muro.'], check: ['No quedaron pedazos colgando del techo.', 'El piso quedó parejo para el acabado nuevo.'], days: 1});
-  if (on.elec){ var ET = elecTotals(P);
-    task({n: 'Instalación eléctrica (tubería, cajas y cables)', obj: 'Dejar cada apagador, contacto y luz con su cable, probado, antes de cerrar muros y plafón.', tools: 'Ranuradora o esmeril con disco de concreto, taladro, guía de acero, pinzas, multímetro, cinta de aislar.', mat: rowsOf('Instalación eléctrica'),
-      steps: ['Coloca la chalupa de cada apagador (S) y contacto (C) en el lugar y altura del diagrama.', 'Pon el registro R1 en el plafón arriba del apagador principal.', 'Mete el tubo poliducto por el plafón y baja por el muro a cada chalupa, como en el diagrama (líneas rojas alumbrado, azules contactos).', 'Pasa los cables tramo por tramo con la guía, con los colores de la tabla: negro fase, blanco neutro, verde tierra, rojo retorno, amarillo viajero.', 'Deja 20 cm de cable de sobra en cada caja.', 'Conecta apagadores, contactos y lámparas. Une con conectores de resorte, nunca solo con cinta.', 'Prende la pastilla y prueba cada botón y cada contacto con el multímetro (127 V entre fase y neutro).'],
-      check: ['Cada botón prende lo que dice el diagrama.', 'Todos los contactos tienen tierra.', 'Ningún tubo lleva más cables de los que dice la tabla.'], days: Math.max(1, (P.elec || []).length / 6), extra: elecSVG(P) + elecRunsTable(P)}); }
-  if (on.muros){ var nm = (P.furn || []).filter(function(f){ return f.k === 'muro' && !f.auto; }), ML = []; nm.forEach(function(f, k){ muroMetal(f, H).forEach(function(r){ r.d = 'Muro ' + (k + 1) + ': ' + r.d; ML.push(r); }); });
-    task({n: 'Muros nuevos de tablaroca', obj: 'Levantar los muros nuevos derechos, a plomo y firmes.', tools: 'Taladro, atornillador, tijera para lámina, nivel, plomada, cúter para tablaroca, escofina.', mat: rowsOf('Muros nuevos'),
-      steps: ['Fija el canal al piso y al techo sobre la marca, con taquete y tornillo cada 60 cm.', 'Mete los postes en el canal cada 61 cm (centro a centro), a plomo. Atornilla con tornillo de lámina por los dos lados.', 'En cada paso: pon doble poste a los lados y un cabezal de canal arriba del paso.', 'Si va a llevar cable, mételo antes de forrar.', 'Forra con hojas de tablaroca acostadas o paradas, juntas cuatrapeadas entre una cara y otra. Tornillo cada 30 cm en orillas y 40 cm en el centro.'],
-      check: ['El muro está a plomo (nivel parado sin luz).', 'No se mueve al empujarlo.', 'Los tornillos quedan apenas hundidos, sin romper el papel.'], days: Math.max(1, nm.reduce(function(a, f){ return a + (f.w || 1) * (f.h || H); }, 0) / 10), extra: '<p class="sub">Lista de cortes</p>' + cutTable(ML)}); }
-  if (on.plafon) task({n: 'Plafón', obj: regOn(P) ? 'Armar la retícula del plafón registrable a nivel y colocar las placas.' : 'Armar la estructura del plafón a nivel y forrarla.', tools: 'Láser, taladro, atornillador, tijera para lámina, cúter, escalera o andamio.', mat: rowsOf('Plafón'),
-    steps: regOn(P) ? ['Atornilla el ángulo perimetral en todos los muros sobre la marca de nivel.', 'Pon colgantes de alambre cal. 12 en la losa con taquete cada 1.22 m, en línea con las tes principales.', 'Cuelga las tes principales cada 1.22 m (líneas gruesas del dibujo) y nivélalas con los colgantes.', 'Engancha las tes secundarias cada 61 cm.', 'Revisa que cada cuadro mida igual en diagonal (que esté a escuadra).', 'Pon primero las lámparas (paneles de 61 × 61) y al final las placas.']
-      : ['Atornilla el ángulo perimetral sobre la marca de nivel.', 'Pon colgantes cada 1.22 m en la losa.', 'Cuelga la canaleta de carga cada 1.22 m (líneas gruesas del dibujo) y nivélala.', 'Atraviesa el listón cada 61 cm (líneas verdes) amarrado o atornillado a la canaleta.', cs.type === 'cajillo' ? 'Arma el cajillo: bajada de ' + Math.round((cs.drop || 0.2) * 100) + ' cm y ceja de ' + Math.round((cs.width || 0.6) * 100) + ' cm; deja el hueco para la tira LED.' : '', 'Haz los huecos de lámparas y bocinas antes de forrar, según el plano.', 'Forra con tablaroca, juntas cuatrapeadas, tornillo cada 30 cm.'].filter(Boolean),
-    check: ['El plafón está a nivel en todo el cuarto (láser).', 'No se mueve al empujarlo.', 'Los huecos de lámparas quedaron donde dice el plano.'], days: Math.max(1, q.area / 12), extra: ceilSVG(P)});
-  (P.furn || []).forEach(function(f){ if (f.k !== 'mod' || f.exist || !on['mod' + furnUid(f)]) return; var TB = f.q && f.q.mat === 'tablaroca', nm2 = (f.label || 'Mueble') + ' ' + fmt0(f.w) + ' × ' + fmt0(f.h) + ' m', AC = TB ? modAcab(f) : null;
-    if (!TB){ task({n: f.label || 'Mueble a la medida', obj: 'Este mueble lo fabrica el proveedor externo. CLC solo deja el muro listo y lo recibe.', tools: '-', mat: MT.filter(function(r){ return r.c.indexOf(nm2) === 0; }), steps: ['Deja el muro a plomo y pintado detrás del mueble.', 'Recibe el mueble y revisa medidas contra el plano.'], check: ['Mide lo mismo que el plano.'], days: 0.5, extra: modElevSVG(f)}); return; }
-    task({n: (f.label || 'Mueble') + ' de tablaroca', obj: 'Armar el mueble con su estructura metálica, firme y a plomo, con los huecos exactos del dibujo.', tools: 'Taladro, atornillador, tijera para lámina, nivel, escuadra, cúter, cinta métrica.', mat: MT.filter(function(r){ return r.c.indexOf(nm2) === 0; }),
-      steps: ['Marca en el muro y en el piso el centro de cada división (dibujo: el número verde es el hueco libre en cm).', 'Arma cada división como un marco: dos postes parados (frente y atrás) y canal arriba y abajo; pon un travesaño cada 60 cm para atornillar las repisas.', 'Fija las divisiones al piso, al muro y arriba a la tapa. La separación máxima entre divisiones es ' + Math.round(modSpan(f) * 100) + ' cm: no la pases porque las repisas se pandean.',
-        f.q.plAb ? 'Plancha corrida de abajo a 35 cm del piso: marco de lado a lado atornillado a cada división (no lleva patas: la cargan las divisiones y la plancha de arriba).' : '', f.q.plAr ? 'Plancha corrida de arriba (maletero): marco de lado a lado atornillado a cada división.' : '',
-        'Arma cada repisa como un marco con travesaños cada 40 cm y atorníllala a los travesaños de las divisiones.', f.q.led ? 'Antes de forrar, deja el canal o perfil para la tira LED (' + (f.q.ledPos || []).map(function(k){ return MODLEDN[k] || k; }).join(', ') + ') y pasa el cable a la fuente.' : '', modCjl(f, P.H) ? 'Cajillo: del techo a la tapa del mueble (' + Math.round(modCjl(f, P.H).h * 100) + ' cm), con canal y poste, saliendo 10 cm al frente' + (f.q.led && (f.q.ledPos || []).indexOf('cajillo') >= 0 ? '; la tira LED va escondida en esa ceja y alumbra el frente del mueble.' : '.') : '',
-        'Forra todo con tablaroca y pon esquinero en todas las aristas.', AC && AC.acab !== 'pintura' ? 'Recubre con ' + esc((libGet(AC.id) || {n: ''}).n) + ' (pegado o atornillado según el fabricante).' : 'Juntas y pasta: ' + nivelOf(AC && AC.nivel).slice(1, 3).join(': ') + '.',
-        AC && AC.fondo ? 'Al fondo: ' + esc(libGet(AC.fondo).n) + ' en el muro de atrás, antes de poner repisas.' : '', (f.mods || []).some(function(m){ return /colgar|largo|zapcolg/.test(m.t); }) ? 'Pon los tubos de colgar a la altura del dibujo, con soportes atornillados a las divisiones.' : ''].filter(Boolean),
-      check: ['Cada división está a plomo.', 'Las repisas no se mueven al cargarlas.', 'Los huecos miden lo que dice el dibujo (±5 mm).'], days: Math.max(1, f.w * f.h / 3), extra: modElevSVG(f) + '<p class="sub">Lista de cortes del armazón</p>' + cutTable(modMetal(f))}); });
-  var acab = rowsOf('Revestimiento').concat(rowsOf('Columnas y trabes'));
-  if (on.muroacab && acab.length) task({n: 'Recubrimientos de muros', obj: 'Colocar placa PVC, lambrín o panel derecho y sin juntas abiertas.', tools: 'Nivel, cúter o sierra fina, pistola de silicón, adhesivo de montaje, tornillos.', mat: acab,
-    steps: ['Revisa que el muro esté seco, firme y a plomo; si no, corrígelo antes.', 'Empieza desde una esquina con la primera pieza a plomo (nivel).', 'Pega o atornilla según el material; deja 3 mm de dilatación en las orillas.', 'Corta los huecos de apagadores y contactos antes de colocar cada pieza.', 'Remata esquinas y orillas con su perfil.'], check: ['Todas las piezas a plomo.', 'Sin juntas abiertas.'], days: Math.max(1, acab.reduce(function(a, r){ return a + (r.u === 'm²' ? +r.q : r.u === 'hojas' ? r.q * 2.98 : 0); }, 0) / 10)});
-  var nivs = (P.furn || []).filter(function(f){ return f.k === 'muro' && !f.auto; }).map(function(f){ return nivelOf(f.nivel); });
-  if (on.muros || on.plafon) task({n: 'Juntas y nivel de acabado de la tablaroca', obj: 'Dejar la tablaroca lista para pintar, según el nivel pedido' + (nivs.length ? ' (' + nivs.map(function(n){ return n[1].toLowerCase(); }).filter(function(v, i, a){ return a.indexOf(v) === i; }).join(', ') + ')' : '') + '.', tools: 'Espátulas de 10, 20 y 30 cm, charola, lija 120, lámpara para revisar.',
-    steps: NIVELES.slice(1).map(function(n){ return n[1] + ': ' + n[2]; }).concat(['Deja secar cada mano antes de la siguiente (lo que diga la pasta).']), check: ['Con la lámpara de lado no se ven juntas ni tornillos.'], days: Math.max(1, q.area / 15)});
-  var pin = rowsOf('Pintura'); if (pin.length && (on.muroacab || on.plafon || on.muros)) task({n: 'Pintura', obj: 'Pintar parejo, sin manchas ni marcas de rodillo.', tools: 'Rodillo, brocha, charola, cinta de enmascarar, escalera.', mat: pin,
-    steps: ['Enmascara marcos, apagadores y lo que no se pinta.', 'Una mano de sellador.', 'Dos manos de pintura en el color del plano, cruzando el rodillo.', 'Quita la cinta antes de que seque por completo.'], check: ['Color parejo con luz natural y artificial.'], days: Math.max(1, (pin[0] ? +String(pin[0].n).split(' ')[0] || 30 : 30) / 40)});
-  if (on.piso) task({n: 'Piso', obj: 'Colocar el piso a nivel y con juntas parejas.', tools: 'Nivel, cortadora, llana dentada, crucetas, mazo de goma.', mat: rowsOf('Piso'),
-    steps: ['Revisa que el firme esté limpio y a nivel.', 'Empieza desde el centro del cuarto con hilo a escuadra.', 'Coloca con crucetas para que las juntas queden iguales.', 'Remata con rodapié o zoclo.'], check: ['No hay piezas huecas (golpea suave).', 'Juntas derechas.'], days: Math.max(1, q.area / 12)});
-  if (on.ilum){ var ilu = rowsOf('Iluminación'); task({n: 'Luces y LED', obj: 'Dejar todas las luces puestas, conectadas y probadas.', tools: 'Pinzas, multímetro, cautín si se sueldan tiras.', mat: ilu,
-    steps: ['Coloca cada lámpara en su hueco del plafón y conéctala (retorno, neutro y tierra).', 'Pega la tira LED limpia de polvo; pon la fuente de 12 V en un lugar ventilado y registrable.', 'Respeta + y − de la tira. No pases de 5 m de tira por cada conexión a la fuente.', 'Prueba cada botón del apagador.'], check: ['Todas las luces prenden con su botón.', 'La tira no parpadea ni cambia de color al final.'], days: 1}); }
-  if (on.spk) task({n: 'Bocinas', obj: 'Dejar las bocinas empotradas y probadas.', tools: 'Sierra de copa, pinzas.', mat: MT.filter(function(r){ return /Bocina/.test(r.c); }), steps: ['Haz el hueco de cada bocina donde marca el plano.', 'Pasa cable de bocina desde el amplificador.', 'Prueba el sonido en cada una.'], check: ['Todas suenan sin ruido.'], days: 0.5});
-  task({n: 'Limpieza y entrega', obj: 'Entregar el cuarto limpio y revisado con el cliente.', tools: 'Escoba, aspiradora, trapo, bolsas.', steps: ['Saca todo el escombro y el material sobrante.', 'Limpia polvo de muros, piso, plafón y muebles.', 'Recorre el cuarto con el cliente y con este plan: revisa punto por punto.', 'Toma fotos de cómo quedó.'], check: ['El cliente revisó y quedó conforme.'], days: 0.5});
-  var ext = rowsOf('Proveedor externo');
-  var h = '<h3 id="plan-obra">Plan de obra para el colaborador</h3><p class="note">Hecho por CLC Studio con el escaneo y el diseño de ' + esc(P.name) + '. Sigue las tareas en orden. Cada una dice qué material lleva, con qué herramienta y cómo revisar que quedó bien. Si algo no coincide con lo que ves en obra, para y avisa a CLC.</p>';
-  h += '<div class="obra-sum"><b>Trabajos incluidos:</b> ' + (W.length ? esc(W.map(function(w){ return w.n; }).join(' · ')) : 'ninguno marcado') + '<br><b>Tiempo aproximado:</b> ' + Math.ceil(tasks.reduce(function(a, t){ return a + (t.days || 0); }, 0)) + ' jornadas con 2 personas<br><b>Seguridad:</b> luz apagada al trabajar con cables, lentes y guantes al cortar, escalera firme.</div>';
+  var C = window.CLCProcesos, W = obraWorks(P).filter(function(w){ return w.on; });
+  if (!C) return '<h3 id="plan-obra">Plan de obra para el colaborador</h3><p class="note">No se cargaron los procesos de obra.</p>';
+  var MT = materials(P), H = P.H, T = obraTrabajos(P), secs = C.seccionesDe(T), plan = C.agregarAlPlan([], T, OBRA_EQUIPO);
+  var dias = plan.reduce(function(a, x){ return Math.max(a, x.d || 0); }, 0);
+  function mat(rows){ return rows && rows.length ? '<ul class="mat">' + rows.map(function(r){ return '<li><b>' + esc(String(r.q)) + ' ' + esc(r.u) + '</b> · ' + esc(r.c) + (r.n ? ' <small>(' + esc(r.n) + ')</small>' : '') + '</li>'; }).join('') + '</ul>' : ''; }
+  function anexo(S){ /* lo que solo saca la app, debajo de su sección */
+    if (S.tipo === 'mueble'){ var f = S.m.f, f0 = (P.furn || []).filter(function(x){ return x.k === 'mod' && furnUid(x) === furnUid(f); })[0] || f, TB = f0.q && f0.q.mat === 'tablaroca';
+      return modElevSVG(f0) + (TB ? '<p class="sub">Lista de cortes del armazón</p>' + cutTable(modMetal(f0)) : ''); }
+    if (S.tipo !== 'grupo') return '';
+    if (S.nombre === 'Instalación eléctrica') return elecSVG(P) + elecRunsTable(P);
+    if (S.nombre === 'Plafón') return ceilSVG(P);
+    if (S.nombre === 'Muros nuevos'){ var ML = []; (P.furn || []).filter(function(f){ return f.k === 'muro' && !f.auto && !f.demo; }).forEach(function(f, k){ muroMetal(f, H).forEach(function(r){ r.d = 'Muro ' + (k + 1) + ': ' + r.d; ML.push(r); }); });
+      return ML.length ? '<p class="sub">Lista de cortes</p>' + cutTable(ML) : ''; }
+    return '';
+  }
+  function matDe(S){
+    if (S.tipo === 'grupo') return S.G.filas;
+    if (S.tipo === 'mueble'){ var f = S.m.f, nm = (f.label || 'Mueble') + ' ' + fmt0(f.w) + ' × ' + fmt0(f.h) + ' m'; return MT.filter(function(r){ return r.c.indexOf(nm) === 0; }); }
+    return [];
+  }
+  var h = '<h3 id="plan-obra">Plan de obra para el colaborador</h3><p class="note">Hecho por CLC Studio con el escaneo y el diseño de ' + esc(P.name) + '. Son los mismos pasos del panel de obras de CLC. Síguelos en orden. Cada paso dice quién lo hace, cuánto tarda y qué foto subir. Si algo no coincide con lo que ves en obra, para y avisa a CLC.</p>';
+  h += '<div class="obra-sum"><b>Trabajos incluidos:</b> ' + (W.length ? esc(W.map(function(w){ return w.n; }).join(' · ')) : 'ninguno marcado') + '<br><b>Tiempo aproximado:</b> ' + dias + ' día(s) con una cuadrilla (oficial y ayudante). Es una estimación con los rendimientos de hoy: se corrige con los cierres de obra del panel.<br><b>Seguridad:</b> luz apagada al trabajar con cables, lentes y guantes al cortar, escalera firme.</div>';
   var OS = obraSays(P), OP = obraPend(P);
   if (OS.length) h += '<div class="obra-sum"><b>Datos de la visita:</b><ul>' + OS.map(function(s){ return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>';
   if (OP.length) h += '<div class="obra-sum"><b>Pendiente de confirmar en visita (revísalo al llegar, antes de taladrar):</b><ul>' + OP.map(function(s){ return '<li>☐ ' + esc(s) + '</li>'; }).join('') + '</ul></div>';
-  tasks.forEach(function(t, k){
-    h += '<div class="task"><h4>Tarea ' + (k + 1) + ' · ' + esc(t.n) + '</h4><p><b>Objetivo:</b> ' + esc(t.obj) + '</p>';
-    if (t.mat && t.mat.length) h += '<p><b>Material:</b></p>' + mat(t.mat);
-    h += '<p><b>Herramienta:</b> ' + esc(t.tools) + '</p><p><b>Pasos:</b></p><ol>' + t.steps.map(function(s){ return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>';
-    if (t.extra) h += t.extra;
-    h += '<p><b>Revisa al terminar:</b></p><ul class="chk">' + t.check.map(function(s){ return '<li>☐ ' + esc(s) + '</li>'; }).join('') + '</ul><p class="note">Tiempo aproximado: ' + fmt(Math.max(0.5, Math.round((t.days || 0.5) * 2) / 2), 1) + ' jornada(s)</p></div>'; });
+  var PL = C.PLANTILLAS.otro, n = 0;
+  function seccion(nombre, resumen, pasos, rows, extra){
+    n++; var x = '<div class="task"><h4>' + n + ' · ' + esc(nombre) + '</h4>' + (resumen ? '<p class="note">' + esc(resumen) + '</p>' : '');
+    if (rows && rows.length) x += '<p><b>Material:</b></p>' + mat(rows);
+    x += pasos.map(function(p, k){ return obraPasoHTML(p, k + 1); }).join('');
+    return x + (extra || '') + '</div>';
+  }
+  h += seccion('Llegada', '', [PL[0]]);
+  secs.forEach(function(S){ h += seccion(S.nombre, S.resumen, S.pasos, matDe(S), anexo(S)); });
+  h += seccion('Entrega', '', [PL[PL.length - 1]]);
+  var ext = MT.filter(function(r){ return r.g === 'Proveedor externo'; });
   if (ext.length) h += '<h4>Lo que hace el proveedor externo (aparte)</h4>' + mat(ext);
+  if (plan.length) h += '<h4>Plan por días (cuadrilla de oficial y ayudante)</h4><table class="cut"><thead><tr><th>Día</th><th>Quién</th><th>Tarea</th></tr></thead><tbody>' +
+    plan.map(function(x){ return '<tr><td>' + x.d + '</td><td>' + esc(C.QUIEN[x.p] || x.p) + '</td><td>' + esc(x.t) + '</td></tr>'; }).join('') + '</tbody></table>';
   return h;
 }
 function elecRunsTable(P){

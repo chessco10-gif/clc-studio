@@ -182,21 +182,57 @@ function alignAndMerge(Jo, Jn){
     applyAlign(Mn.pos, R);
     Jn = Object.assign({}, Jn, {pos: u8b64(new Uint8Array(Mn.pos.buffer)), frames: (Jn.frames || []).map(function(f){ return Object.assign({}, f, {t: alignFrameT(f.t, R)}); })});
   }
-  var J = mergeMesh(Jo, Jn); J.align = R; return J;
+  /* se confía en el acomodo si el iPhone se ubicó con el mapa del cuarto o si los muros empalmaron; si no, no se borra nada de lo viejo */
+  var trust = !!Jn.relocalized || !!(R && (R.identity || R.fit >= 0.3));
+  var J = mergeMesh(Jo, Jn, {trust: trust}); J.align = R; J.trust = trust; return J;
 }
-function mergeMesh(Jo, Jn){
+/* Une la malla vieja con la nueva SIN perder lo que ya estaba:
+   una cara vieja solo se cambia por la nueva si el escaneo nuevo tiene ESA MISMA superficie (a menos de ~5 cm y con la misma orientación).
+   Antes se borraba todo lo viejo a 16–24 cm de cualquier punto nuevo: un muro visto de lejos se comía los muebles y detalles pegados a él. */
+function meshVertNormals(p, ix){
+  var N = new Float32Array(p.length), f;
+  for (f = 0; f < ix.length; f += 3){ var a = ix[f] * 3, b = ix[f + 1] * 3, c = ix[f + 2] * 3;
+    var ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    [a, b, c].forEach(function(k){ N[k] += nx; N[k + 1] += ny; N[k + 2] += nz; }); }
+  return N;
+}
+function mergeMesh(Jo, Jn, opt){
   var po = new Float32Array(b64ToBuf(Jo.pos)), io = new Uint32Array(b64ToBuf(Jo.idx)), co = new Uint8Array(b64ToBuf(Jo.cls));
-  var pn = new Float32Array(b64ToBuf(Jn.pos)), inn = new Uint32Array(b64ToBuf(Jn.idx)), cn = new Uint8Array(b64ToBuf(Jn.cls)), G = 0.08, occ = {}, i, f;
-  for (i = 0; i < pn.length; i += 3){ var vx = Math.floor(pn[i] / G), vy = Math.floor(pn[i + 1] / G), vz = Math.floor(pn[i + 2] / G); for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) for (var dz = -1; dz <= 1; dz++) occ[(vx + dx) + '_' + (vy + dy) + '_' + (vz + dz)] = 1; }
-  var keep = [];
-  for (f = 0; f < co.length; f++){ var a = io[3 * f] * 3, b = io[3 * f + 1] * 3, c = io[3 * f + 2] * 3, x = (po[a] + po[b] + po[c]) / 3, y = (po[a + 1] + po[b + 1] + po[c + 1]) / 3, z = (po[a + 2] + po[b + 2] + po[c + 2]) / 3;
-    if (!occ[Math.floor(x / G) + '_' + Math.floor(y / G) + '_' + Math.floor(z / G)]) keep.push(f); } // lo viejo que el escaneo nuevo no volvió a ver
+  var pn = new Float32Array(b64ToBuf(Jn.pos)), inn = new Uint32Array(b64ToBuf(Jn.idx)), cn = new Uint8Array(b64ToBuf(Jn.cls)), G = 0.05, i, f;
+  var trust = !opt || opt.trust !== false, keep = [];
+  function K(x, y, z){ return ((Math.floor(x / G) + 4096) * 8192 + (Math.floor(y / G) + 4096)) * 8192 + (Math.floor(z / G) + 4096); }
+  if (trust){
+    /* orientación de la superficie nueva en cada celda de 5 cm (suma de normales: el signo no importa) */
+    var NN = meshVertNormals(pn, inn), cell = new Map();
+    for (i = 0; i < pn.length; i += 3){ var nx = NN[i], ny = NN[i + 1], nz = NN[i + 2], l = Math.hypot(nx, ny, nz); if (l < 1e-9) continue; nx /= l; ny /= l; nz /= l;
+      var k = K(pn[i], pn[i + 1], pn[i + 2]), e = cell.get(k); if (!e){ e = []; cell.set(k, e); } if (e.length < 6) e.push(nx, ny, nz); }
+    for (f = 0; f < co.length; f++){
+      var a = io[3 * f] * 3, b = io[3 * f + 1] * 3, c = io[3 * f + 2] * 3, x = (po[a] + po[b] + po[c]) / 3, y = (po[a + 1] + po[b + 1] + po[c + 1]) / 3, z = (po[a + 2] + po[b + 2] + po[c + 2]) / 3;
+      var ux = po[b] - po[a], uy = po[b + 1] - po[a + 1], uz = po[b + 2] - po[a + 2], vx = po[c] - po[a], vy = po[c + 1] - po[a + 1], vz = po[c + 2] - po[a + 2];
+      var fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx, fl = Math.hypot(fx, fy, fz), same = false;
+      if (fl > 1e-12){ fx /= fl; fy /= fl; fz /= fl;
+        for (var dx = -1; dx <= 1 && !same; dx++) for (var dy = -1; dy <= 1 && !same; dy++) for (var dz = -1; dz <= 1 && !same; dz++){
+          var L = cell.get(K(x + dx * G, y + dy * G, z + dz * G)); if (!L) continue;
+          for (var j = 0; j < L.length; j += 3) if (Math.abs(L[j] * fx + L[j + 1] * fy + L[j + 2] * fz) > 0.8){ same = true; break; } } }
+      if (!same) keep.push(f); /* lo viejo que el escaneo nuevo no volvió a capturar se queda */
+    }
+  } else for (f = 0; f < co.length; f++) keep.push(f);
   var nvO = po.length / 3, P = new Float32Array(po.length + pn.length), I = new Uint32Array(keep.length * 3 + inn.length), C = new Uint8Array(keep.length + cn.length);
   P.set(po); P.set(pn, po.length);
   keep.forEach(function(f0, j){ I[3 * j] = io[3 * f0]; I[3 * j + 1] = io[3 * f0 + 1]; I[3 * j + 2] = io[3 * f0 + 2]; C[j] = co[f0]; });
   for (i = 0; i < inn.length; i++) I[keep.length * 3 + i] = inn[i] + nvO;
   C.set(cn, keep.length);
-  return {format: 'clcmesh', version: 2, scanId: Jn.scanId, pos: u8b64(new Uint8Array(P.buffer)), idx: u8b64(new Uint8Array(I.buffer)), cls: u8b64(C), frames: (Jo.frames || []).concat(Jn.frames || []).slice(-100)};
+  return {format: 'clcmesh', version: 2, scanId: Jn.scanId, pos: u8b64(new Uint8Array(P.buffer)), idx: u8b64(new Uint8Array(I.buffer)), cls: u8b64(C), frames: mergeFrames(Jo.frames || [], Jn.frames || []), kept: keep.length, oldFaces: co.length};
+}
+/* Fotos: se quedan todas las nuevas y las viejas que no repiten una nueva (misma posición y hacia el mismo lado).
+   Así las zonas que no volviste a escanear no se quedan sin textura. Tope 150 (la textura igual se ajusta a la memoria). */
+function mergeFrames(A, B){
+  function pose(f){ var t = f.t || []; return {x: t[12] || 0, y: t[13] || 0, z: t[14] || 0, dx: -(t[8] || 0), dy: -(t[9] || 0), dz: -(t[10] || 0)}; }
+  var PB = B.map(pose), old = A.filter(function(f){ var p = pose(f); return !PB.some(function(q){ return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 0.3 && p.dx * q.dx + p.dy * q.dy + p.dz * q.dz > 0.93; }); });
+  var MAX = 150, room = Math.max(0, MAX - B.length);
+  if (old.length > room){ var st = old.length / room, pick = []; for (var i = 0; i < room; i++) pick.push(old[Math.floor(i * st)]); old = pick; }
+  return old.concat(B.slice(-MAX));
 }
 
 /* ================= ACABADOS POR SUPERFICIE: toca un muro → elige acabado CLC → elige color ================= */

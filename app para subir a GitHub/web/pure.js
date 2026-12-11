@@ -1876,3 +1876,103 @@ function alignFrameT(t, R){ // t: matriz 4×4 por columnas (cámara → mundo)
     o[col * 4] = c * x + s * z + R.tx * w; o[col * 4 + 1] = y + R.ty * w; o[col * 4 + 2] = -s * x + c * z + R.tz * w; }
   return o;
 }
+/* ================= Instalación eléctrica (antes en obra.js; aquí para que el panel de obras también la tenga en materials) ================= */
+/* ---------- lo que se prende con apagador (circuitos de alumbrado) ---------- */
+function lightCircuits(P){
+  var cs = P.cs || {}, L = [];
+  if (cs.spots){ var lp = lampsOf(P); if (lp.length) L.push({id: 'lamp', n: regOn(P) ? 'Paneles LED del plafón' : 'Lámparas empotrables', pts: lp, led: 0}); }
+  if (cs.type === 'cajillo' && cs.led){ var bz = offsetPoly(P.pts, Math.max(0.1, (cs.width || 0.6) - 0.08)); L.push({id: 'ledcaj', n: 'Tira LED del cajillo', pts: bz ? [bz[0]] : [], led: 1}); }
+  if (cs.ledLiso) L.push({id: 'ledliso', n: 'Tira LED perimetral', pts: [offsetPoly(P.pts, 0.1) ? offsetPoly(P.pts, 0.1)[0] : P.pts[0]], led: 1});
+  var ps = profSegs(P); if (ps.length) L.push({id: 'prof', n: 'Perfiles LED del plafón', pts: ps.map(function(s){ return s[0]; }), led: 1});
+  var wl = []; (P.wled || []).forEach(function(k, i){ if (k && i < P.pts.length){ var e = edgeInfo(P.pts, i); wl.push({x: e.mx + e.nx * 0.05, y: e.my + e.ny * 0.05}); } }); if (wl.length) L.push({id: 'wled', n: 'Perfiles LED en muros', pts: wl, led: 1});
+  if (cs.stars){ var c0 = findInside(ceilZone(P)); L.push({id: 'stars', n: 'Cielo estrellado', pts: [c0], led: 1}); }
+  (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist && f.q && f.q.led) L.push({id: 'mod' + furnUid(f), n: 'LED del ' + (f.label || 'mueble').toLowerCase(), pts: [{x: f.x, y: f.y}], led: 1, mod: f}); });
+  return L;
+}
+var ELK = {apa: 'Apagador', esc: 'Apagador de escalera', con: 'Contacto'};
+function elecXY(P, p){ var e = edgeInfo(P.pts, Math.min(p.wall, P.pts.length - 1)); return {x: e.a.x + e.ux * p.pos + e.nx * 0.012, y: e.a.y + e.uy * p.pos + e.ny * 0.012, e: e}; }
+function elecBlocked(P, wall, t, h){
+  if (P.ops.some(function(o){ return o.wall === wall && Math.abs(t - o.pos) < o.w / 2 + 0.08 && h > o.sill - 0.05 && h < o.sill + o.h + 0.05; })) return true;
+  var e = edgeInfo(P.pts, wall);
+  return (P.furn || []).some(function(f){ if (f.k !== 'mod' || f.wall !== wall) return false; var tc = (f.x - e.a.x) * e.ux + (f.y - e.a.y) * e.uy; return Math.abs(t - tc) < f.w / 2 + 0.05 && h < (f.h || 2.4); });
+}
+/* apagadores junto a cada puerta (del lado con muro libre), contactos cada ~3 m a 30 cm y los que piden los muebles */
+function elecSuggest(P){
+  var C = lightCircuits(P), out = [], n = P.pts.length;
+  var doors = P.ops.filter(function(o){ return o.type === 'puerta' && !o.vano; }).sort(function(a, b){ return b.w - a.w; });
+  if (!doors.length) doors = P.ops.filter(function(o){ return o.type === 'puerta'; });
+  function side(o, h){ var e = edgeInfo(P.pts, o.wall), a = o.pos - o.w / 2 - 0.15, b = o.pos + o.w / 2 + 0.15;
+    var okA = a > 0.12 && !elecBlocked(P, o.wall, a, h), okB = b < e.len - 0.12 && !elecBlocked(P, o.wall, b, h);
+    if (okA && okB) return e.len - b > a ? b : a; if (okB) return b; if (okA) return a; return Math.max(0.12, Math.min(e.len - 0.12, b)); }
+  if (C.length){
+    var d0 = doors[0] || {wall: 0, pos: 0.3, w: 0}, t0 = side(d0, 1.2), dir = t0 > d0.pos ? 1 : -1;
+    for (var k = 0; k * 3 < C.length; k++) out.push({k: 'apa', wall: d0.wall, pos: Math.round((t0 + dir * k * 0.12) * 100) / 100, h: 1.2, circ: C.slice(k * 3, k * 3 + 3).map(function(c){ return c.id; })});
+    doors.slice(1).forEach(function(o){ out.push({k: 'esc', wall: o.wall, pos: Math.round(side(o, 1.2) * 100) / 100, h: 1.2, circ: [C[0].id]}); });
+  }
+  for (var i = 0; i < n; i++){
+    var e = edgeInfo(P.pts, i); if (e.len < 1.0) continue;
+    var cnt = Math.max(1, Math.round(e.len / 3));
+    for (var j = 0; j < cnt; j++){ var t = e.len * (j + 0.5) / cnt, ok = null;
+      [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9].some(function(dt){ var tt = t + dt; if (tt > 0.25 && tt < e.len - 0.25 && !elecBlocked(P, i, tt, 0.3) && !out.some(function(p){ return p.wall === i && Math.abs(p.pos - tt) < 0.3; })){ ok = tt; return true; } return false; });
+      if (ok != null) out.push({k: 'con', wall: i, pos: Math.round(ok * 100) / 100, h: 0.3}); }
+  }
+  (P.furn || []).forEach(function(f){ if (f.k !== 'mod' || f.exist || f.wall == null || f.wall >= n) return; var e = edgeInfo(P.pts, f.wall), tc = (f.x - e.a.x) * e.ux + (f.y - e.a.y) * e.uy;
+    if (f.mt === 'ent') out.push({k: 'con', wall: f.wall, pos: Math.round(tc * 100) / 100, h: 1.0, nota: 'pantalla'});
+    if (f.mt === 'cocina') for (var tk = tc - f.w / 2 + 0.4; tk < tc + f.w / 2 - 0.2; tk += 1.2) out.push({k: 'con', wall: f.wall, pos: Math.round(tk * 100) / 100, h: 1.1, nota: 'barra de cocina'});
+    if (f.mt === 'bano') out.push({k: 'con', wall: f.wall, pos: Math.round((tc + f.w / 2 + 0.2) * 100) / 100, h: 1.1, nota: 'junto al espejo'}); });
+  return out;
+}
+function elecLabel(P, p){ var E = P.elec || [], same = E.filter(function(q){ return q.k === p.k || (p.k !== 'con' && q.k !== 'con'); }), i = same.indexOf(p); return (p.k === 'con' ? 'C' : 'S') + (i + 1); }
+function circName(P, id){ var c = lightCircuits(P).filter(function(x){ return x.id === id; })[0]; return c ? c.n : id; }
+/* cable: [uso, color, calibre] · tubo según cuántos cables lleva */
+function wire(u, col, cal){ return {u: u, c: col, cal: cal}; }
+function tubeFor(H){ var u = H.reduce(function(a, w){ return a + (w.cal <= 12 ? 1.3 : w.cal >= 18 ? 0.5 : 1); }, 0); return u <= 5 ? '1/2"' : u <= 9 ? '3/4"' : '1"'; }
+function mDist(a, b){ return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); } // la tubería corre derecha (a escuadra)
+function chainLen(start, pts){ var rest = pts.slice(), cur = start, L = 0; while (rest.length){ var bi = 0, bd = 1e9; rest.forEach(function(p, i){ var d = mDist(cur, p); if (d < bd){ bd = d; bi = i; } }); L += bd; cur = rest.splice(bi, 1)[0]; } return L; }
+function perimS(P, wall, pos){ var s = 0; for (var i = 0; i < wall; i++) s += edgeInfo(P.pts, i).len; return s + pos; }
+function elecRuns(P){
+  var E = P.elec || [], C = lightCircuits(P), R = [], H = P.H, per = perim(P.pts);
+  if (!E.length) return {runs: R};
+  var sw = E.filter(function(p){ return p.k === 'apa'; }), es = E.filter(function(p){ return p.k === 'esc'; }), con = E.filter(function(p){ return p.k === 'con'; });
+  var main = sw[0] || es[0] || con[0], pm = elecXY(P, main), reg = {x: pm.x + pm.e.nx * 0.35, y: pm.y + pm.e.ny * 0.35};
+  function push(o){ o.tubo = tubeFor(o.hilos); o.largo = Math.round(o.largo * 10) / 10; R.push(o); }
+  var lightSw = sw.concat(es);
+  if (lightSw.length){
+    push({id: 'A1', circ: 'A', de: 'Centro de carga', a: 'Registro R1 (caja en el plafón, arriba del apagador)', largo: 1.5 + (H - 1.6) + 0.35, hilos: [wire('Fase', 'negro', 14), wire('Neutro', 'blanco', 14), wire('Tierra', 'verde', 14)]});
+    sw.forEach(function(s){ var xy = elecXY(P, s), ret = (s.circ || []).map(function(id, k){ return wire('Retorno ' + circName(P, id), 'rojo', 14); });
+      push({id: 'A' + (R.length + 1), circ: 'A', de: 'Registro R1', a: 'Apagador ' + elecLabel(P, s) + ' (' + (s.circ || []).length + ((s.circ || []).length > 1 ? ' botones' : ' botón') + ')', largo: (H - s.h) + mDist(reg, xy) + 0.3, hilos: [wire('Fase', 'negro', 14)].concat(ret)}); });
+    es.forEach(function(s){ var xy = elecXY(P, s);
+      push({id: 'A' + (R.length + 1), circ: 'A', de: 'Registro R1', a: 'Apagador de escalera ' + elecLabel(P, s), largo: (H - s.h) + mDist(reg, xy) + 0.3, hilos: [wire('Viajero', 'amarillo', 14), wire('Viajero', 'amarillo', 14), wire('Retorno', 'rojo', 14)], nota: 'el otro extremo es el primer botón de ' + elecLabel(P, sw[0] || s) + ' (también de escalera)'}); });
+    C.forEach(function(c){ var used = E.some(function(p){ return p.k !== 'con' && (p.circ || []).indexOf(c.id) >= 0; }); if (!used || !c.pts.length) return;
+      var Lc = chainLen(reg, c.pts) + c.pts.length * 0.15; if (c.mod) Lc += H - (c.mod.h || 2.4);
+      push({id: 'A' + (R.length + 1), circ: 'A', de: 'Registro R1', a: c.n + (c.pts.length > 1 ? ' (' + c.pts.length + ' salidas, de una en una)' : ''), largo: Lc, hilos: [wire('Retorno', 'rojo', 14), wire('Neutro', 'blanco', 14), wire('Tierra', 'verde', 14)], nota: c.led ? 'llega a la fuente LED de 12 V; de la fuente a la tira van 2 cables cal. 18 (rojo + y negro −), sin tubo' : ''}); });
+  }
+  if (con.length){
+    var srt = con.slice().sort(function(a, b){ return perimS(P, a.wall, a.pos) - perimS(P, b.wall, b.pos); }), s0 = perimS(P, main.wall, main.pos), prev = null;
+    srt.forEach(function(c, i){ var s = perimS(P, c.wall, c.pos), d = prev ? Math.min(Math.abs(s - prev.s), per - Math.abs(s - prev.s)) : Math.min(Math.abs(s - s0), per - Math.abs(s - s0)), dh = prev ? Math.abs(c.h - prev.h) : Math.abs(1.6 - c.h);
+      push({id: 'C' + (i + 1), circ: 'C', de: prev ? 'Contacto ' + elecLabel(P, prev.p) : 'Centro de carga', a: 'Contacto ' + elecLabel(P, c) + (c.nota ? ' (' + c.nota + ')' : '') + ' a ' + Math.round(c.h * 100) + ' cm', largo: d + dh + 0.4, hilos: [wire('Fase', 'negro', 12), wire('Neutro', 'blanco', 12), wire('Tierra', 'verde', 12)]});
+      prev = {s: s, h: c.h, p: c}; });
+  }
+  return {runs: R, reg: reg, main: main};
+}
+function elecTotals(P){
+  var RR = elecRuns(P).runs, cab = {}, tub = {};
+  RR.forEach(function(r){ r.hilos.forEach(function(w){ var k = 'Cable THW cal. ' + w.cal + ' ' + w.c; cab[k] = (cab[k] || 0) + r.largo + 0.4; }); tub[r.tubo] = (tub[r.tubo] || 0) + r.largo; });
+  return {cab: cab, tub: tub, runs: RR};
+}
+function elecMaterials(P, row){
+  var E = P.elec || []; if (!E.length) return;
+  var G = 'Instalación eléctrica', sw = E.filter(function(p){ return p.k === 'apa'; }), es = E.filter(function(p){ return p.k === 'esc'; }), con = E.filter(function(p){ return p.k === 'con'; });
+  var bt = {1: 0, 2: 0, 3: 0}; sw.forEach(function(s){ bt[Math.max(1, Math.min(3, (s.circ || []).length || 1))]++; });
+  if (bt[1]) row(G, 'Apagador sencillo con placa', bt[1], 'pzas'); if (bt[2]) row(G, 'Apagador doble con placa', bt[2], 'pzas'); if (bt[3]) row(G, 'Apagador triple con placa', bt[3], 'pzas');
+  if (es.length) row(G, 'Apagador de escalera (3 vías)', es.length + 1, 'pzas', 'uno en cada puerta; el primer botón del apagador principal también es de escalera');
+  if (con.length) row(G, 'Contacto dúplex con tierra y placa', con.length, 'pzas');
+  row(G, 'Chalupa (caja) para apagador o contacto', sw.length + es.length + con.length, 'pzas');
+  var nl = (P.cs && P.cs.spots) ? lampsOf(P).length : 0; row(G, 'Caja octagonal (registro en plafón)', nl + 1, 'pzas', 'una por lámpara y una de registro R1');
+  var T0 = elecTotals(P); Object.keys(T0.cab).sort().forEach(function(k){ row(G, k, Math.ceil(T0.cab[k] * 1.1), 'm', 'según el diagrama eléctrico + 10%'); });
+  Object.keys(T0.tub).forEach(function(k){ row(G, 'Tubo poliducto ' + k, Math.ceil(T0.tub[k] * 1.1), 'm'); });
+  var nLed = lightCircuits(P).filter(function(c){ return c.led; }).length; if (nLed) row(G, 'Fuente (driver) LED 12 V', nLed, 'pzas', 'una por cada tira o grupo de perfiles; de la potencia de los metros de tira');
+  if (sw.length || es.length) row(G, 'Pastilla termomagnética 15 A (alumbrado)', 1, 'pza');
+  if (con.length) row(G, 'Pastilla termomagnética 20 A (contactos)', 1, 'pza');
+  row(G, 'Conectores de resorte, cinta de aislar y guía', 1, 'juego');
+}

@@ -642,14 +642,36 @@ function replanFromMesh(){
   meshGet(id).then(function(J){ if (DB.cur !== id) return; if (!J){ toast('Este cuarto no tiene escaneo guardado'); return; } applyMeshJSON(J, {replan: true}); })
     .catch(function(e){ toast('No se pudo leer el escaneo: ' + String(e && e.message || e).slice(0, 60)); });
 }
+/* Pasa las puertas, ventanas y acabados del levantamiento anterior a la planta nueva (misma posición en el cuarto real).
+   Lo que ya estaba manda; de lo que detectó el escaneo nuevo solo se agrega lo que no se encima. */
+function carryPlan(O, P, toPlan){
+  var m = O.meta, ct = Math.cos(m.th), st = Math.sin(m.th);
+  function toWorld(p){ var u = p.x + m.ox, v = p.y + m.oy; return {x: ct * u - st * v, z: st * u + ct * v}; }
+  function onNew(p, dirOld){ /* muro nuevo más cercano a ese punto y con la misma dirección */
+    var w = toWorld(p), q = toPlan(w.x, w.z), best = null;
+    for (var i = 0; i < P.pts.length; i++){ var e = edgeInfo(P.pts, i), t = (q.x - e.a.x) * e.ux + (q.y - e.a.y) * e.uy, d = Math.abs((q.x - e.a.x) * e.nx + (q.y - e.a.y) * e.ny);
+      if (t < -0.15 || t > e.len + 0.15) continue;
+      if (dirOld){ var w2 = toWorld({x: p.x + dirOld.x, y: p.y + dirOld.y}), q2 = toPlan(w2.x, w2.z), dd = Math.abs((q2.x - q.x) * e.ux + (q2.y - q.y) * e.uy); if (dd < 0.9) continue; }
+      if (!best || d < best.d) best = {i: i, t: Math.max(0, Math.min(e.len, t)), d: d, e: e}; }
+    return best && best.d < 0.4 ? best : null;
+  }
+  var ops = [], walls = P.pts.map(function(){ return null; });
+  O.ops.forEach(function(o){ if (!O.pts[o.wall]) return; var e = edgeInfo(O.pts, o.wall), p = {x: e.a.x + e.ux * o.pos, y: e.a.y + e.uy * o.pos}, b = onNew(p, {x: e.ux, y: e.uy}); if (!b) return;
+    /* la dirección del muro nuevo puede ir al revés: la posición se mide desde su inicio */
+    var n = Object.assign({}, o, {wall: b.i, pos: Math.round(b.t * 1000) / 1000}); ops.push(n); });
+  var nuevas = 0;
+  P.ops.forEach(function(o){ if (!ops.some(function(p){ return p.wall === o.wall && Math.abs(p.pos - o.pos) < (p.w + o.w) / 2; })){ ops.push(o); nuevas++; } });
+  (O.walls || []).forEach(function(mat, i){ if (!mat || !O.pts[i]) return; var e = edgeInfo(O.pts, i), b = onNew({x: e.mx, y: e.my}, {x: e.ux, y: e.uy}); if (b && walls[b.i] == null) walls[b.i] = mat; });
+  return {ops: ops, walls: walls, nuevas: nuevas};
+}
 function applyMeshJSON(J, opt){
   if (typeof J === 'string'){ try { J = JSON.parse(J); } catch (e) { toast('El escaneo no se puede leer'); return; } }
   if (!J || J.format !== 'clcmesh' || !J.pos || !J.idx || !J.cls){ toast('No es un escaneo de malla de CLC'); return; }
-  var repl = !!(opt && opt.replan);
-  var resumed = !repl && !!(T.meshJ && S.hasMesh && ((J.resumed && S.scanId && J.scanId === S.scanId) || (UI.mergeNext && UI.mergeNext === S.scanId))), alignInfo = null;
+  var repl = !!(opt && opt.replan), OLD = T.meshJ || (opt && opt.old) || null;
+  var resumed = !repl && !!(OLD && S.hasMesh && ((J.resumed && S.scanId && J.scanId === S.scanId) || (UI.mergeNext && UI.mergeNext === S.scanId))), alignInfo = null, trust = true;
   UI.mergeNext = null;
-  if (resumed){ try { J = alignAndMerge(T.meshJ, J); alignInfo = J.align; delete J.align; } catch (e) { resumed = false; toast('No se pudo unir: ' + e.message); } }
-  var keepWalls = resumed ? S.walls.slice() : null;
+  if (resumed){ try { J = alignAndMerge(OLD, J); alignInfo = J.align; trust = J.trust; delete J.align; delete J.trust; } catch (e) { resumed = false; toast('No se pudo unir: ' + e.message); } }
+  var keepWalls = resumed ? S.walls.slice() : null, oldPlan = resumed && S.meshMeta ? {pts: S.pts.slice(), ops: S.ops.slice(), walls: S.walls.slice(), meta: S.meshMeta} : null;
   var pos = new Float32Array(b64ToBuf(J.pos)), idx = new Uint32Array(b64ToBuf(J.idx)), cls = new Uint8Array(b64ToBuf(J.cls));
   var info = meshInfo(pos, idx, cls); if (!info.fp){ toast('No se pudo sacar la forma del cuarto de la malla'); return; }
   var m = info.fp.meta, c = Math.cos(-m.th), s = Math.sin(-m.th);
@@ -674,6 +696,8 @@ function applyMeshJSON(J, opt){
     return q.k === 'trabe' && da < 0.15 && off < 0.2;
   }); });
   PART.ops.forEach(function(o){ if (!P.ops.some(function(p){ return p.wall === o.wall && Math.abs(p.pos - o.pos) < (p.w + o.w) / 2; })){ P.ops.push(o); notes.ops++; } }); clampOps(P);
+  /* al seguir escaneando, lo que ya estaba revisado (puertas, ventanas y acabados de cada muro) se queda */
+  if (oldPlan){ var CP = carryPlan(oldPlan, P, toPlan); P.ops = CP.ops; clampOps(P); keepWalls = CP.walls; notes.ops = CP.nuevas; }
   // lo que cae donde abre una puerta (la hoja abierta) no es columna ni trabe
   STR = STR.filter(function(q){ return !P.ops.some(function(o){ if (o.type !== 'puerta' || o.vano) return false; var e = edgeInfo(P.pts, o.wall), dx = q.x - e.a.x, dy = q.y - e.a.y, t = dx * e.ux + dy * e.uy - o.pos, nn = Math.abs(-dx * e.uy + dy * e.ux);
     return Math.abs(t) <= o.w / 2 + 0.1 && nn <= o.w + 0.1; }); });
@@ -690,7 +714,7 @@ function applyMeshJSON(J, opt){
   setTab('diseno'); var nc = STR.filter(function(q){ return q.k === 'columna'; }).length, nt = STR.filter(function(q){ return q.k === 'trabe'; }).length, nm = STR.filter(function(q){ return q.k === 'muro'; }).length, nj = STR.filter(function(q){ return q.k === 'ceja'; }).length, ncl = CL.length;
   if (resumed) S.scans = (S.scans || 1) + 1; else if (!repl) S.scans = 1;
   function pl(n, a, b){ return n ? ', ' + n + ' ' + (n > 1 ? b : a) : ''; }
-  toast((repl ? 'Planta rehecha: ' : resumed ? 'Escaneo ' + S.scans + ' unido al anterior' + (alignInfo && !alignInfo.identity ? ' (acomodado solo)' : '') + ': ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + pl(nm, 'muro divisorio', 'muros divisorios') + pl(nj, 'ceja', 'cejas') + pl(ncl, 'clóset o repisa fija', 'clósets o repisas fijas') + pl(nc, 'columna', 'columnas') + pl(nt, 'trabe', 'trabes')); if (!resumed && !repl) openNameSheet(true);
+  toast((repl ? 'Planta rehecha: ' : resumed ? 'Escaneo ' + S.scans + ' unido al anterior' + (alignInfo && !alignInfo.identity ? ' (acomodado solo)' : '') + ': ' : 'Malla cargada: ') + P.pts.length + ' esquinas, ' + notes.ops + ' vanos' + pl(nm, 'muro divisorio', 'muros divisorios') + pl(nj, 'ceja', 'cejas') + pl(ncl, 'clóset o repisa fija', 'clósets o repisas fijas') + pl(nc, 'columna', 'columnas') + pl(nt, 'trabe', 'trabes') + (resumed && !trust ? '. Ojo: no estoy seguro de cómo empalmó con el anterior; no se borró nada de lo anterior, revisa la planta.' : '')); if (!resumed && !repl) openNameSheet(true);
   try { if (window.innerWidth < 900) setSheet('half'); } catch (e) {}
 }
 /* La app nativa entrega el escaneo aquí. Primero se muestra "Armando tu cuarto…" y luego se procesa,
@@ -700,10 +724,19 @@ function busyOff(){ var b = $('busy'); if (b) b.classList.remove('on'); }
 window.clcImportMesh = function(J, opt){
   TEX_BUDGET = opt && opt.lite ? 5e6 : 14e6;
   busyOn(opt && opt.lite ? 'Recuperando tu escaneo…' : 'Armando tu cuarto…');
-  setTimeout(function(){
-    try { applyMeshJSON(J); } catch (e) { toast('No se pudo abrir el escaneo: ' + (e && e.message || e)); nativePost({type: 'meshOK'}); }
+  function run(old){
+    try { applyMeshJSON(J, old ? {old: old} : null); } catch (e) { toast('No se pudo abrir el escaneo: ' + (e && e.message || e)); nativePost({type: 'meshOK'}); }
     busyOff();
     if (!T.meshTexturing) nativePost({type: 'meshOK'});
+  }
+  setTimeout(function(){
+    /* "Seguir escaneando" y el 3D no tenía cargada la malla anterior (o la página se recargó por memoria):
+       se lee la guardada para UNIRLA, en vez de crear un cuarto aparte y perder la anterior */
+    var J0 = J; try { if (typeof J0 === 'string') J0 = JSON.parse(J0); } catch (e) {}
+    var want = J0 && S.hasMesh && S.scanId && ((J0.resumed && J0.scanId === S.scanId) || UI.mergeNext === S.scanId);
+    if (want && !T.meshJ){ var id = DB.cur; J = J0;
+      meshGet(id).then(function(old){ run(DB.cur === id ? old : null); }).catch(function(){ run(null); }); return; }
+    run(null);
   }, 60);
 };
 var NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.clc);
