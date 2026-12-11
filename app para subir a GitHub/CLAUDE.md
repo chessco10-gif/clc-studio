@@ -24,7 +24,7 @@ con los servicios de CLC. Javier solo tiene Windows y un iPhone 15 Pro Max: **no
   - `plan.js` planta 2D · `three.js` 3D, textura real con fotos (presupuesto de memoria `TEX_BUDGET`), antes/después, medir
   - `lib.js` cuartos guardados, inicio, archivo y enlace para el cliente · `design.js` etapas, lista de cierre del levantamiento, acabados por muro (`FINISH`), entrevista, servicios, unir escaneos (`alignAndMerge`)
   - `ui.js` paneles, importar escaneo (`applyMeshJSON`), visor del cliente
-- `.github/workflows/build.yml` — en cada push a `main`: prueba de cobertura → XcodeGen → compila sin firmar → artefacto **CLCStudio-ipa** (Javier lo instala con Sideloadly).
+- `.github/workflows/build.yml` — en cada push a `main` (y en cada PR a `main`): **arma la web desde `web/` con `build.py`** → prueba de cobertura → prueba web → XcodeGen → compila sin firmar → artefacto **CLCStudio-ipa** (Javier lo instala con Sideloadly). El `index.html` que se compila sale SIEMPRE del código fuente; si el subido no coincide, Actions deja un aviso. Basta con subir `web/*.js` (subir también el `index.html` armado no estorba).
 
 ## Flujo de la app
 1. **Etapa 1 · Levantamiento**: escanear (red turquesa que se apaga al quedar bien vista, % de avance), "Seguir escaneando" une el nuevo escaneo al anterior (mapa del cuarto de ARKit + alineación automática), lista de 5 puntos y **Cerrar levantamiento**.
