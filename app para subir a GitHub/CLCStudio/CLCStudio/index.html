@@ -855,6 +855,64 @@ function modCheck(f){ function m2s(x){ return Number(x).toFixed(2); } // renglon
   if (n.caj) L.push(['Cajones', c.caj + '', n.caj + '', c.caj >= n.caj]);
   return L;
 }
+/* ===== Datos de la visita (los lee el panel de obras para elegir cómo fijar cada mueble) =====
+   P.obra = {muros: {'<i del muro>': 'concreto'|'block'|'tabique'|'tablaroca'|'otro'},
+             inst: {'<i>': {hay: true|false, alto: ['abajo','medio','arriba'], lado: ['izq','centro','der']}},
+             loseta: true|false, techo: 'losa'|'plafon', ocupada: true|false, otros: true|false}
+   En cada mueble a la medida: f.colgado true|false; f.lav = {tipo, ancho (m), modelo, desague: {h, x}, toma: {h, x}}
+   (h = altura desde el piso en m; x = m desde la esquina izquierda del muro f.wall, viéndolo desde dentro).
+   null = "no sé" (se revisa en obra). Sin la clave = no se ha preguntado. Las dos cosas salen como pendientes. */
+var OBRA_MAT = [['concreto', 'Concreto'], ['block', 'Block'], ['tabique', 'Tabique'], ['tablaroca', 'Tablaroca'], ['otro', 'Otro']];
+var OBRA_LAVT = [['ovalin', 'Ovalín empotrado'], ['sobreponer', 'De sobreponer'], ['pedestal', 'Pedestal'], ['otro', 'Otro']];
+function obraMods(P){ return (P.furn || []).filter(function(f){ return f.k === 'mod' && !f.exist && f.wall != null && P.pts && P.pts[f.wall]; }); }
+function obraWalls(P){ var o = []; obraMods(P).forEach(function(f){ if (o.indexOf(f.wall) < 0) o.push(f.wall); }); return o.sort(function(a, b){ return a - b; }); }
+function obraHasLav(f){ return f.k === 'mod' && !f.exist && (f.mods || []).some(function(m){ return m.t === 'lavabo' || m.t === 'tarja'; }); }
+function obraLavN(f){ return (f.mods || []).some(function(m){ return m.t === 'lavabo'; }) ? 'lavabo' : 'tarja'; }
+function obraFurnT(P, f){ var e = edgeInfo(P.pts, f.wall); return (f.x - e.a.x) * e.ux + (f.y - e.a.y) * e.uy; }
+function obraLavX(P, f){ /* centro del primer lavabo (o tarja) medido desde la esquina izquierda del muro */
+  if (f.wall == null || !P.pts[f.wall]) return null; var t0 = obraFurnT(P, f) - (f.w || 0) / 2, acc = 0, n = obraLavN(f), M = f.mods || [], i;
+  for (i = 0; i < M.length; i++){ if (M[i].t === n) return Math.round((t0 + acc + M[i].w / 2) * 100) / 100; acc += M[i].w; }
+  return Math.round(obraFurnT(P, f) * 100) / 100;
+}
+function obraPend(P){
+  var O = P.obra || {}, M = O.muros || {}, I = O.inst || {}, L = [];
+  obraWalls(P).forEach(function(i){ var m = M[i], wn = 'M' + (i + 1);
+    if (m == null) L.push('Material del muro ' + wn + ' (concreto, block, tabique o tablaroca)');
+    if (m !== 'tablaroca') return;
+    obraMods(P).forEach(function(f){ if (f.wall === i && f.colgado == null) L.push((f.label || 'Mueble') + ': ¿va sobre el piso o colgado? (muro ' + wn + ' de tablaroca)'); });
+    var x = I[i]; if (!x || x.hay == null) L.push('¿Hay contactos, apagadores o tubería en el muro ' + wn + '?');
+    else if (x.hay && !((x.alto || []).length || (x.lado || []).length)) L.push('Dónde están los contactos o tubos del muro ' + wn);
+  });
+  (P.furn || []).forEach(function(f){ if (!obraHasLav(f)) return; var lv = f.lav || {}, n = obraLavN(f);
+    if (!lv.tipo && !lv.modelo && !lv.ancho) L.push('Modelo o medidas del ' + n);
+    if (!lv.desague || lv.desague.h == null || lv.desague.x == null) L.push('Dónde sale el desagüe del ' + n + ' (altura y distancia a la esquina)');
+    if (!lv.toma || lv.toma.h == null || lv.toma.x == null) L.push('Dónde sale la toma de agua del ' + n + ' (altura y distancia a la esquina)');
+  });
+  if (O.loseta == null) L.push('Piso: ¿con loseta o sin loseta (concreto)?');
+  if (O.techo == null) L.push('Techo: ¿losa de concreto o plafón de tablaroca?');
+  if (O.ocupada == null) L.push('¿La obra está ocupada (funcionando mientras se trabaja)?');
+  if (O.otros == null) L.push('¿Hay otros contratistas trabajando al mismo tiempo?');
+  return L;
+}
+function obraSays(P){ /* lo ya contestado, en renglones cortos */
+  var O = P.obra || {}, M = O.muros || {}, I = O.inst || {}, L = [], AL = {abajo: 'abajo', medio: 'a media altura', arriba: 'arriba'}, LA = {izq: 'izquierda', centro: 'centro', der: 'derecha'};
+  function nm(list, v){ for (var k = 0; k < list.length; k++) if (list[k][0] === v) return list[k][1]; return v; }
+  function cm(v){ return Math.round(v * 100) + ' cm'; }
+  obraWalls(P).forEach(function(i){ var m = M[i]; if (m == null) return; var s = 'Muro M' + (i + 1) + ': ' + nm(OBRA_MAT, m).toLowerCase();
+    if (m === 'tablaroca'){ obraMods(P).forEach(function(f){ if (f.wall === i && f.colgado != null) s += '; ' + (f.label || 'mueble') + (f.colgado ? ' colgado' : ' sobre el piso'); });
+      var x = I[i]; if (x && x.hay === false) s += '; sin contactos ni tubos'; else if (x && x.hay) s += '; con contactos o tubos' + ((x.alto || []).length || (x.lado || []).length ? ' (' + (x.alto || []).map(function(a){ return AL[a] || a; }).concat((x.lado || []).map(function(a){ return LA[a] || a; })).join(', ') + ')' : ''); }
+    L.push(s); });
+  (P.furn || []).forEach(function(f){ if (!obraHasLav(f) || !f.lav) return; var lv = f.lav, n = obraLavN(f), s = (n === 'lavabo' ? 'Lavabo' : 'Tarja') + ':';
+    if (lv.tipo) s += ' ' + nm(OBRA_LAVT, lv.tipo).toLowerCase(); if (lv.ancho) s += ' de ' + cm(lv.ancho); if (lv.modelo) s += ' (' + lv.modelo + ')';
+    if (lv.desague && lv.desague.h != null) s += '; desagüe a ' + cm(lv.desague.h) + ' del piso' + (lv.desague.x != null ? ' y ' + cm(lv.desague.x) + ' de la esquina izquierda' : '');
+    if (lv.toma && lv.toma.h != null) s += '; toma a ' + cm(lv.toma.h) + ' del piso' + (lv.toma.x != null ? ' y ' + cm(lv.toma.x) + ' de la esquina izquierda' : '');
+    L.push(s); });
+  if (O.loseta != null) L.push('Piso: ' + (O.loseta ? 'con loseta (no usar pistola de fulminante)' : 'sin loseta, concreto'));
+  if (O.techo != null) L.push('Techo: ' + (O.techo === 'losa' ? 'losa de concreto' : 'plafón de tablaroca'));
+  if (O.ocupada != null) L.push(O.ocupada ? 'Obra ocupada: el lugar sigue funcionando' : 'Obra vacía');
+  if (O.otros != null) L.push(O.otros ? 'Hay otros contratistas trabajando al mismo tiempo' : 'No hay otros contratistas');
+  return L;
+}
 function modExtText(r){ var L = []; if (r.mel) L.push('melamina (' + r.mel + (r.mel > 1 ? ' hojas)' : ' hoja)')); if (r.pue) L.push(r.pue + ' puerta' + (r.pue > 1 ? 's' : '')); if (r.caj) L.push(r.caj + (r.caj > 1 ? ' cajones' : ' cajón')); return L.join(', '); }
 var NOOVER = {tapete: 1, cuadro: 1, cortina: 1, trabe: 1, ceja: 1, muro: 1};
 var STRUCT = {columna: 1, trabe: 1, muro: 1, ceja: 1}; // partes del cuarto (no son muebles)
@@ -4957,6 +5015,9 @@ function obraPlanHTML(P){
   var ext = rowsOf('Proveedor externo');
   var h = '<h3 id="plan-obra">Plan de obra para el colaborador</h3><p class="note">Hecho por CLC Studio con el escaneo y el diseño de ' + esc(P.name) + '. Sigue las tareas en orden. Cada una dice qué material lleva, con qué herramienta y cómo revisar que quedó bien. Si algo no coincide con lo que ves en obra, para y avisa a CLC.</p>';
   h += '<div class="obra-sum"><b>Trabajos incluidos:</b> ' + (W.length ? esc(W.map(function(w){ return w.n; }).join(' · ')) : 'ninguno marcado') + '<br><b>Tiempo aproximado:</b> ' + Math.ceil(tasks.reduce(function(a, t){ return a + (t.days || 0); }, 0)) + ' jornadas con 2 personas<br><b>Seguridad:</b> luz apagada al trabajar con cables, lentes y guantes al cortar, escalera firme.</div>';
+  var OS = obraSays(P), OP = obraPend(P);
+  if (OS.length) h += '<div class="obra-sum"><b>Datos de la visita:</b><ul>' + OS.map(function(s){ return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>';
+  if (OP.length) h += '<div class="obra-sum"><b>Pendiente de confirmar en visita (revísalo al llegar, antes de taladrar):</b><ul>' + OP.map(function(s){ return '<li>☐ ' + esc(s) + '</li>'; }).join('') + '</ul></div>';
   tasks.forEach(function(t, k){
     h += '<div class="task"><h4>Tarea ' + (k + 1) + ' · ' + esc(t.n) + '</h4><p><b>Objetivo:</b> ' + esc(t.obj) + '</p>';
     if (t.mat && t.mat.length) h += '<p><b>Material:</b></p>' + mat(t.mat);
@@ -5045,6 +5106,8 @@ function renderDoc(){
       else { var dr = f.h || it.h; h += '<tr><td>Trabe</td><td></td><td>' + fmt(it.w) + ' m · ' + fmt(it.d) + ' ancho · ' + fmt(dr) + ' peralte</td><td>' + fmt((2 * dr + it.d) * it.w) + ' m²</td></tr>'; } });
     h += '</tbody></table>';
   }
+  var OSd = obraSays(S), OPd = obraPend(S);
+  if (OSd.length || OPd.length) h += '<h3>Datos de la visita</h3>' + (OSd.length ? '<ul class="note">' + OSd.map(function(s){ return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>' : '') + (OPd.length ? '<div class="pend"><b>Pendiente de confirmar en visita</b><ul>' + OPd.map(function(s){ return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>' : '');
   if (S.brief && S.brief.ans) h += '<h3>Lo que pidió el cliente</h3><div class="brief-sum">' + briefSummary(S.brief.ans) + '</div>';
   if (S.services && S.services.length) h += '<h3>Servicios CLC elegidos</h3><table><tbody>' + S.services.map(function(id){ var s = svcGet(id); return s ? '<tr><td>' + esc(s.n) + '</td><td></td><td></td><td></td></tr>' : ''; }).join('') + '</tbody></table>';
   // 2) propuesta: solo cuando ya se eligió un diseño o un acabado
@@ -5079,6 +5142,9 @@ function summaryText(){
   t += 'Piso: ' + mn(q.floor) + ' · Plafón: ' + mn(q.ceil) + (q.cajillo ? ' con cajillo (' + fmt(q.cajillo.ml) + ' ml)' : ' liso');
   S.ops.forEach(function(o){ t += '\n' + (o.type === 'ventana' ? 'Ventana' : 'Puerta') + ' M' + (o.wall + 1) + ': ' + fmt(o.w) + ' × ' + fmt(o.h); });
   S.furn.forEach(function(f){ t += '\nMueble: ' + furnOf(f).n; });
+  var OS = obraSays(S), OP = obraPend(S);
+  if (OS.length) t += '\n\nDatos de la visita:\n' + OS.join('\n');
+  if (OP.length) t += '\n\nPendiente de confirmar en visita:\n- ' + OP.join('\n- ');
   return t;
 }
 var DL = null;
@@ -5182,6 +5248,57 @@ function modWizard(f){
   h += '<div class="row gap12">' + (i ? '<button class="btn sm" data-act="wizback">‹ Atrás</button>' : '') + '<button class="btn sm" data-act="wiznext">Saltar</button><button class="btn sm" data-act="wizexit">Ver todo el editor</button></div>';
   return h;
 }
+/* ===== Datos de la visita: se contestan con toques; "No sé" guarda null y queda pendiente de confirmar en obra ===== */
+function obq(path, cur, list){
+  return '<div class="chips gap8">' + list.concat([['nose', 'No sé']]).map(function(c){ var on = c[0] === 'nose' ? cur === null : cur != null && String(cur) === String(c[0]); return '<button class="' + (on ? 'on' : '') + '" data-act="obq" data-k="' + path + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
+}
+function obqMulti(path, cur, list){ cur = cur || []; return '<div class="chips gap8">' + list.map(function(c){ return '<button class="' + (cur.indexOf(c[0]) >= 0 ? 'on' : '') + '" data-act="obqm" data-k="' + path + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>'; }
+function obraVal(v){ if (v === 'nose') return null; if (v === 'true') return true; if (v === 'false') return false; if (v !== '' && !isNaN(Number(v))) return Number(v); return v; }
+function obraRoot(path){ /* 'f.<uid>.x' = un mueble; lo demás va en S.obra */
+  var p = path.split('.'); if (p[0] === 'f'){ var u = p[1], f = (S.furn || []).filter(function(g){ return g.uid === u; })[0]; return f ? {o: f, p: p.slice(2)} : null; }
+  S.obra = S.obra && typeof S.obra === 'object' ? S.obra : {}; return {o: S.obra, p: p};
+}
+function obraSet(path, v){ var r = obraRoot(path); if (!r) return; var o = r.o, p = r.p, i;
+  for (i = 0; i < p.length - 1; i++){ if (!o[p[i]] || typeof o[p[i]] !== 'object') o[p[i]] = {}; o = o[p[i]]; }
+  if (v === undefined) delete o[p[p.length - 1]]; else o[p[p.length - 1]] = v;
+}
+function obraGet(path){ var r = obraRoot(path); if (!r) return undefined; var o = r.o; for (var i = 0; i < r.p.length; i++){ if (o == null || typeof o !== 'object') return undefined; o = o[r.p[i]]; } return o; }
+function obraInstHTML(i){ var I = ((S.obra || {}).inst || {})[i], hay = I ? I.hay : undefined, h = '<p class="note gap8">¿Hay contactos, apagadores o tubería en este muro?</p>' + obq('inst.' + i + '.hay', hay, [['true', 'Sí hay'], ['false', 'No hay']]);
+  if (hay) h += '<p class="note gap8">¿Dónde, más o menos? (viendo el muro de frente; puede ser varias)</p>' + obqMulti('inst.' + i + '.alto', I.alto, [['abajo', 'Abajo (contactos)'], ['medio', 'A media altura (apagadores)'], ['arriba', 'Arriba']]) + obqMulti('inst.' + i + '.lado', I.lado, [['izq', 'Izquierda'], ['centro', 'Centro'], ['der', 'Derecha']]);
+  return h; }
+function obraPipeHTML(f, k, nm, hs){ var u = furnUid(f), lv = f.lav || {}, o = lv[k], p = 'f.' + u + '.lav.' + k, h = '<p class="note gap8"><b>' + nm + '</b>: ¿a qué altura sale del piso?</p><div class="chips gap8">';
+  h += hs.map(function(v){ return '<button class="' + (o && o.h === v ? 'on' : '') + '" data-act="obq" data-k="' + p + '.h" data-v="' + v + '">' + Math.round(v * 100) + ' cm</button>'; }).join('') + '<button class="' + (o === null ? 'on' : '') + '" data-act="obq" data-k="' + p + '" data-v="nose">No sé</button></div>';
+  if (o !== null){ h += '<div class="row gap8"><label class="f">Otra altura (cm)<input data-obf="' + p + '.h" type="number" step="1" inputmode="numeric" value="' + (o && o.h != null ? Math.round(o.h * 100) : '') + '"></label><label class="f">Desde la esquina izquierda (cm)<input data-obf="' + p + '.x" type="number" step="1" inputmode="numeric" value="' + (o && o.x != null ? Math.round(o.x * 100) : '') + '"></label></div>';
+    h += '<div class="chips gap8"><button class="' + (o && o.x != null && o.x === obraLavX(S, f) ? 'on' : '') + '" data-act="obqx" data-k="' + p + '.x" data-u="' + u + '">Al centro del ' + obraLavN(f) + '</button></div>'; }
+  return h; }
+function obraLavHTML(f){ var u = furnUid(f), lv = f.lav || {}, n = obraLavN(f);
+  return '<p class="sub gap12">' + (n === 'lavabo' ? 'Lavabo' : 'Tarja') + ' · ' + esc(f.label || 'mueble') + '</p>' + obq('f.' + u + '.lav.tipo', lv.tipo, OBRA_LAVT) +
+    '<p class="note gap8">Ancho del ' + n + '</p>' + obq('f.' + u + '.lav.ancho', lv.ancho, [[0.4, '40 cm'], [0.5, '50 cm'], [0.6, '60 cm'], [0.8, '80 cm']]) +
+    '<label class="f gap8">Modelo (opcional)<input data-obf="f.' + u + '.lav.modelo" data-obt="s" type="text" autocomplete="off" value="' + esc(lv.modelo || '') + '"></label>' +
+    obraPipeHTML(f, 'desague', 'Desagüe', [0.4, 0.45, 0.5, 0.55]) + obraPipeHTML(f, 'toma', 'Toma de agua', [0.5, 0.55, 0.6]); }
+function obraModHTML(f){ /* lo que necesita saber el colaborador para fijar este mueble */
+  if (f.k !== 'mod' || f.exist || f.wall == null || !S.pts[f.wall]) return '';
+  var M = (S.obra || {}).muros || {}, i = f.wall, h = '<p class="sub gap12">Datos para instalarlo</p><p class="note gap4">Si no sabes, toca «No sé»: queda pendiente de confirmar en la visita.</p>';
+  h += '<p class="note gap8">¿De qué es el muro M' + (i + 1) + '?</p>' + obq('muros.' + i, M[i], OBRA_MAT);
+  if (M[i] === 'tablaroca') h += '<p class="note gap8">¿El mueble va sobre el piso o colgado (sin tocar el piso)?</p>' + obq('f.' + furnUid(f) + '.colgado', f.colgado, [['false', 'Sobre el piso'], ['true', 'Colgado']]) + obraInstHTML(i);
+  if (obraHasLav(f)) h += obraLavHTML(f);
+  return h;
+}
+function obraCard(){
+  var O = S.obra || {}, PD = obraPend(S), h = '<p class="note">Lo que el colaborador necesita saber antes de llegar. Contesta con un toque; si no sabes, «No sé» y queda pendiente de confirmar en la visita.</p>';
+  h += '<p class="note gap4">' + (PD.length ? '<b>Faltan ' + PD.length + '</b> por confirmar' : '<b>✓ Todo contestado</b>') + '</p>';
+  h += '<p class="sub gap12">Piso</p><p class="note gap4">Con loseta no se usa la pistola de fulminante.</p>' + obq('loseta', O.loseta, [['true', 'Con loseta'], ['false', 'Sin loseta (concreto)']]);
+  h += '<p class="sub gap12">Techo</p>' + obq('techo', O.techo, [['losa', 'Losa de concreto'], ['plafon', 'Plafón de tablaroca']]);
+  h += '<p class="sub gap12">¿La obra está ocupada?</p><p class="note gap4">Consultorio, negocio o casa funcionando mientras se trabaja.</p>' + obq('ocupada', O.ocupada, [['true', 'Sí, sigue funcionando'], ['false', 'No, está vacía']]);
+  h += '<p class="sub gap12">¿Hay otros contratistas trabajando al mismo tiempo?</p>' + obq('otros', O.otros, [['true', 'Sí'], ['false', 'No']]);
+  var M = O.muros || {};
+  obraWalls(S).forEach(function(i){ var FS = obraMods(S).filter(function(f){ return f.wall === i; });
+    h += '<p class="sub gap12">Muro M' + (i + 1) + ' · ' + esc(FS.map(function(f){ return f.label || 'mueble'; }).join(', ')) + '</p><p class="note gap4">¿De qué es el muro?</p>' + obq('muros.' + i, M[i], OBRA_MAT);
+    if (M[i] === 'tablaroca'){ FS.forEach(function(f){ h += '<p class="note gap8">' + esc(f.label || 'Mueble') + ': ¿sobre el piso o colgado?</p>' + obq('f.' + furnUid(f) + '.colgado', f.colgado, [['false', 'Sobre el piso'], ['true', 'Colgado']]); }); h += obraInstHTML(i); } });
+  (S.furn || []).forEach(function(f){ if (obraHasLav(f)) h += obraLavHTML(f); });
+  if (PD.length) h += '<p class="sub gap12">Pendiente de confirmar en la visita</p><ul class="note">' + PD.map(function(s){ return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>';
+  return sec('', '<details class="more"><summary>Datos de la visita para la obra</summary><div>' + h + '</div></details>');
+}
 function modEditor(f){
   if (UI.wiz && UI.wiz.u === f.uid && f.mt === 'closet' && !f.exist) return sec('Diseñar el clóset<small>paso a paso</small>', modWizard(f));
   var it = furnOf(f), q = f.q || {}, h = '', ma = modArea(f), ms = UI.modSel, EXI = !!f.exist;
@@ -5223,6 +5340,7 @@ function modEditor(f){
   }
   if (!EXI) h += '<p class="note gap12">' + esc(it.n) + ': ' + fmt(it.w) + ' × ' + fmt(it.h) + ' m, fondo ' + fmt(it.d) + ' m, ' + (f.mods || []).length + ' módulos, acabado ' + esc((MODFIN.filter(function(c){ return c[0] === f.fin; })[0] || ['', ''])[1].toLowerCase()) + '. Material aproximado: ' + (ma.tabla ? fmt(ma.m2, 1) + ' m² de tablaroca (' + ma.hojas + ' hojas), ' + fmt(ma.canalMl, 1) + ' ml de canal ' + canalN(ma.canal) + '; cada pared del mueble mide ' + Math.round(ma.td * 100) + ' cm de grueso.' : fmt(ma.m2, 1) + ' m² de tablero (' + ma.hojas + ' hojas de 1.22 × 2.44).') + '</p>';
   var X = modExt(f); if (!EXI) h += '<div class="extbox' + (X.any ? '' : ' ok') + '">' + (X.any ? '<b>Proveedor externo</b>' + esc(modExtText(X)) + '. CLC no fabrica puertas, cajones ni melamina: esto se cotiza aparte con el proveedor.' : '<b>Todo lo hace CLC</b>Tablaroca, repisas y LED, sin puertas ni cajones.') + '</div>';
+  if (!EXI) h += obraModHTML(f);
   h += stepRow() + arrows4('fmove');
   return sec(esc(it.n) + '<small>' + fmt(it.w) + ' × ' + fmt(it.h) + ' m</small>', h);
 }
@@ -5422,7 +5540,7 @@ function renderSide(){
   } else if (UI.tab === 'diseno'){
     if (S.closed) h += stageBar();
     if (S.closed && sel && sel.k === 'op' && S.ops[sel.n]) h += opEditor();
-    if (S.closed && stageOf(S) === 'levantamiento'){ if (sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor(); h += surveyCard(); }
+    if (S.closed && stageOf(S) === 'levantamiento'){ if (sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor(); h += surveyCard() + obraCard(); }
     if (!S.closed || stageOf(S) !== 'diseno'){ h += meshCard(); if (S.closed) h += objCard(); }
     if (!S.closed) h += sec('Diseño', '<p class="note">Primero crea el cuarto en Planta; aquí lo vas a ver en 3D y le cambias los acabados.</p>');
     else if (stageOf(S) === 'levantamiento') {}
@@ -5430,7 +5548,7 @@ function renderSide(){
       h += surveyClosedCard();
       var s3 = UI.sel3;
       if (sel && sel.k === 'furn' && S.furn[sel.n]) h += furnEditor();
-      if (!s3) h += finishSummary() + elecCard() + worksCard();
+      if (!s3) h += finishSummary() + elecCard() + worksCard() + obraCard();
       else {
         h += sec('', surfChooser(s3).replace('gap12', 'gap0'));
         h += finishPicker(s3);
@@ -5730,6 +5848,9 @@ function onSideClick(e){
   else if (a === 'mstep'){ UI.mstep = parseFloat(b.dataset.v) || 0.01; renderSide(); }
   else if (a === 'opmove'){ if (UI.sel && UI.sel.k === 'op' && S.ops[UI.sel.n]){ checkpoint(); var om = S.ops[UI.sel.n], st = mstep(); if (b.dataset.dx) om.pos = Math.round((om.pos + parseFloat(b.dataset.dx) * st) * 1000) / 1000; if (b.dataset.dy) om.sill = Math.max(0, Math.round((om.sill + parseFloat(b.dataset.dy) * st) * 1000) / 1000); changed(); } }
   else if (a === 'opdone'){ UI.sel = null; renderSide(); }
+  else if (a === 'obq'){ checkpoint(); obraSet(b.dataset.k, obraVal(b.dataset.v)); changed(false); }
+  else if (a === 'obqm'){ checkpoint(); var ol = obraGet(b.dataset.k); ol = Array.isArray(ol) ? ol.slice() : []; var oi = ol.indexOf(b.dataset.v); if (oi >= 0) ol.splice(oi, 1); else ol.push(b.dataset.v); obraSet(b.dataset.k, ol); changed(false); }
+  else if (a === 'obqx'){ var fx = (S.furn || []).filter(function(g){ return g.uid === b.dataset.u; })[0], xx = fx ? obraLavX(S, fx) : null; if (xx != null){ checkpoint(); obraSet(b.dataset.k, xx); changed(false); } }
   else if (a === 'lampn'){ checkpoint(); S.designed = true; S.cs.spots = true; S.cs.lamps = null; S.cs.nLamps = parseInt(b.dataset.v, 10) || 0; UI.lampSel = null; changed(); toast(lampsOf(S).length + ' lámparas'); }
   else if (a === 'modnew'){ if (UI.sel3 && UI.sel3.t === 'wall'){ var nm = newMod(S, UI.sel3.i, b.dataset.v); if (!nm){ toast('En este muro no queda espacio libre suficiente'); return; } checkpoint(); S.designed = true; S.furn.push(nm); UI.sel = {k: 'furn', n: S.furn.length - 1}; UI.sel3 = null; UI.modSel = null; UI.wiz = nm.mt === 'closet' ? {u: furnUid(nm), i: 0} : null; changed(); toast(nm.label + ': ' + fmt(nm.w) + ' m'); } }
   else if (a === 'modexnew'){ var fx0 = UI.sel && UI.sel.k === 'furn' && S.furn[UI.sel.n]; if (!fx0 || fx0.k !== 'mod') return; checkpoint(); S.designed = true; delete fx0.exist; fx0.auto = 0; fx0.label = (MODT[fx0.mt] || {n: 'Mueble'}).n + ' a la medida'; changed(); toast('Ahora es un mueble nuevo: se cotiza y puedes escoger su diseño'); }
@@ -5845,6 +5966,10 @@ function onStartClick(e){
 }
 function onSideInput(e){
   var t = e.target, f = t.dataset && t.dataset.fld;
+  if (t.dataset && t.dataset.obf){ /* datos de la visita escritos a mano: texto, o cm que se guardan en m */
+    var ov = t.dataset.obt === 's' ? (t.value.trim() || undefined) : (t.value === '' ? undefined : Math.round(parseFloat(t.value)) / 100);
+    if (typeof ov === 'number' && !(isFinite(ov) && ov >= 0 && ov < 50)) { toast('Medida no válida'); renderSide(); return; }
+    checkpoint(); obraSet(t.dataset.obf, ov); changed(false); return; }
   if (t.id === 'scanFile' && t.files[0]){ importScan(t.files[0]); return; }
   if (t.id === 'impJson' && t.files[0]){
     t.files[0].text().then(function(tx){ var p = JSON.parse(tx); if (!p || !Array.isArray(p.pts)) throw 0; checkpoint(); S = Object.assign(newProject(), p); DB.cur = uid(); UI.sel = null; UI.sel3 = null; fitPlan(); changed(); toast('Proyecto abierto'); }).catch(function(){ toast('Ese archivo no es un proyecto válido'); });
