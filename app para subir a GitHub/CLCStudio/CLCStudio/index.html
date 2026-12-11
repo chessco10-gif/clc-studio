@@ -1224,6 +1224,7 @@ function giroLayout(P, giro){
 }
 /* ---------- caras de muro: cada muro del cuarto se parte donde le llega una división, y cada división tiene sus dos caras (adentro y afuera del baño, etc.) ---------- */
 function furnUid(f){ if (!f.uid) f.uid = 'f' + Math.random().toString(36).slice(2, 8); return f.uid; }
+function modKey(f){ return f.uid || ('m' + (f.mt || '') + '@' + f.wall + '@' + Math.round((f.w || 0) * 100)); } /* clave del mueble que NO escribe nada en él (el panel guarda sus muebles con su propia llave) */
 function divSeg(f){ var ux = Math.cos(f.r || 0), uy = -Math.sin(f.r || 0), L = f.w || 1; return {ux: ux, uy: uy, nx: -uy, ny: ux, L: L, d: f.d || 0.09, a: {x: f.x - ux * L / 2, y: f.y - uy * L / 2}, b: {x: f.x + ux * L / 2, y: f.y + uy * L / 2}}; }
 function faceSegs(len, cuts){ cuts.sort(function(a, b){ return a[0] - b[0]; }); var S0 = [], cur = 0; cuts.forEach(function(c){ if (c[0] - cur > 0.12) S0.push([cur, c[0]]); cur = Math.max(cur, c[1]); }); if (len - cur > 0.12) S0.push([cur, len]); return S0.length ? S0 : [[0, len]]; }
 function wallFaces(P, all){
@@ -1393,7 +1394,7 @@ function quantities(P){
    Un grupo de material solo va si en el diseño se cambió algo de ese trabajo y no quedó en No en
    "¿Qué trabajos se van a hacer?" (P.works). Así el piso o el plafón que no se tocan no salen en el
    material ni en los trabajos del panel. */
-var OBRA_GW = {'Demolición': ['demo'], 'Muros nuevos': ['muros'], 'Plafón': ['plafon'], 'Piso': ['piso'], 'Revestimiento': ['muroacab', 'plafon'] /* el Panel PVC o lambrín del plafón también va aquí */, 'Columnas y trabes': ['muroacab'],
+var OBRA_GW = {'Demolición': ['demo'], 'Muros nuevos': ['muros'], 'Plafón': ['plafon'], 'Piso': ['piso'], 'Revestimiento': ['revest', 'plafon'] /* el Panel PVC o lambrín del plafón también va aquí */, 'Columnas y trabes': ['forro', 'revest', 'muroacab'],
   'Pintura': ['muroacab', 'plafon', 'muros'], 'Iluminación': ['ilum', 'spk'], 'Instalación eléctrica': ['elec'], 'Conexión eléctrica': ['elec']};
 function obraWorkKeys(P, q){ /* {clave: true si se hace, false si quedó en No}; sin clave = no se movió en el diseño */
   var K = {}, cs = P.cs || {}, F = P.furn || []; q = q || quantities(P);
@@ -1401,9 +1402,12 @@ function obraWorkKeys(P, q){ /* {clave: true si se hace, false si quedó en No};
   if (F.some(function(f){ return f.k === 'muro' && f.demo; })) add('demo');
   if (F.some(function(f){ return f.k === 'muro' && !f.auto; })) add('muros');
   if (surfTouched(P, {t: 'ceil'}) || regOn(P) || cs.type !== 'liso') add('plafon');
-  if ((q.faces || []).some(function(w){ return !w.out && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key}); })) add('muroacab');
+  /* 11-dic-2026 · el acabado de muros va en dos: 'revest' (placa PVC, lambrín, panel…) y 'muroacab' (pintura).
+     Un No viejo en 'muroacab' («Acabado de muros») solo apaga la pintura: nunca quita un revestimiento que sí se hace. */
+  (q.faces || []).forEach(function(w){ if (w.out || !surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key})) return; add(caraPintura(w) ? 'muroacab' : 'revest'); });
+  if (F.some(function(f){ return (f.k === 'columna' || f.k === 'trabe') && !f.auto; })) add('forro'); /* forro nuevo de columna o trabe puesto a mano */
   if (surfTouched(P, {t: 'floor'})) add('piso');
-  F.forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + furnUid(f)); });
+  F.forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + modKey(f)); });
   if (lightCircuits(P).length) add('ilum');
   if ((P.elec || []).length) add('elec');
   if (cs.spk) add('spk');
@@ -1412,8 +1416,9 @@ function obraWorkKeys(P, q){ /* {clave: true si se hace, false si quedó en No};
 function faceEnObra(P, w, K){ /* cara de muro que lleva material: se cambió su acabado, o es de un muro nuevo */
   var f = w.kind === 'd' ? (P.furn || []).filter(function(x){ return x.uid === w.uid; })[0] : null;
   if (f && f.k === 'muro' && !f.auto) return !!K.muros;
-  return !!K.muroacab && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key});
+  return !!(caraPintura(w) ? K.muroacab : K.revest) && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key});
 }
+function caraPintura(w){ var m = libGet(w.mat) || libGet('pared_blanco'); return m.sys === 'paint'; } /* misma regla que el cálculo de material */
 function obraGrupoVa(g, K){ var ks = OBRA_GW[g]; return !ks || ks.some(function(k){ return K[k]; }); }
 
 /* ---------- cálculo de material (cantidades, sin precios) ---------- */
@@ -2431,7 +2436,7 @@ function lightCircuits(P){
   var ps = profSegs(P); if (ps.length) L.push({id: 'prof', n: 'Perfiles LED del plafón', pts: ps.map(function(s){ return s[0]; }), led: 1});
   var wl = []; (P.wled || []).forEach(function(k, i){ if (k && i < P.pts.length){ var e = edgeInfo(P.pts, i); wl.push({x: e.mx + e.nx * 0.05, y: e.my + e.ny * 0.05}); } }); if (wl.length) L.push({id: 'wled', n: 'Perfiles LED en muros', pts: wl, led: 1});
   if (cs.stars){ var c0 = findInside(ceilZone(P)); L.push({id: 'stars', n: 'Cielo estrellado', pts: [c0], led: 1}); }
-  (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist && f.q && f.q.led) L.push({id: 'mod' + furnUid(f), n: 'LED del ' + (f.label || 'mueble').toLowerCase(), pts: [{x: f.x, y: f.y}], led: 1, mod: f}); });
+  (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist && f.q && f.q.led) L.push({id: 'mod' + modKey(f), n: 'LED del ' + (f.label || 'mueble').toLowerCase(), pts: [{x: f.x, y: f.y}], led: 1, mod: f}); });
   return L;
 }
 var ELK = {apa: 'Apagador', esc: 'Apagador de escalera', con: 'Contacto'};
@@ -6829,8 +6834,12 @@ function fichaExtra(x, H) {
 function trabajosDe(S, aj) {
   const ocultos = new Set(mueblesDe(S, aj, true).filter(m => m.oculto).map(m => m.k));
   const AM = (aj && aj.muebles) || {};                                   /* las cuentas de Studio usan las medidas con el cambio del cliente */
-  const S2 = { ...S, furn: (S.furn || []).filter(f => !(f.k === 'mod' && ocultos.has(llaveMueble(f)))).map(f => f.k === 'mod' ? conDim(S, f, ajLavabo(f, AM[llaveMueble(f)])) : f) };
-  const filas = window.materials(S2) || [], Q = window.quantities(S2) || {}, caras = Q.faces || [];
+  /* v50 · copia de cada pieza: materials de Studio les pone un uid al azar (furnUid) y eso cambiaría la llave de los muebles guardados */
+  const S2 = { ...S, furn: (S.furn || []).filter(f => !(f.k === 'mod' && ocultos.has(llaveMueble(f)))).map(f => ({ ...(f.k === 'mod' ? conDim(S, f, ajLavabo(f, AM[llaveMueble(f)])) : f) })) };
+  const filas = window.materials(S2) || [], Q = window.quantities(S2) || {};
+  /* v50 · solo las caras que se tocan en la obra (mismas reglas que materials de Studio) */
+  const KO = typeof window.obraWorkKeys === 'function' && typeof window.faceEnObra === 'function' ? window.obraWorkKeys(S2, Q) : null;
+  const caras = (Q.faces || []).filter(c => !KO || window.faceEnObra(S2, c, KO));
   const extras = ((aj && aj.extras) || []).map(x => ({ x, F: fichaExtra(x, S.H) }));
   const grupos = [];
   filas.forEach(r => { if (FUERA.test(r.g)) return; let G = grupos.find(g => g.g === r.g); if (!G) { G = { g: r.g, filas: [] }; grupos.push(G); } G.filas.push(r); });
@@ -6846,7 +6855,10 @@ function trabajosDe(S, aj) {
       extras.forEach(e => e.F.placa.forEach(p => tiras.push(p)));
       if (tiras.length) { G.placas = planoVeta(tiras); G.extraM2 = extras.reduce((s, e) => s + (e.F.pvc ? (e.F.a + e.F.b) * e.F.h : 0), 0); G.q += G.extraM2; }
     } else if (G.g === 'Pintura') {
-      G.donde = [caras.filter(c => esPintura(c.mat) && !c.off && (c.net || 0) > 0.05).map(c => c.label + ' ' + fm(c.net)).join(' · ') + ' (m² por muro)'];
+      const cp = caras.filter(c => esPintura(c.mat) && !c.off && (c.net || 0) > 0.05), pc = cp.map(c => c.label + ' ' + fm(c.net));
+      const resto = G.q - cp.reduce((s, c) => s + c.net, 0);              /* plafón, cejas, columnas y boquillas que también se pintan */
+      if (resto > 0.05) pc.push((KO && KO.plafon ? 'plafón y otros ' : 'otros ') + fm(resto));
+      G.donde = pc.length ? [pc.join(' · ') + ' (m²)'] : [];
     } else if (G.g === 'Piso') G.donde = ['Todo el piso: ' + fm(G.q) + ' m² · ' + nomDe(S.floor)];
     else if (G.g === 'Plafón') G.donde = ['Todo el plafón: ' + fm(G.q) + ' m² · ' + nomDe(S.ceil) + (S.cs && S.cs.type && S.cs.type !== 'liso' ? ' · ' + S.cs.type : ' · liso')];
     else if (G.g === 'Muros nuevos') G.donde = (S.furn || []).filter(f => f.k === 'muro' && !f.auto && !f.demo).map(f => 'Muro nuevo de ' + cm(f.w) + ' cm × ' + cm(f.h || S.H) + ' cm de alto · grueso ' + cm(f.d) + ' cm' + (f.canal ? ' (canal ' + CANALES[f.canal][0] + ')' : ''));
@@ -7035,14 +7047,18 @@ function elecAct(a, b){
 }
 /* ---------- ¿qué trabajos se van a hacer? (de todo lo que se movió) ---------- */
 function obraWorks(P){ /* qué trabajo va lo decide obraWorkKeys (pure.js, igual en el panel); aquí solo van los nombres */
+  (P.furn || []).forEach(function(f){ if (f.k === 'mod') furnUid(f); }); /* en la app cada mueble lleva uid fijo antes de sacar las claves */
   var W = [], q = quantities(P), cs = P.cs || {}, K = obraWorkKeys(P, q);
   function add(k, n, d){ if (k in K) W.push({k: k, n: n, d: d || '', on: K[k]}); }
   add('demo', 'Demolición de muros', 'Muros marcados para demoler');
   add('muros', 'Muros nuevos de tablaroca', (P.furn || []).filter(function(f){ return f.k === 'muro' && !f.auto; }).length + ' muro(s)');
   add('plafon', 'Plafón', mn(P.ceil) + (cs.type === 'cajillo' ? ' con cajillo' : regOn(P) ? ' registrable' : ''));
-  add('muroacab', 'Acabado de muros', (q.faces || []).filter(function(w){ return !w.out && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key}); }).map(function(w){ return w.label; }).join(', '));
+  var caras = (q.faces || []).filter(function(w){ return !w.out && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key}); });
+  add('revest', 'Revestimiento de muros (PVC, lambrín, panel)', caras.filter(function(w){ return !caraPintura(w); }).map(function(w){ return w.label; }).join(', '));
+  add('muroacab', 'Pintura de muros', caras.filter(caraPintura).map(function(w){ return w.label; }).join(', '));
+  add('forro', 'Forro de columnas y trabes', (P.furn || []).filter(function(f){ return (f.k === 'columna' || f.k === 'trabe') && !f.auto; }).length + ' pieza(s)');
   add('piso', 'Piso', mn(P.floor));
-  (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + furnUid(f), f.label || 'Mueble a la medida', fmt(f.w) + ' × ' + fmt(f.h) + ' m'); });
+  (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + modKey(f), f.label || 'Mueble a la medida', fmt(f.w) + ' × ' + fmt(f.h) + ' m'); });
   add('ilum', 'Iluminación (lámparas y LED)', lightCircuits(P).map(function(c){ return c.n; }).join(', '));
   add('elec', 'Instalación eléctrica', (P.elec || []).length + ' salidas');
   add('spk', 'Bocinas empotradas', cs.spk + ' bocinas');
@@ -7152,7 +7168,7 @@ function obraTrabajos(P){ /* trabajosDe del panel; materials (pure.js) ya quita 
   var C = window.CLCProcesos; if (!C) return null;
   var T = C.trabajosDe(P, {}, {}), K = obraWorkKeys(P);
   T.grupos = T.grupos.filter(function(G){ return G.g !== 'Zonas' && obraGrupoVa(G.g, K); });
-  T.muebles = T.muebles.filter(function(m){ return K['mod' + furnUid(m.f)]; });
+  T.muebles = T.muebles.filter(function(m){ return K['mod' + modKey(m.f)]; });
   return T;
 }
 function obraMd(s){ return esc(String(s == null ? '' : s)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
