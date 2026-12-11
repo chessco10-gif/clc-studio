@@ -220,16 +220,16 @@ function obq(path, cur, list){
 }
 function obqMulti(path, cur, list){ cur = cur || []; return '<div class="chips gap8">' + list.map(function(c){ return '<button class="' + (cur.indexOf(c[0]) >= 0 ? 'on' : '') + '" data-act="obqm" data-k="' + path + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>'; }
 function obraVal(v){ if (v === 'nose') return null; if (v === 'true') return true; if (v === 'false') return false; if (v !== '' && !isNaN(Number(v))) return Number(v); return v; }
-function obraRoot(path){ /* 'f.<uid>.x' = un mueble; lo demás va en S.obra */
+function obraRoot(path){ /* 'f.<uid>.x' = un mueble; lo demás va en S.visita (S.obra es el nombre de la obra) */
   var p = path.split('.'); if (p[0] === 'f'){ var u = p[1], f = (S.furn || []).filter(function(g){ return g.uid === u; })[0]; return f ? {o: f, p: p.slice(2)} : null; }
-  S.obra = S.obra && typeof S.obra === 'object' ? S.obra : {}; return {o: S.obra, p: p};
+  S.visita = S.visita && typeof S.visita === 'object' ? S.visita : {}; return {o: S.visita, p: p};
 }
 function obraSet(path, v){ var r = obraRoot(path); if (!r) return; var o = r.o, p = r.p, i;
   for (i = 0; i < p.length - 1; i++){ if (!o[p[i]] || typeof o[p[i]] !== 'object') o[p[i]] = {}; o = o[p[i]]; }
   if (v === undefined) delete o[p[p.length - 1]]; else o[p[p.length - 1]] = v;
 }
 function obraGet(path){ var r = obraRoot(path); if (!r) return undefined; var o = r.o; for (var i = 0; i < r.p.length; i++){ if (o == null || typeof o !== 'object') return undefined; o = o[r.p[i]]; } return o; }
-function obraInstHTML(i){ var I = ((S.obra || {}).inst || {})[i], hay = I ? I.hay : undefined, h = '<p class="note gap8">¿Hay contactos, apagadores o tubería en este muro?</p>' + obq('inst.' + i + '.hay', hay, [['true', 'Sí hay'], ['false', 'No hay']]);
+function obraInstHTML(i){ var I = (visitaOf(S).inst || {})[i], hay = I ? I.hay : undefined, h = '<p class="note gap8">¿Hay contactos, apagadores o tubería en este muro?</p>' + obq('inst.' + i + '.hay', hay, [['true', 'Sí hay'], ['false', 'No hay']]);
   if (hay) h += '<p class="note gap8">¿Dónde, más o menos? (viendo el muro de frente; puede ser varias)</p>' + obqMulti('inst.' + i + '.alto', I.alto, [['abajo', 'Abajo (contactos)'], ['medio', 'A media altura (apagadores)'], ['arriba', 'Arriba']]) + obqMulti('inst.' + i + '.lado', I.lado, [['izq', 'Izquierda'], ['centro', 'Centro'], ['der', 'Derecha']]);
   return h; }
 function obraPipeHTML(f, k, nm, hs){ var u = furnUid(f), lv = f.lav || {}, o = lv[k], p = 'f.' + u + '.lav.' + k, h = '<p class="note gap8"><b>' + nm + '</b>: ¿a qué altura sale del piso?</p><div class="chips gap8">';
@@ -244,14 +244,14 @@ function obraLavHTML(f){ var u = furnUid(f), lv = f.lav || {}, n = obraLavN(f);
     obraPipeHTML(f, 'desague', 'Desagüe', [0.4, 0.45, 0.5, 0.55]) + obraPipeHTML(f, 'toma', 'Toma de agua', [0.5, 0.55, 0.6]); }
 function obraModHTML(f){ /* lo que necesita saber el colaborador para fijar este mueble */
   if (f.k !== 'mod' || f.exist || f.wall == null || !S.pts[f.wall]) return '';
-  var M = (S.obra || {}).muros || {}, i = f.wall, h = '<p class="sub gap12">Datos para instalarlo</p><p class="note gap4">Si no sabes, toca «No sé»: queda pendiente de confirmar en la visita.</p>';
+  var M = visitaOf(S).muros || {}, i = f.wall, h = '<p class="sub gap12">Datos para instalarlo</p><p class="note gap4">Si no sabes, toca «No sé»: queda pendiente de confirmar en la visita.</p>';
   h += '<p class="note gap8">¿De qué es el muro M' + (i + 1) + '?</p>' + obq('muros.' + i, M[i], OBRA_MAT);
   if (M[i] === 'tablaroca') h += '<p class="note gap8">¿El mueble va sobre el piso o colgado (sin tocar el piso)?</p>' + obq('f.' + furnUid(f) + '.colgado', f.colgado, [['false', 'Sobre el piso'], ['true', 'Colgado']]) + obraInstHTML(i);
   if (obraHasLav(f)) h += obraLavHTML(f);
   return h;
 }
 function obraCard(){
-  var O = S.obra || {}, PD = obraPend(S), h = '<p class="note">Lo que el colaborador necesita saber antes de llegar. Contesta con un toque; si no sabes, «No sé» y queda pendiente de confirmar en la visita.</p>';
+  var O = visitaOf(S), PD = obraPend(S), h = '<p class="note">Lo que el colaborador necesita saber antes de llegar. Contesta con un toque; si no sabes, «No sé» y queda pendiente de confirmar en la visita.</p>';
   h += '<p class="note gap4">' + (PD.length ? '<b>Faltan ' + PD.length + '</b> por confirmar' : '<b>✓ Todo contestado</b>') + '</p>';
   h += '<p class="sub gap12">Piso</p><p class="note gap4">Con loseta no se usa la pistola de fulminante.</p>' + obq('loseta', O.loseta, [['true', 'Con loseta'], ['false', 'Sin loseta (concreto)']]);
   h += '<p class="sub gap12">Techo</p>' + obq('techo', O.techo, [['losa', 'Losa de concreto'], ['plafon', 'Plafón de tablaroca']]);
@@ -973,7 +973,7 @@ function init(){
   if (SHARE){ DB = {cur: 'share', list: {}, thumbs: {}, lastObra: ''}; dbWrite = function(){}; } else dbLoad();
   if (SHARE){ DB.cur = 'share'; DB.list.share = SHARE.S; }
   if (DB.cur && DB.list[DB.cur]) S = Object.assign(newProject(), DB.list[DB.cur]); else { DB.cur = uid(); S = newProject(); }
-  try { mergeCejas(S); } catch (e) {}
+  visitaFix(S); try { mergeCejas(S); } catch (e) {}
   clampOps(S);
   $('pname').value = S.name;
   $('pname').addEventListener('change', function(){ S.name = this.value.trim() || 'Proyecto sin nombre'; dbSave(); if (UI.tab === 'doc') renderDoc(); });

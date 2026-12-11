@@ -346,12 +346,15 @@ function modCheck(f){ function m2s(x){ return Number(x).toFixed(2); } // renglon
   return L;
 }
 /* ===== Datos de la visita (los lee el panel de obras para elegir cómo fijar cada mueble) =====
-   P.obra = {muros: {'<i del muro>': 'concreto'|'block'|'tabique'|'tablaroca'|'otro'},
+   P.visita = {muros: {'<i del muro>': 'concreto'|'block'|'tabique'|'tablaroca'|'otro'},
              inst: {'<i>': {hay: true|false, alto: ['abajo','medio','arriba'], lado: ['izq','centro','der']}},
              loseta: true|false, techo: 'losa'|'plafon', ocupada: true|false, otros: true|false}
    En cada mueble a la medida: f.colgado true|false; f.lav = {tipo, ancho (m), modelo, desague: {h, x}, toma: {h, x}}
    (h = altura desde el piso en m; x = m desde la esquina izquierda del muro f.wall, viéndolo desde dentro).
    null = "no sé" (se revisa en obra). Sin la clave = no se ha preguntado. Las dos cosas salen como pendientes. */
+/* OJO: P.obra es el NOMBRE de la obra (texto). Los datos de la visita van en P.visita. */
+function visitaOf(P){ return P && P.visita && typeof P.visita === 'object' ? P.visita : {}; }
+function visitaFix(P){ /* la versión ETAPA18 los guardó en P.obra y borró el nombre: se pasan a P.visita */ if (P && P.obra && typeof P.obra === 'object'){ if (!P.visita || typeof P.visita !== 'object') P.visita = P.obra; P.obra = ''; } return P; }
 var OBRA_MAT = [['concreto', 'Concreto'], ['block', 'Block'], ['tabique', 'Tabique'], ['tablaroca', 'Tablaroca'], ['otro', 'Otro']];
 var OBRA_LAVT = [['ovalin', 'Ovalín empotrado'], ['sobreponer', 'De sobreponer'], ['pedestal', 'Pedestal'], ['otro', 'Otro']];
 function obraMods(P){ return (P.furn || []).filter(function(f){ return f.k === 'mod' && !f.exist && f.wall != null && P.pts && P.pts[f.wall]; }); }
@@ -365,7 +368,7 @@ function obraLavX(P, f){ /* centro del primer lavabo (o tarja) medido desde la e
   return Math.round(obraFurnT(P, f) * 100) / 100;
 }
 function obraPend(P){
-  var O = P.obra || {}, M = O.muros || {}, I = O.inst || {}, L = [];
+  var O = visitaOf(P), M = O.muros || {}, I = O.inst || {}, L = [];
   obraWalls(P).forEach(function(i){ var m = M[i], wn = 'M' + (i + 1);
     if (m == null) L.push('Material del muro ' + wn + ' (concreto, block, tabique o tablaroca)');
     if (m !== 'tablaroca') return;
@@ -385,7 +388,7 @@ function obraPend(P){
   return L;
 }
 function obraSays(P){ /* lo ya contestado, en renglones cortos */
-  var O = P.obra || {}, M = O.muros || {}, I = O.inst || {}, L = [], AL = {abajo: 'abajo', medio: 'a media altura', arriba: 'arriba'}, LA = {izq: 'izquierda', centro: 'centro', der: 'derecha'};
+  var O = visitaOf(P), M = O.muros || {}, I = O.inst || {}, L = [], AL = {abajo: 'abajo', medio: 'a media altura', arriba: 'arriba'}, LA = {izq: 'izquierda', centro: 'centro', der: 'derecha'};
   function nm(list, v){ for (var k = 0; k < list.length; k++) if (list[k][0] === v) return list[k][1]; return v; }
   function cm(v){ return Math.round(v * 100) + ' cm'; }
   obraWalls(P).forEach(function(i){ var m = M[i]; if (m == null) return; var s = 'Muro M' + (i + 1) + ': ' + nm(OBRA_MAT, m).toLowerCase();

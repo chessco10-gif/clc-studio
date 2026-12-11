@@ -16,7 +16,7 @@ function undo(){
 
 /* ---------- persistencia ---------- */
 var STORE = 'clc-studio-v1', DB = {cur: null, list: {}, thumbs: {}, lastObra: ''};
-function dbLoad(){ try { var r = localStorage.getItem(STORE); if (r) DB = JSON.parse(r); } catch (e) {} if (!DB.thumbs) DB.thumbs = {}; if (!DB.list) DB.list = {}; }
+function dbLoad(){ try { var r = localStorage.getItem(STORE); if (r) DB = JSON.parse(r); } catch (e) {} if (!DB.thumbs) DB.thumbs = {}; if (!DB.list) DB.list = {}; Object.keys(DB.list).forEach(function(k){ visitaFix(DB.list[k]); }); }
 function dbWrite(){
   try { localStorage.setItem(STORE, JSON.stringify(DB)); }
   catch (e) { // sin espacio: soltar miniaturas viejas y reintentar

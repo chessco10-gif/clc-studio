@@ -31,7 +31,7 @@ function restoreMesh(id){
 function openRoom(id){
   if (!DB.list[id]) return;
   if (id !== DB.cur){ snapThumb(); dbSave(); }
-  DB.cur = id; S = Object.assign(newProject(), JSON.parse(JSON.stringify(DB.list[id]))); clampOps(S); try { mergeCejas(S); } catch (e) {}
+  DB.cur = id; S = Object.assign(newProject(), JSON.parse(JSON.stringify(DB.list[id]))); visitaFix(S); clampOps(S); try { mergeCejas(S); } catch (e) {}
   hist = []; $('bUndo').disabled = true; UI.sel = null; UI.sel3 = null; UI.props = null; T.meshMode = null; UI.chat = [];
   if (T.meshG) removeMeshLayer(); if (T.ok){ measClear(); measToggle(false); }
   closeLib(); hideHome(); fitPlan(); setMode(S.closed ? 'edit' : 'draw'); changed();
