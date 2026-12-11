@@ -361,9 +361,12 @@ function drawPlan(){
     g.beginPath(); g.moveTo(A2.x + nx * (WT * PV.s + 4), A2.y + ny * (WT * PV.s + 4)); g.lineTo(A2.x + sx + nx * 5, A2.y + sy + ny * 5); g.moveTo(B2.x + nx * (WT * PV.s + 4), B2.y + ny * (WT * PV.s + 4)); g.lineTo(B2.x + sx + nx * 5, B2.y + sy + ny * 5);
     g.moveTo(A2.x + sx, A2.y + sy); g.lineTo(B2.x + sx, B2.y + sy); g.stroke();
     [[A2, 1], [B2, -1]].forEach(function(t){ var cx0 = t[0].x + sx, cy0 = t[0].y + sy; g.beginPath(); g.moveTo(cx0 - 4 * (ux - nx), cy0 - 4 * (uy - ny)); g.lineTo(cx0 + 4 * (ux - nx), cy0 + 4 * (uy - ny)); g.stroke(); });
-    var tx = fmt(len), tw = g.measureText(tx).width + 12, mx = (A2.x + B2.x) / 2 + sx, my = (A2.y + B2.y) / 2 + sy;
+    /* levantamiento con escaneo: nombre de cada muro (M1, M2…) y los que el escaneo no agarró bien, en naranja o rojo */
+    var SR = S.closed && S.hasMesh && !S.surveyOk && S.scanRep && S.scanRep.n === n ? S.scanRep.walls[i] : null, srs = SR ? scanRepEst(SR.pct) : null;
+    if (SR && srs !== 'ok'){ g.save(); g.strokeStyle = srs === 'no' ? '#d64545' : '#e8892b'; g.lineWidth = 6; g.setLineDash([10, 6]); g.beginPath(); g.moveTo(A2.x, A2.y); g.lineTo(B2.x, B2.y); g.stroke(); g.restore(); }
+    var tx = (SR ? 'M' + (i + 1) + ' · ' : '') + fmt(len) + (SR && srs !== 'ok' ? ' · falta ' + (100 - SR.pct) + '%' : ''), tw = g.measureText(tx).width + 12, mx = (A2.x + B2.x) / 2 + sx, my = (A2.y + B2.y) / 2 + sy;
     var selW = UI.sel && UI.sel.k === 'wall' && UI.sel.i === i;
-    g.fillStyle = selW ? COL.sol : COL.paper; g.fillRect(mx - tw / 2, my - 9, tw, 18);
+    g.fillStyle = selW ? COL.sol : SR && srs !== 'ok' ? (srs === 'no' ? '#fde2e2' : '#fdebd6') : COL.paper; g.fillRect(mx - tw / 2, my - 9, tw, 18);
     g.fillStyle = COL.ink; g.fillText(tx, mx, my + 0.5);
   }
   // esquinas (solo al editar o dibujar)

@@ -489,7 +489,10 @@ function renderSide(){
   var h = '', q = quantities(S), sel = UI.sel;
   if (UI.tab === 'planta'){
     if (S.closed) h += stageBar();
-    if (S.closed && stageOf(S) === 'levantamiento') h += '<p class="note" style="padding:0 18px">Etapa 1: revisa aquí la forma, medidas, puertas y ventanas. La lista para cerrar el levantamiento está en 3D.</p>';
+    if (S.closed && stageOf(S) === 'levantamiento'){ var SF = scanRepFalta();
+      if (SF && SF.length) h += '<div class="screp" style="margin:0 18px 8px"><div class="sig"><i>➜</i><div><b>FALTA ESCANEAR</b><span>' + SF.join(', ') + '. En la planta salen en naranja (a medias) o rojo (casi no se vio).</span></div></div>' + (NATIVE ? '<button class="btn sm p" data-act="rescan">Seguir escaneando</button>' : '') + '</div>';
+      else if (SF) h += '<p class="note" style="padding:0 18px">✓ El escaneo agarró todos los muros, el piso y el techo.</p>';
+      h += '<p class="note" style="padding:0 18px">Etapa 1: revisa aquí la forma, medidas, puertas y ventanas. La lista para cerrar el levantamiento está en 3D.</p>'; }
     if (S.closed){
       h += sec('Cuarto', '<div class="nums"><div><b>' + fmt(q.area) + '</b><span>m²</span></div><div><b>' + fmt(q.perim) + '</b><span>m perímetro</span></div><div><b>' + S.pts.length + '</b><span>muros</span></div></div><label class="f">Altura del plafón (m)<input data-fld="H" type="number" step="0.05" inputmode="decimal" value="' + S.H + '"></label><div class="row gap12">' + (S.hasMesh ? '<button class="btn p" data-act="replan">Rehacer planta con el escaneo</button>' : '') + '<button class="btn" data-act="redraw">Trazar otro cuarto</button></div>');
     } else if (S.pts.length){
@@ -708,6 +711,7 @@ function applyMeshJSON(J, opt){
   STR = STR.concat(CL);
   checkpoint(); S.pts = P.pts; S.closed = true; S.walls = keepWalls && keepWalls.length === P.walls.length ? keepWalls : P.walls; S.H = P.H; S.ops = P.ops; S.furn = STR.concat(keepFurn); S.floor = S.floor || 'piso_madera'; if (J.scanId) S.scanId = J.scanId; S.surveyOk = false; S.stage = 'levantamiento'; S.chk = {}; mergeCejas(S);
   S.hasMesh = true; S.src = 'mesh'; S.meshMeta = {th: m.th, ox: m.ox, oy: m.oy, floorY: info.floorY, ceilY: info.ceilY};
+  try { S.scanRep = scanReport(pos, idx, cls, info.floorY, S.H, S.pts, S.ops, toPlan, (J.frames || []).length); } catch (e) { S.scanRep = null; }
   fitPlan(); setMode('edit'); changed();
   if (T.ok){ T.meshJ = J; buildMeshClean(pos, idx, cls, info, J.frames); }
   var sid = DB.cur; if (!repl) meshPut(sid, J).catch(function(){ S.hasMesh = false; dbSave(); toast('La malla no se pudo guardar en este equipo'); });
