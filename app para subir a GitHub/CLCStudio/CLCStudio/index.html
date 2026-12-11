@@ -5328,6 +5328,13 @@ function ajLavabo(f0, a) {
   if (L.d > f0.d + 0.0005) auto.d = L.d;
   return { ...a, dim: { ...auto, ...dm } };
 }
+/* v52 · mueble que en CLC Studio quedó en No («¿Qué trabajos se van a hacer?», S.works['mod' + uid]): no va en esta obra.
+   Lo que CLC decida en el panel manda: «No va en esta obra» lo quita y «Volver a poner» (oculto: false) lo regresa. */
+function noVaEnStudio(S, f) {
+  if (!f || !S || !S.works) return false;
+  const W = typeof window !== 'undefined' ? window : globalThis, k = typeof W.modKey === 'function' ? W.modKey(f) : f.uid;   /* modKey (pure.js): uid o tipo@muro@ancho, sin escribir nada */
+  return !!k && S.works['mod' + k] === false;
+}
 function mueblesDe(S, aj, conOcultos) {
   const A = (aj && aj.muebles) || {}, todos0 = (S.furn || []).filter(f => f.k === 'mod' && !f.exist && f.mods && f.mods.length);
   const todos = todos0.map(g => conDim(S, g, ajLavabo(g, A[llaveMueble(g)])));   /* la llave siempre sale del diseño original */
@@ -5372,7 +5379,7 @@ function mueblesDe(S, aj, conOcultos) {
     /* v38 · lavabo a tope de un lado: se reparte con el ancho final (ya con las medidas en sitio) */
     /* el hueco de repisas con división nueva solo si CLC lo marca (cambia metales, tabla y material) */
     if (aLav && esTabla(f) && (a.lavaboLado === 'izq' || a.lavaboLado === 'der')) { f.lavaboLado = a.lavaboLado; if (a.lavaboHueco) { f.lavaboHueco = true; f.mods = modsLavaboLado(f); } }
-    return { i, k, f, esc: { w: f0.w, h: f0.h, d: f0.d }, dim: limpiarDim(a.dim), lavAuto: aLav, nombre: (a.nombre || '').trim() || auto, auto, oculto: !!a.oculto, clc: esTabla(f), ub, planta };
+    return { i, k, f, esc: { w: f0.w, h: f0.h, d: f0.d }, dim: limpiarDim(a.dim), lavAuto: aLav, nombre: (a.nombre || '').trim() || auto, auto, oculto: a.oculto != null ? !!a.oculto : noVaEnStudio(S, f0), clc: esTabla(f), ub, planta };
   }).filter(m => conOcultos || !m.oculto);
 }
 
