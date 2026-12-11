@@ -7,7 +7,7 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTES = ['part1.html', 'pure.js', 'plan.js', 'three.js', 'lib.js', 'design.js', 'procesos.js', 'obra.js', 'ui.js']
 # procesos.js es COPIA IDÉNTICA del panel (SITIO WEB …/portal/panel/procesos.js): no se edita aquí. Su huella se revisa en Tests/web_prueba.py.
-PROCESOS_SHA = '912826d4b2ef6d4e5b86f50bdfa7937db0f31e4a0c6cf01e22cf2de1f8892262'
+PROCESOS_SHA = '7cddf40a172218a92da06eb1b472dda1e1c15e9a1f3b7f9c4d72357f3e1cea20'
 CDN = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'
 
 

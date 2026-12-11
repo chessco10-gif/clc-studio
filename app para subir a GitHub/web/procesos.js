@@ -1881,8 +1881,12 @@ function fichaExtra(x, H) {
 function trabajosDe(S, aj) {
   const ocultos = new Set(mueblesDe(S, aj, true).filter(m => m.oculto).map(m => m.k));
   const AM = (aj && aj.muebles) || {};                                   /* las cuentas de Studio usan las medidas con el cambio del cliente */
-  const S2 = { ...S, furn: (S.furn || []).filter(f => !(f.k === 'mod' && ocultos.has(llaveMueble(f)))).map(f => f.k === 'mod' ? conDim(S, f, ajLavabo(f, AM[llaveMueble(f)])) : f) };
-  const filas = window.materials(S2) || [], Q = window.quantities(S2) || {}, caras = Q.faces || [];
+  /* v50 · copia de cada pieza: materials de Studio les pone un uid al azar (furnUid) y eso cambiaría la llave de los muebles guardados */
+  const S2 = { ...S, furn: (S.furn || []).filter(f => !(f.k === 'mod' && ocultos.has(llaveMueble(f)))).map(f => ({ ...(f.k === 'mod' ? conDim(S, f, ajLavabo(f, AM[llaveMueble(f)])) : f) })) };
+  const filas = window.materials(S2) || [], Q = window.quantities(S2) || {};
+  /* v50 · solo las caras que se tocan en la obra (mismas reglas que materials de Studio) */
+  const KO = typeof window.obraWorkKeys === 'function' && typeof window.faceEnObra === 'function' ? window.obraWorkKeys(S2, Q) : null;
+  const caras = (Q.faces || []).filter(c => !KO || window.faceEnObra(S2, c, KO));
   const extras = ((aj && aj.extras) || []).map(x => ({ x, F: fichaExtra(x, S.H) }));
   const grupos = [];
   filas.forEach(r => { if (FUERA.test(r.g)) return; let G = grupos.find(g => g.g === r.g); if (!G) { G = { g: r.g, filas: [] }; grupos.push(G); } G.filas.push(r); });
@@ -1898,7 +1902,10 @@ function trabajosDe(S, aj) {
       extras.forEach(e => e.F.placa.forEach(p => tiras.push(p)));
       if (tiras.length) { G.placas = planoVeta(tiras); G.extraM2 = extras.reduce((s, e) => s + (e.F.pvc ? (e.F.a + e.F.b) * e.F.h : 0), 0); G.q += G.extraM2; }
     } else if (G.g === 'Pintura') {
-      G.donde = [caras.filter(c => esPintura(c.mat) && !c.off && (c.net || 0) > 0.05).map(c => c.label + ' ' + fm(c.net)).join(' · ') + ' (m² por muro)'];
+      const cp = caras.filter(c => esPintura(c.mat) && !c.off && (c.net || 0) > 0.05), pc = cp.map(c => c.label + ' ' + fm(c.net));
+      const resto = G.q - cp.reduce((s, c) => s + c.net, 0);              /* plafón, cejas, columnas y boquillas que también se pintan */
+      if (resto > 0.05) pc.push((KO && KO.plafon ? 'plafón y otros ' : 'otros ') + fm(resto));
+      G.donde = pc.length ? [pc.join(' · ') + ' (m²)'] : [];
     } else if (G.g === 'Piso') G.donde = ['Todo el piso: ' + fm(G.q) + ' m² · ' + nomDe(S.floor)];
     else if (G.g === 'Plafón') G.donde = ['Todo el plafón: ' + fm(G.q) + ' m² · ' + nomDe(S.ceil) + (S.cs && S.cs.type && S.cs.type !== 'liso' ? ' · ' + S.cs.type : ' · liso')];
     else if (G.g === 'Muros nuevos') G.donde = (S.furn || []).filter(f => f.k === 'muro' && !f.auto && !f.demo).map(f => 'Muro nuevo de ' + cm(f.w) + ' cm × ' + cm(f.h || S.H) + ' cm de alto · grueso ' + cm(f.d) + ' cm' + (f.canal ? ' (canal ' + CANALES[f.canal][0] + ')' : ''));

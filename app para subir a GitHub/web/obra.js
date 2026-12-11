@@ -54,7 +54,9 @@ function obraWorks(P){ /* qué trabajo va lo decide obraWorkKeys (pure.js, igual
   add('demo', 'Demolición de muros', 'Muros marcados para demoler');
   add('muros', 'Muros nuevos de tablaroca', (P.furn || []).filter(function(f){ return f.k === 'muro' && !f.auto; }).length + ' muro(s)');
   add('plafon', 'Plafón', mn(P.ceil) + (cs.type === 'cajillo' ? ' con cajillo' : regOn(P) ? ' registrable' : ''));
-  add('muroacab', 'Acabado de muros', (q.faces || []).filter(function(w){ return !w.out && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key}); }).map(function(w){ return w.label; }).join(', '));
+  var caras = (q.faces || []).filter(function(w){ return !w.out && surfTouched(P, w.kind === 'p' && !w.split ? {t: 'wall', i: w.i} : {t: 'face', key: w.key}); });
+  add('revest', 'Revestimiento de muros (PVC, lambrín, panel)', caras.filter(function(w){ return !caraPintura(w); }).map(function(w){ return w.label; }).join(', '));
+  add('muroacab', 'Pintura de muros', caras.filter(caraPintura).map(function(w){ return w.label; }).join(', '));
   add('piso', 'Piso', mn(P.floor));
   (P.furn || []).forEach(function(f){ if (f.k === 'mod' && !f.exist) add('mod' + furnUid(f), f.label || 'Mueble a la medida', fmt(f.w) + ' × ' + fmt(f.h) + ' m'); });
   add('ilum', 'Iluminación (lámparas y LED)', lightCircuits(P).map(function(c){ return c.n; }).join(', '));
