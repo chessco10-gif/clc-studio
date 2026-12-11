@@ -25,9 +25,14 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
     @Published var located = true        // al continuar un escaneo: ya se ubicó en el cuarto
     @Published var noMap = false         // se pidió continuar pero no había mapa guardado del escaneo anterior
     @Published var zones = 0             // pedazos de malla que ARKit ya armó (para saber que sí está escaneando)
-    @Published var falta: String? = nil  // qué falta en palabras: muros, piso o techo
     @Published var aviso: String? = nil  // muy rápido, poca luz… (lo que hace que la malla "se mueva")
     @Published var prevCov = false       // se cargó el avance del escaneo anterior
+    @Published var partes: [Int] = [-1, -1, -1, -1, -1, -1]   // % de cada parte (CoverageMath.grupos), -1 = sin escanear
+    @Published var sigueTxt = "Empieza con el muro que tienes enfrente: recórrelo despacio de un lado a otro"
+    @Published var sigueIco = "arrow.left.and.right"
+    private var f0: SIMD2<Float>? = nil        // hacia dónde mirabas al empezar (define enfrente/derecha/atrás/izquierda)
+    private var savedF0: SIMD2<Float>? = nil
+    private var centro: SIMD2<Float>? = nil    // centro de los muros escaneados (solo en covQ)
     private var unsteadySince: TimeInterval = 0
     var resumeId: String?
     private var scanId = ""
@@ -81,6 +86,7 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
                 vLock.lock(); vox = u.v; vcls = u.c; vLock.unlock()
                 prevCov = !u.v.isEmpty
             }
+            if let d = try? Data(contentsOf: Self.f0URL(id)) { savedF0 = CoverageMath.unpackF0(d) }
             if let data = try? Data(contentsOf: Self.mapURL(id)),
                let map = try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: data) {
                 cfg.initialWorldMap = map; located = false; mapLoaded = true
@@ -95,6 +101,7 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
     static var mapDir: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("escaneos", isDirectory: true) }
     static func mapURL(_ id: String) -> URL { mapDir.appendingPathComponent(id + ".worldmap") }
     static func covURL(_ id: String) -> URL { mapDir.appendingPathComponent(id + ".cov") }
+    static func f0URL(_ id: String) -> URL { mapDir.appendingPathComponent(id + ".f0") }
 
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         if case .normal = camera.trackingState, !located { DispatchQueue.main.async { self.located = true } }
@@ -106,10 +113,12 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
         let id = scanId
         vLock.lock(); let v = vox, c = vcls; vLock.unlock()
         if v.isEmpty { return }
+        let f = f0
         covQ.async {
             let d = CoverageMath.pack(v, c)
             try? FileManager.default.createDirectory(at: Self.mapDir, withIntermediateDirectories: true)
             try? d.write(to: Self.covURL(id), options: .atomic)
+            if let f = f { try? CoverageMath.packF0(f).write(to: Self.f0URL(id), options: .atomic) }
         }
     }
 
@@ -159,6 +168,13 @@ final class MeshScanModel: NSObject, ObservableObject, ARSessionDelegate {
         }
         if av != aviso { aviso = av }
         if located, case .normal = frame.camera.trackingState {
+            // "enfrente" = hacia donde mirabas al empezar (al seguir escaneando, el mismo lado que la vez anterior)
+            if f0 == nil {
+                if let s = savedF0, mapLoaded { f0 = s } else {
+                    let c = frame.camera.transform.columns.2, f = SIMD2<Float>(-c.x, -c.z), l = simd_length(f)
+                    if l > 0.3 { f0 = f / l }
+                }
+            }
             // cada 6 s se guarda el mapa del cuarto, por si al final no se puede
             if frame.timestamp - lastMapSave > 6, frame.worldMappingStatus == .mapped || frame.worldMappingStatus == .extending {
                 lastMapSave = frame.timestamp; saveMap()
@@ -330,6 +346,8 @@ extension MeshScanModel: ARSCNViewDelegate {
         let c = CovCam(I: simd_inverse(t), pos: SIMD3<Float>(t.columns.3.x, t.columns.3.y, t.columns.3.z), fx: K[0][0], fy: K[1][1], cx: K[2][0], cy: K[2][1],
                        w: Float(res.width), h: Float(res.height), depth: dep, dw: dw, dh: dh)
         covBusy = true
+        let f0 = self.f0, cf = SIMD2<Float>(-t.columns.2.x, -t.columns.2.z), cfl = simd_length(cf)
+        let fwd: SIMD2<Float>? = cfl > 0.2 ? cf / cfl : nil
         covQ.async { [weak self] in
             guard let self = self else { return }
             self.stLock.lock(); let list = Array(self.states.values); self.stLock.unlock()
@@ -348,21 +366,36 @@ extension MeshScanModel: ARSCNViewDelegate {
             self.vLock.lock()
             for (k, a) in add { self.vox[k] = min(CoverageMath.need * 1.5, (self.vox[k] ?? 0) + a) }
             var sum: Float = 0, n = 0
-            var ps: [Float] = [0, 0, 0], pn: [Int] = [0, 0, 0]
+            var ps = [Float](repeating: 0, count: 6), pn = [Int](repeating: 0, count: 6)
+            var cs = SIMD2<Float>(0, 0), cn: Float = 0
+            let cen = self.centro ?? SIMD2<Float>(c.pos.x, c.pos.z)
             for s in list {
                 for (i, k) in s.keys.enumerated() {
                     let q = min(1, (self.vox[k] ?? 0) / CoverageMath.need); sum += q
                     let p = i < s.part.count ? Int(s.part[i]) : -1
-                    if p >= 0 { ps[p] += q; pn[p] += 1; if self.vox[k] != nil { self.vcls[k] = UInt8(p + 1) } }
+                    if p >= 0 {
+                        if self.vox[k] != nil { self.vcls[k] = UInt8(p + 1) }
+                        if p == 0 { cs += SIMD2<Float>(s.world[i].x, s.world[i].z); cn += 1 }
+                        if let f = f0 {
+                            let g = CoverageMath.grupo(p, s.world[i], s.nrm[i], centro: cen, f0: f)
+                            if g >= 0 { ps[g] += q; pn[g] += 1 }
+                        }
+                    }
                 }
                 n += s.keys.count
             }
             self.vLock.unlock()
+            if cn > 200 { self.centro = cs / cn }
             let pct = n > 0 ? min(100, Int(sum * 100 / Float(n))) : 0
             // menos de ~300 puntos de una parte = casi no se ha visto
-            let pcts = (0..<3).map { pn[$0] < 300 ? -1 : min(100, Int(ps[$0] * 100 / Float(pn[$0]))) }
-            let fa = CoverageMath.falta(pcts, avance: pct)
-            DispatchQueue.main.async { self.covBusy = false; if self.coverage != pct { self.coverage = pct }; if self.falta != fa { self.falta = fa } }
+            let pcts = (0..<6).map { pn[$0] < 300 ? -1 : min(100, Int(ps[$0] * 100 / Float(pn[$0]))) }
+            let sg = CoverageMath.siguiente(pcts, avance: pct, f0: f0, fwd: fwd)
+            DispatchQueue.main.async {
+                self.covBusy = false
+                if self.coverage != pct { self.coverage = pct }
+                if self.partes != pcts { self.partes = pcts }
+                if self.sigueTxt != sg.texto { self.sigueTxt = sg.texto; self.sigueIco = sg.icono }
+            }
         }
     }
 
@@ -408,6 +441,89 @@ struct MeshScanScreen: View {
     let done: (String?) -> Void
     @StateObject private var model = MeshScanModel()
     @State private var exporting = false
+    @State private var guia = true          // instrucciones de 4 pasos al empezar (se vuelven a abrir con "?")
+    static let turq = Color(red: 0.15, green: 0.92, blue: 1.0)
+
+    /// Arriba: qué hacer ahora, con flecha.
+    private var sigueCard: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: model.located ? model.sigueIco : "location.magnifyingglass")
+                .font(.system(size: 30, weight: .bold)).foregroundStyle(.black)
+                .frame(width: 48, height: 48).background(Self.turq, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.located ? "QUÉ SIGUE" : "UBICÁNDOTE…").font(.caption2.weight(.heavy)).foregroundStyle(Self.turq)
+                Text(model.located ? model.sigueTxt : "Apunta a una parte que ya escaneaste para que se ubique en el cuarto")
+                    .font(.subheadline.weight(.bold)).fixedSize(horizontal: false, vertical: true)
+                if model.located && model.prevCov {
+                    Text("Lo que ya escaneaste no sale turquesa. Nada de lo anterior se pierde.").font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12).background(Color.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 16)).foregroundStyle(.white)
+        .padding(.horizontal).padding(.top, 10)
+    }
+
+    /// Abajo: las 6 partes con ✓ lista, ◐ a medias, ○ sin escanear.
+    private var lista: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Lo que va quedando").font(.caption.weight(.heavy))
+                Spacer()
+                Text("Avance \(model.coverage)% · Fotos \(model.nFrames)/\(MeshScanModel.maxFrames)").font(.caption2.weight(.bold))
+            }
+            ProgressView(value: Double(model.coverage), total: 100).tint(model.coverage >= 85 ? .green : Self.turq)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                ForEach(0..<6, id: \.self) { i in chip(i) }
+            }
+            Text("Muros según hacia dónde mirabas al empezar · ✓ ya quedó · ◐ a medias · ○ sin escanear")
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
+        }
+        .padding(10).background(Color.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 16)).foregroundStyle(.white)
+        .padding(.horizontal)
+    }
+
+    private func chip(_ i: Int) -> some View {
+        let p = i < model.partes.count ? model.partes[i] : -1, e = CoverageMath.estado(p)
+        let ic = e == 1 ? "checkmark.circle.fill" : e == 0 ? "circle.lefthalf.filled" : "circle"
+        let col: Color = e == 1 ? .green : e == 0 ? Self.turq : .gray
+        return HStack(spacing: 4) {
+            Image(systemName: ic).foregroundStyle(col).font(.system(size: 14, weight: .bold))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(CoverageMath.cortos[i]).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                Text(e == 1 ? "Listo" : e == 0 ? "\(p)%" : "Falta").font(.system(size: 10, weight: .semibold)).foregroundStyle(col)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// Instrucciones claras de cómo escanear (al empezar, o con el botón "?").
+    private var guiaCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(resumeId == nil ? "Cómo escanear el cuarto" : "Cómo seguir escaneando").font(.title3.weight(.heavy))
+            ForEach(Array(pasos.enumerated()), id: \.offset) { k, t in
+                HStack(alignment: .top, spacing: 10) {
+                    Text("\(k + 1)").font(.headline.weight(.heavy)).foregroundStyle(.black).frame(width: 26, height: 26).background(Self.turq, in: Circle())
+                    Text(t).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Button { guia = false } label: { Text("Empezar").font(.headline.weight(.heavy)).frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent).tint(.teal).padding(.top, 4)
+        }
+        .padding(18).background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 20)).foregroundStyle(.white)
+        .padding(.horizontal, 22)
+    }
+    private var pasos: [String] {
+        var p = [String]()
+        if resumeId != nil { p.append("Primero apunta a algo que ya escaneaste: así se ubica y lo nuevo se une a lo de antes.") }
+        else { p.append("Párate en medio del cuarto, con la luz prendida.") }
+        p.append("Lo turquesa es lo que falta. Recorre cada muro despacio, a 1 o 2 metros, de un lado a otro, hasta que se apague.")
+        p.append("Arriba dice «Qué sigue» y hacia dónde voltear. Abajo ves cada parte: ✓ ya quedó, ◐ a medias, ○ sin escanear.")
+        p.append("Al final apunta al techo y al piso. Cuando todo tenga ✓, toca Terminar.")
+        return p
+    }
 
     var body: some View {
         ZStack {
@@ -419,38 +535,26 @@ struct MeshScanScreen: View {
                             .font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
                             .padding(10).background(Color.orange.opacity(0.85), in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal).padding(.top, 12)
                     }
-                    if !model.located {
-                        HStack(spacing: 10) { ProgressView().tint(.white); Text("Apunta a una parte que ya escaneaste para ubicarte…").font(.footnote.weight(.semibold)) }
-                            .padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal).padding(.top, 12)
-                    } else {
-                        Text(model.coverage >= 85 && model.falta == nil ? "¡Muy bien! Ya casi todo quedó capturado. Repasa lo que siga turquesa o toca Terminar." : (resumeId == nil ? "Camina despacio y apunta a lo turquesa: se desvanece conforme queda bien capturado." : (model.prevCov ? "Lo que ya escaneaste no sale turquesa. Apunta a lo turquesa: es lo que falta. Nada de lo anterior se pierde." : "Apunta a lo turquesa: son las zonas que faltan. Lo nuevo se une al escaneo anterior.")))
-                            .font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
-                            .padding(10).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal).padding(.top, 12)
-                        if let f = model.falta {
-                            Text(f).font(.footnote.weight(.heavy)).foregroundStyle(.black)
-                                .padding(.horizontal, 12).padding(.vertical, 6).background(Color(red: 0.15, green: 0.92, blue: 1.0), in: Capsule())
-                        }
-                    }
+                    sigueCard
                     if let a = model.aviso {
-                        Text(a).font(.footnote.weight(.heavy)).multilineTextAlignment(.center)
-                            .padding(.horizontal, 12).padding(.vertical, 6).background(Color.orange.opacity(0.9), in: Capsule()).padding(.horizontal)
+                        Label(a, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.heavy)).multilineTextAlignment(.center)
+                            .padding(.horizontal, 12).padding(.vertical, 6).background(Color.orange.opacity(0.92), in: Capsule()).padding(.horizontal)
                     }
-                    HStack(spacing: 10) {
-                        Text("Avance \(model.coverage)%").font(.caption.weight(.heavy))
-                        ProgressView(value: Double(model.coverage), total: 100).tint(model.coverage >= 85 ? .green : .teal).frame(width: 110)
-                        Text("Fotos \(model.nFrames)/\(MeshScanModel.maxFrames) · Zonas \(model.zones)").font(.caption.weight(.bold))
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(.ultraThinMaterial, in: Capsule())
                     Spacer()
+                    lista
                     HStack(spacing: 12) {
+                        Button { guia = true } label: { Image(systemName: "questionmark.circle.fill").font(.title2) }.tint(.white)
                         Button("Cancelar") { model.stop(); done(nil) }.buttonStyle(.bordered).tint(.white)
                         Button(exporting ? "Guardando…" : "Terminar") {
                             exporting = true
                             model.finish { j in done(j) }
                         }
                         .buttonStyle(.borderedProminent).tint(.teal).disabled(exporting || !model.located)
-                    }.padding(.bottom, 30)
+                    }.padding(.bottom, 24)
+                }
+                if guia {
+                    Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { guia = false }
+                    guiaCard
                 }
             } else {
                 VStack(spacing: 16) {

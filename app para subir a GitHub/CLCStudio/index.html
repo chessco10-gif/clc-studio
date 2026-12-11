@@ -268,6 +268,10 @@ body.viewer #pname{pointer-events:none}
 details.more{border:1px dashed var(--galv);border-radius:12px;padding:10px 12px}details.more summary{font-weight:700;font-size:13.5px}details.more .sec{padding-left:0;padding-right:0}
 #busy{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:rgba(10,24,34,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}#busy.on{display:grid}#busy div{background:#fff;border-radius:18px;padding:22px 26px;display:grid;justify-items:center;gap:10px;min-width:220px}#busy i{width:34px;height:34px;border-radius:50%;border:4px solid var(--galv2);border-top-color:var(--teal,#14a39a);animation:spin .8s linear infinite}#busy b{font-size:15px}@keyframes spin{to{transform:rotate(360deg)}}
 .svinfo{font-size:12.5px;font-weight:700;color:var(--ink)}
+.screp{border:1px solid var(--galv2);border-radius:14px;padding:12px;margin:10px 0 6px;background:#fbfdfd}.screp h4{margin:0 0 6px;font-size:14px}
+.screp .sig{display:flex;gap:10px;align-items:flex-start;background:#e6f7f6;border-radius:10px;padding:10px;margin:8px 0}.screp .sig i{font-style:normal;font-size:20px;line-height:1}.screp .sig b{display:block;font-size:11px;letter-spacing:.06em;color:var(--teal,#14a39a)}.screp .sig span{font-size:13px;font-weight:700}
+.screp ul{list-style:none;margin:6px 0 0;padding:0}.screp li{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--galv2);font-size:13px}.screp li:first-child{border-top:0}.screp li em{font-style:normal;font-weight:900;width:18px;text-align:center}.screp li.ok em{color:#1f9d55}.screp li.mid em{color:#e8892b}.screp li.no em{color:#d64545}.screp li small{color:var(--mute);margin-left:auto;text-align:right}
+.screp .found{font-size:12.5px;color:var(--ink);margin-top:8px}
 .svx{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.btn.sm{padding:6px 12px;font-size:12.5px;min-height:0}
 .svdone{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 18px 0;padding:10px 12px;border-radius:12px;background:rgba(20,163,154,.1);font-weight:700;font-size:13px}
 html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
@@ -2849,9 +2853,12 @@ function drawPlan(){
     g.beginPath(); g.moveTo(A2.x + nx * (WT * PV.s + 4), A2.y + ny * (WT * PV.s + 4)); g.lineTo(A2.x + sx + nx * 5, A2.y + sy + ny * 5); g.moveTo(B2.x + nx * (WT * PV.s + 4), B2.y + ny * (WT * PV.s + 4)); g.lineTo(B2.x + sx + nx * 5, B2.y + sy + ny * 5);
     g.moveTo(A2.x + sx, A2.y + sy); g.lineTo(B2.x + sx, B2.y + sy); g.stroke();
     [[A2, 1], [B2, -1]].forEach(function(t){ var cx0 = t[0].x + sx, cy0 = t[0].y + sy; g.beginPath(); g.moveTo(cx0 - 4 * (ux - nx), cy0 - 4 * (uy - ny)); g.lineTo(cx0 + 4 * (ux - nx), cy0 + 4 * (uy - ny)); g.stroke(); });
-    var tx = fmt(len), tw = g.measureText(tx).width + 12, mx = (A2.x + B2.x) / 2 + sx, my = (A2.y + B2.y) / 2 + sy;
+    /* levantamiento con escaneo: nombre de cada muro (M1, M2…) y los que el escaneo no agarró bien, en naranja o rojo */
+    var SR = S.closed && S.hasMesh && !S.surveyOk && S.scanRep && S.scanRep.n === n ? S.scanRep.walls[i] : null, srs = SR ? scanRepEst(SR.pct) : null;
+    if (SR && srs !== 'ok'){ g.save(); g.strokeStyle = srs === 'no' ? '#d64545' : '#e8892b'; g.lineWidth = 6; g.setLineDash([10, 6]); g.beginPath(); g.moveTo(A2.x, A2.y); g.lineTo(B2.x, B2.y); g.stroke(); g.restore(); }
+    var tx = (SR ? 'M' + (i + 1) + ' · ' : '') + fmt(len) + (SR && srs !== 'ok' ? ' · falta ' + (100 - SR.pct) + '%' : ''), tw = g.measureText(tx).width + 12, mx = (A2.x + B2.x) / 2 + sx, my = (A2.y + B2.y) / 2 + sy;
     var selW = UI.sel && UI.sel.k === 'wall' && UI.sel.i === i;
-    g.fillStyle = selW ? COL.sol : COL.paper; g.fillRect(mx - tw / 2, my - 9, tw, 18);
+    g.fillStyle = selW ? COL.sol : SR && srs !== 'ok' ? (srs === 'no' ? '#fde2e2' : '#fdebd6') : COL.paper; g.fillRect(mx - tw / 2, my - 9, tw, 18);
     g.fillStyle = COL.ink; g.fillText(tx, mx, my + 0.5);
   }
   // esquinas (solo al editar o dibujar)
@@ -4555,7 +4562,7 @@ function surveyCard(){
   if (!S.hasMesh) C.malla = true;
   var nOk = SURVEY.filter(function(x){ return C[x.k]; }).length, all = nOk === SURVEY.length;
   var nc = S.furn.filter(function(f){ return f.k === 'columna'; }).length, nt = S.furn.filter(function(f){ return f.k === 'trabe'; }).length;
-  var h = '<p class="note">Revisa cada punto y márcalo. Cuando los ' + SURVEY.length + ' estén listos, cierra el levantamiento para pasar a la remodelación.</p>';
+  var h = scanRepHTML() + '<p class="note">Revisa cada punto y márcalo. Cuando los ' + SURVEY.length + ' estén listos, cierra el levantamiento para pasar a la remodelación.</p>';
   h += '<div class="svprog"><div style="width:' + Math.round(nOk * 100 / SURVEY.length) + '%"></div></div><p class="note gap4"><b>' + nOk + ' de ' + SURVEY.length + '</b> revisados</p>';
   SURVEY.forEach(function(x){
     var extra = '';
@@ -4569,6 +4576,73 @@ function surveyCard(){
   });
   h += '<div class="row gap12"><button class="btn p big" data-act="svclose"' + (all ? '' : ' disabled') + '>' + (all ? 'Cerrar levantamiento' : 'Faltan ' + (SURVEY.length - nOk) + ' por revisar') + '</button></div>';
   return sec('Etapa 1 · Levantamiento', h);
+}
+/* ================= LO QUE AGARRÓ EL ESCANEO =================
+   Cuánto se vio de cada muro (abajo y arriba, sin contar puertas y ventanas), del piso y del techo.
+   toPlan(x, z) pasa del mundo del escaneo a la planta. Se guarda en S.scanRep. */
+function scanReport(pos, idx, cls, floorY, H, pts, ops, toPlan, nFotos){
+  var n = pts.length, E = [], i, f, B = 0.1;
+  for (i = 0; i < n; i++){ var e = edgeInfo(pts, i), nb = Math.max(1, Math.ceil(e.len / B)); E.push({e: e, nb: nb, lo: new Uint8Array(nb), hi: new Uint8Array(nb)}); }
+  var G = 0.25, fl = new Set(), ce = new Set(), nf = cls.length, st = Math.max(1, Math.floor(nf / 300000));
+  for (f = 0; f < nf; f += st){
+    var c = cls[f], a = idx[3 * f] * 3, b = idx[3 * f + 1] * 3, d = idx[3 * f + 2] * 3;
+    var y = (pos[a + 1] + pos[b + 1] + pos[d + 1]) / 3 - floorY, p = toPlan((pos[a] + pos[b] + pos[d]) / 3, (pos[a + 2] + pos[b + 2] + pos[d + 2]) / 3);
+    if (c === 2){ if (y < 0.3) fl.add(Math.floor(p.x / G) + '_' + Math.floor(p.y / G)); continue; }
+    if (c === 3){ if (y > H * 0.7) ce.add(Math.floor(p.x / G) + '_' + Math.floor(p.y / G)); continue; }
+    if (c !== 0 && c !== 1 && c !== 6 && c !== 7) continue;
+    if (y < 0.05 || y > H - 0.05) continue;
+    for (i = 0; i < n; i++){ var w = E[i], q = w.e, dx = p.x - q.a.x, dy = p.y - q.a.y, t = dx * q.ux + dy * q.uy;
+      if (t < 0 || t > q.len || Math.abs(dx * q.nx + dy * q.ny) > 0.2) continue;
+      (y < H / 2 ? w.lo : w.hi)[Math.min(w.nb - 1, Math.floor(t / B))] = 1; }
+  }
+  var walls = E.map(function(w, i){
+    var hl = 0, hh = 0, cnt = 0;
+    for (var k = 0; k < w.nb; k++){ var t = (k + 0.5) * B;
+      if ((ops || []).some(function(o){ return o.wall === i && Math.abs(t - o.pos) < o.w / 2; })) continue; /* puertas y ventanas no cuentan */
+      cnt++; hl += w.lo[k]; hh += w.hi[k]; }
+    if (!cnt) return {lo: 100, hi: 100, pct: 100};
+    var lo = Math.round(hl * 100 / cnt), hi = Math.round(hh * 100 / cnt);
+    return {lo: lo, hi: hi, pct: Math.round((lo + hi) / 2)};
+  });
+  var bb = bbox(pts), tot = 0, hf = 0, hc = 0;
+  for (var gx = Math.floor(bb.x0 / G); gx <= Math.floor(bb.x1 / G); gx++) for (var gy = Math.floor(bb.y0 / G); gy <= Math.floor(bb.y1 / G); gy++){
+    if (!pip({x: (gx + 0.5) * G, y: (gy + 0.5) * G}, pts)) continue; tot++;
+    var key = gx + '_' + gy; if (fl.has(key)) hf++; if (ce.has(key)) hc++; }
+  return {walls: walls, piso: tot ? Math.round(hf * 100 / tot) : 0, techo: tot ? Math.round(hc * 100 / tot) : 0, fotos: nFotos || 0, n: n, at: Date.now()};
+}
+function scanRepEst(p){ return p >= 85 ? 'ok' : p >= 40 ? 'mid' : 'no'; }
+/* lo que falta escanear, en corto (M4 arriba, techo…); null si no hay reporte vigente */
+function scanRepFalta(){
+  var R = S.scanRep; if (!R || !S.hasMesh || R.n !== S.pts.length) return null;
+  var F = [];
+  R.walls.forEach(function(w, i){ if (w.pct >= 85) return; F.push('M' + (i + 1) + (w.lo < 70 && w.hi >= 70 ? ' abajo' : w.hi < 70 && w.lo >= 70 ? ' arriba' : '')); });
+  if (R.piso < 85) F.push('piso'); if (R.techo < 85) F.push('techo');
+  return F;
+}
+function scanRepHTML(){
+  var R = S.scanRep; if (!R || !S.hasMesh) return '';
+  if (R.n !== S.pts.length) return '<div class="screp"><h4>Lo que agarró el escaneo</h4><p class="note">La planta cambió desde el escaneo. Toca <b>Rehacer planta con el escaneo</b> para revisar otra vez qué agarró.</p></div>';
+  var IC = {ok: '✓', mid: '◐', no: '○'}, li = [], falta = [];
+  R.walls.forEach(function(w, i){
+    var s = scanRepEst(w.pct), nm = 'M' + (i + 1), len = edgeInfo(S.pts, i).len, why = '';
+    if (s !== 'ok'){ why = w.lo < 70 && w.hi >= 70 ? 'falta la parte de abajo (puede estar tapada por muebles)' : w.hi < 70 && w.lo >= 70 ? 'falta la parte de arriba' : 'falta buena parte';
+      falta.push(nm + (w.lo < 70 && w.hi >= 70 ? ' abajo' : w.hi < 70 && w.lo >= 70 ? ' arriba' : '')); }
+    li.push('<li class="' + s + '"><em>' + IC[s] + '</em><span><b>' + nm + '</b> · ' + fmt(len) + ' m</span><small>' + (s === 'ok' ? 'Listo · ' + w.pct + '%' : w.pct + '% · ' + why) + '</small></li>');
+  });
+  [['Piso', R.piso, 'apunta hacia abajo'], ['Techo', R.techo, 'apunta hacia arriba']].forEach(function(x){ var s = scanRepEst(x[1]);
+    if (s !== 'ok') falta.push(x[0].toLowerCase());
+    li.push('<li class="' + s + '"><em>' + IC[s] + '</em><span><b>' + x[0] + '</b></span><small>' + (s === 'ok' ? 'Listo · ' + x[1] + '%' : x[1] + '% · falta: ' + x[2]) + '</small></li>'); });
+  var sf = R.fotos >= 30 ? 'ok' : R.fotos >= 10 ? 'mid' : 'no';
+  li.push('<li class="' + sf + '"><em>' + IC[sf] + '</em><span><b>Fotos</b> (color real)</span><small>' + R.fotos + ' fotos' + (sf === 'ok' ? '' : ' · pocas: algunas partes pueden salir sin su color') + '</small></li>');
+  var all = R.walls.concat([{pct: R.piso}, {pct: R.techo}]), avg = Math.round(all.reduce(function(s, w){ return s + w.pct; }, 0) / all.length);
+  var cnt = function(k){ return S.furn.filter(function(f){ return f.k === k; }).length; }, ops = function(t){ return S.ops.filter(function(o){ return o.type === t; }).length; };
+  var found = ops('puerta') + ' puertas · ' + ops('ventana') + ' ventanas · ' + cnt('muro') + ' muros divisorios · ' + cnt('ceja') + ' cejas · ' + cnt('columna') + ' columnas · ' + cnt('trabe') + ' trabes · ' + S.furn.filter(function(f){ return f.k === 'mod' && f.exist; }).length + ' clósets o repisas';
+  var sig = falta.length
+    ? '<i>➜</i><div><b>QUÉ SIGUE</b><span>Toca <u>Seguir escaneando</u> y apunta a: ' + falta.slice(0, 6).join(', ') + (falta.length > 6 ? '…' : '') + '. Lo que ya está no se pierde. En la planta, los muros que faltan salen en naranja.</span></div>'
+    : '<i>✓</i><div><b>QUÉ SIGUE</b><span>El escaneo agarró todo. Revisa los puntos de abajo y márcalos.</span></div>';
+  return '<div class="screp"><h4>Lo que agarró el escaneo · ' + avg + '%' + (S.scans > 1 ? ' <span class="note">(' + S.scans + ' escaneos unidos)</span>' : '') + '</h4>' +
+    '<div class="sig">' + sig + '</div>' + (falta.length && NATIVE ? '<button class="btn sm p" data-act="rescan">Seguir escaneando</button>' : '') +
+    '<ul>' + li.join('') + '</ul><p class="found"><b>Encontró:</b> ' + found + '.</p></div>';
 }
 function surveyClosedCard(){
   if (!S.surveyOk) return '';
@@ -7515,7 +7589,10 @@ function renderSide(){
   var h = '', q = quantities(S), sel = UI.sel;
   if (UI.tab === 'planta'){
     if (S.closed) h += stageBar();
-    if (S.closed && stageOf(S) === 'levantamiento') h += '<p class="note" style="padding:0 18px">Etapa 1: revisa aquí la forma, medidas, puertas y ventanas. La lista para cerrar el levantamiento está en 3D.</p>';
+    if (S.closed && stageOf(S) === 'levantamiento'){ var SF = scanRepFalta();
+      if (SF && SF.length) h += '<div class="screp" style="margin:0 18px 8px"><div class="sig"><i>➜</i><div><b>FALTA ESCANEAR</b><span>' + SF.join(', ') + '. En la planta salen en naranja (a medias) o rojo (casi no se vio).</span></div></div>' + (NATIVE ? '<button class="btn sm p" data-act="rescan">Seguir escaneando</button>' : '') + '</div>';
+      else if (SF) h += '<p class="note" style="padding:0 18px">✓ El escaneo agarró todos los muros, el piso y el techo.</p>';
+      h += '<p class="note" style="padding:0 18px">Etapa 1: revisa aquí la forma, medidas, puertas y ventanas. La lista para cerrar el levantamiento está en 3D.</p>'; }
     if (S.closed){
       h += sec('Cuarto', '<div class="nums"><div><b>' + fmt(q.area) + '</b><span>m²</span></div><div><b>' + fmt(q.perim) + '</b><span>m perímetro</span></div><div><b>' + S.pts.length + '</b><span>muros</span></div></div><label class="f">Altura del plafón (m)<input data-fld="H" type="number" step="0.05" inputmode="decimal" value="' + S.H + '"></label><div class="row gap12">' + (S.hasMesh ? '<button class="btn p" data-act="replan">Rehacer planta con el escaneo</button>' : '') + '<button class="btn" data-act="redraw">Trazar otro cuarto</button></div>');
     } else if (S.pts.length){
@@ -7734,6 +7811,7 @@ function applyMeshJSON(J, opt){
   STR = STR.concat(CL);
   checkpoint(); S.pts = P.pts; S.closed = true; S.walls = keepWalls && keepWalls.length === P.walls.length ? keepWalls : P.walls; S.H = P.H; S.ops = P.ops; S.furn = STR.concat(keepFurn); S.floor = S.floor || 'piso_madera'; if (J.scanId) S.scanId = J.scanId; S.surveyOk = false; S.stage = 'levantamiento'; S.chk = {}; mergeCejas(S);
   S.hasMesh = true; S.src = 'mesh'; S.meshMeta = {th: m.th, ox: m.ox, oy: m.oy, floorY: info.floorY, ceilY: info.ceilY};
+  try { S.scanRep = scanReport(pos, idx, cls, info.floorY, S.H, S.pts, S.ops, toPlan, (J.frames || []).length); } catch (e) { S.scanRep = null; }
   fitPlan(); setMode('edit'); changed();
   if (T.ok){ T.meshJ = J; buildMeshClean(pos, idx, cls, info, J.frames); }
   var sid = DB.cur; if (!repl) meshPut(sid, J).catch(function(){ S.hasMesh = false; dbSave(); toast('La malla no se pudo guardar en este equipo'); });

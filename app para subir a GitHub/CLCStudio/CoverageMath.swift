@@ -100,4 +100,69 @@ enum CoverageMath {
         for i in 0..<min(3, pcts.count) where pcts[i] >= 0 && pcts[i] < 85 && pcts[i] < pv { peor = i; pv = pcts[i] }
         return peor >= 0 ? nombres[peor] + " (\(pv)%)" + donde[peor] : nil
     }
+
+    // MARK: guía por partes del cuarto (qué ya quedó, qué falta y qué sigue)
+    static let grupos = ["Muro de enfrente", "Muro derecho", "Muro de atrás", "Muro izquierdo", "Piso", "Techo"]
+    static let cortos = ["Enfrente", "Derecha", "Atrás", "Izquierda", "Piso", "Techo"]
+
+    /// Grupo de un punto: 0–3 muros según de qué lado del cuarto quedan (respecto a hacia dónde mirabas al empezar),
+    /// 4 piso, 5 techo, -1 lo demás. La orientación del muro sale de su normal (sin importar el signo)
+    /// y el lado, de dónde queda respecto al centro de lo escaneado. f0 = hacia dónde mirabas al empezar (x, z).
+    static func grupo(_ part: Int, _ p: SIMD3<Float>, _ n: SIMD3<Float>, centro: SIMD2<Float>, f0: SIMD2<Float>) -> Int {
+        if part == 1 { return 4 }
+        if part == 2 { return 5 }
+        if part != 0 { return -1 }
+        let r0 = SIMD2<Float>(-f0.y, f0.x), h = SIMD2<Float>(n.x, n.z)
+        if simd_length(h) < 0.3 { return -1 }
+        let d = SIMD2<Float>(p.x, p.z) - centro
+        if abs(simd_dot(h, f0)) >= abs(simd_dot(h, r0)) { return simd_dot(d, f0) >= 0 ? 0 : 2 }
+        return simd_dot(d, r0) >= 0 ? 1 : 3
+    }
+
+    /// Dirección (en el piso) en la que queda cada muro.
+    static func dirGrupo(_ g: Int, f0: SIMD2<Float>) -> SIMD2<Float> {
+        let r0 = SIMD2<Float>(-f0.y, f0.x)
+        switch g { case 0: return f0; case 1: return r0; case 2: return -f0; default: return -r0 }
+    }
+
+    /// Hacia dónde voltear para ver la dirección w, según hacia dónde mira la cámara ahora (fwd).
+    static func hacia(_ w: SIMD2<Float>, fwd: SIMD2<Float>) -> (texto: String, icono: String) {
+        let r = SIMD2<Float>(-fwd.y, fwd.x), a = simd_dot(w, fwd), b = simd_dot(w, r)
+        if a >= abs(b) { return ("lo tienes enfrente", "arrow.up") }
+        if -a >= abs(b) { return ("voltea hacia atrás", "arrow.uturn.down") }
+        return b > 0 ? ("gira a tu derecha", "arrow.turn.up.right") : ("gira a tu izquierda", "arrow.turn.up.left")
+    }
+
+    /// Estado de una parte: -1 sin escanear, 0 a medias, 1 lista.
+    static func estado(_ pct: Int) -> Int { pct < 0 ? -1 : pct >= 85 ? 1 : 0 }
+
+    /// Qué sigue, en palabras. Orden: muros empezados, muros sin ver, techo, piso.
+    /// pcts = 6 partes (como `grupos`), -1 = no se ha visto.
+    static func siguiente(_ pcts: [Int], avance: Int, f0: SIMD2<Float>?, fwd: SIMD2<Float>?) -> (texto: String, icono: String) {
+        if pcts.count < 6 || avance < 3 { return ("Empieza con el muro que tienes enfrente: recórrelo despacio de un lado a otro", "arrow.left.and.right") }
+        func muro(_ g: Int, _ nota: String) -> (texto: String, icono: String) {
+            var t = "Sigue con el " + grupos[g].lowercased() + (pcts[g] >= 0 ? " (\(pcts[g])%)" : "")
+            var ic = "arrow.left.and.right"
+            if let f0 = f0, let fw = fwd { let h = hacia(dirGrupo(g, f0: f0), fwd: fw); t += ": " + h.texto; ic = h.icono }
+            return (t + nota, ic)
+        }
+        var g = -1, pv = 101
+        for i in 0..<4 where pcts[i] >= 0 && pcts[i] < 85 && pcts[i] < pv { g = i; pv = pcts[i] }
+        if g >= 0 { return muro(g, "") }
+        let sinVer = (0..<4).filter { pcts[$0] < 0 }
+        if let s = sinVer.first, avance < 60 { return muro(s, "") }
+        if pcts[5] < 85 { return ("Ahora el techo" + (pcts[5] >= 0 ? " (\(pcts[5])%)" : "") + ": apunta hacia arriba y recórrelo", "arrow.up.to.line") }
+        if pcts[4] < 85 { return ("Ahora el piso" + (pcts[4] >= 0 ? " (\(pcts[4])%)" : "") + ": apunta hacia abajo y recórrelo", "arrow.down.to.line") }
+        if let s = sinVer.first { return muro(s, ". Si de ese lado no hay muro, ya puedes tocar Terminar") }
+        return ("¡Todo listo! Toca Terminar", "checkmark.circle.fill")
+    }
+
+    /// f0 guardado junto al avance (para que "enfrente" sea el mismo lado al seguir escaneando).
+    static func packF0(_ f: SIMD2<Float>) -> Data { var a = [f.x, f.y]; return a.withUnsafeMutableBytes { Data($0) } }
+    static func unpackF0(_ d: Data) -> SIMD2<Float>? {
+        guard d.count == 8 else { return nil }
+        let a = d.withUnsafeBytes { (b: UnsafeRawBufferPointer) in [b.loadUnaligned(fromByteOffset: 0, as: Float.self), b.loadUnaligned(fromByteOffset: 4, as: Float.self)] }
+        let f = SIMD2<Float>(a[0], a[1]), l = simd_length(f)
+        return l > 0.5 && l < 1.5 && l.isFinite ? f / l : nil
+    }
 }
