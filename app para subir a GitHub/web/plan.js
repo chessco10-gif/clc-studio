@@ -16,12 +16,33 @@ function undo(){
 
 /* ---------- persistencia ---------- */
 var STORE = 'clc-studio-v1', DB = {cur: null, list: {}, thumbs: {}, lastObra: ''};
-function dbLoad(){ try { var r = localStorage.getItem(STORE); if (r) DB = JSON.parse(r); } catch (e) {} if (!DB.thumbs) DB.thumbs = {}; if (!DB.list) DB.list = {}; Object.keys(DB.list).forEach(function(k){ visitaFix(DB.list[k]); }); }
+function dbLoad(){
+  var r = null;
+  try { r = localStorage.getItem(STORE); } catch (e) {}
+  if (r){
+    var d = null;
+    try { d = JSON.parse(r); } catch (e) {}
+    if (d && typeof d === 'object') DB = d;
+    else { // lo guardado no se pudo leer: NO se sobrescribe; se respalda aparte y solo así se vuelve a guardar
+      try { localStorage.setItem(STORE + '.respaldo-' + Date.now(), r); } catch (e) { DB_NOWRITE = true; }
+      dbAviso('No se pudieron leer los cuartos guardados.' + (DB_NOWRITE ? ' Para no borrarlos, no se guardará nada hasta revisarlo.' : ' Se guardó un respaldo.'));
+    }
+  }
+  if (!DB.thumbs) DB.thumbs = {}; if (!DB.list) DB.list = {}; Object.keys(DB.list).forEach(function(k){ visitaFix(DB.list[k]); });
+}
+var DB_NOWRITE = false, dbAvisoT = 0;
+function dbAviso(t){ // aviso de guardado: dura 6 s y sale como mucho uno cada 30 s
+  var n = Date.now(); if (n - dbAvisoT < 30000) return; dbAvisoT = n;
+  setTimeout(function(){ try { toast(t); clearTimeout(toastT); toastT = setTimeout(function(){ $('toast').className = 'toast'; }, 6000); } catch (e) {} }, 0);
+}
 function dbWrite(){
-  try { localStorage.setItem(STORE, JSON.stringify(DB)); }
+  if (DB_NOWRITE){ dbAviso('No se guardó: los cuartos guardados no se pudieron leer.'); return false; }
+  try { localStorage.setItem(STORE, JSON.stringify(DB)); return true; }
   catch (e) { // sin espacio: soltar miniaturas viejas y reintentar
     var ks = Object.keys(DB.thumbs).sort(function(a, b){ return ((DB.list[a] || {}).updated || 0) - ((DB.list[b] || {}).updated || 0); });
-    while (ks.length > 2){ delete DB.thumbs[ks.shift()]; try { localStorage.setItem(STORE, JSON.stringify(DB)); return; } catch (e2) {} }
+    while (ks.length > 2){ delete DB.thumbs[ks.shift()]; try { localStorage.setItem(STORE, JSON.stringify(DB)); return true; } catch (e2) {} }
+    dbAviso('Sin espacio: el cuarto NO se guardó. Borra cuartos viejos o manda el enlace al cliente como respaldo.');
+    return false;
   }
 }
 function dbSave(){ S.updated = Date.now(); DB.list[DB.cur] = S; dbWrite(); renderList(); }

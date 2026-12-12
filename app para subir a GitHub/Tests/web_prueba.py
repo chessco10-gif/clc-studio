@@ -96,4 +96,5 @@ def main():
     print('PRUEBA WEB OK: la app abre sin errores')
 
 
-main()
+if __name__ == "__main__":
+    main()
