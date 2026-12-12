@@ -908,6 +908,7 @@ function caraPintura(w){ var m = libGet(w.mat) || libGet('pared_blanco'); return
 function obraGrupoVa(g, K){ var ks = OBRA_GW[g]; return !ks || ks.some(function(k){ return K[k]; }); }
 
 /* ---------- cálculo de material (cantidades, sin precios) ---------- */
+function ceilQ(x){ return Math.ceil(Math.round(x * 1e6) / 1e6); } /* redondear hacia arriba sin el ruido de los decimales: 2.2 m² × 25 = 55 tornillos, no 56 (55.00000000000001) */
 function materials(P){
   var q = quantities(P), R = [], i;
   if (!P.closed) return R;
@@ -918,23 +919,23 @@ function materials(P){
   // plafón: sistema de tablaroca
   var REG = regOn(P);
   if (REG){ /* plafón registrable: retícula de 61 cm, placas, tes, ángulo perimetral y colgantes */
-    var rb = +(P.cs || {}).regSize === 122, rm = libGet(P.ceil), rD = regDrop(P), nCol = Math.ceil(area / 1.49);
-    row('Plafón', rm.n + (rb ? ' 61 × 122' : ' 61 × 61'), Math.ceil(area / (rb ? 0.7442 : 0.3721) * 1.05), 'placas', area.toFixed(1) + ' m² + 5% de cortes');
-    row('Plafón', 'Te principal 3.66 m (cada 1.22 m)', Math.ceil(area / 1.22 * 1.05 / 3.66), 'piezas', fmt0(area / 1.22) + ' ml');
-    row('Plafón', 'Te secundaria 1.22 m (cada 61 cm)', Math.ceil(area / 0.61 / 1.22 * 1.05), 'piezas');
-    if (!rb) row('Plafón', 'Te secundaria 0.61 m', Math.ceil(area / 1.22 / 0.61 * 1.05), 'piezas', 'cierra los cuadros de 61 × 61');
-    row('Plafón', 'Ángulo perimetral 3.05 m', Math.ceil(per * 1.05 / STOCK), 'piezas', fmt0(per) + ' ml');
+    var rb = +(P.cs || {}).regSize === 122, rm = libGet(P.ceil), rD = regDrop(P), nCol = ceilQ(area / 1.49);
+    row('Plafón', rm.n + (rb ? ' 61 × 122' : ' 61 × 61'), ceilQ(area / (rb ? 0.7442 : 0.3721) * 1.05), 'placas', area.toFixed(1) + ' m² + 5% de cortes');
+    row('Plafón', 'Te principal 3.66 m (cada 1.22 m)', ceilQ(area / 1.22 * 1.05 / 3.66), 'piezas', fmt0(area / 1.22) + ' ml');
+    row('Plafón', 'Te secundaria 1.22 m (cada 61 cm)', ceilQ(area / 0.61 / 1.22 * 1.05), 'piezas');
+    if (!rb) row('Plafón', 'Te secundaria 0.61 m', ceilQ(area / 1.22 / 0.61 * 1.05), 'piezas', 'cierra los cuadros de 61 × 61');
+    row('Plafón', 'Ángulo perimetral 3.05 m', ceilQ(per * 1.05 / STOCK), 'piezas', fmt0(per) + ' ml');
     row('Plafón', 'Colgante: alambre galvanizado cal. 12 con taquete', nCol, 'pzas', 'uno cada 1.22 m sobre la te principal, ' + Math.round((rD + 0.3) * 100) + ' cm cada uno');
   }
-  var lisoPz = Math.ceil(plafArea / 0.61 * 1.10 / STOCK), canPz = Math.ceil(plafArea / 1.22 * 1.10 / STOCK), angMl = per + (q.cajillo ? q.cajillo.ml * 2 : 0);
+  var lisoPz = ceilQ(plafArea / 0.61 * 1.10 / STOCK), canPz = ceilQ(plafArea / 1.22 * 1.10 / STOCK), angMl = per + (q.cajillo ? q.cajillo.ml * 2 : 0);
   if (!REG){
-  row('Plafón', 'Panel Light 1.22 × 2.44', Math.ceil(plafArea * 1.10 / SHEET), 'hojas', plafArea.toFixed(1) + ' m² + 10% de desperdicio');
+  row('Plafón', 'Panel Light 1.22 × 2.44', ceilQ(plafArea * 1.10 / SHEET), 'hojas', plafArea.toFixed(1) + ' m² + 10% de desperdicio');
   row('Plafón', 'Listón 3.05 m (cada 61 cm)', lisoPz, 'piezas');
   row('Plafón', 'Canaleta de carga 3.05 m (cada 1.22 m)', canPz, 'piezas');
-  row('Plafón', 'Ángulo perimetral 3.05 m', Math.ceil(angMl * 1.05 / STOCK), 'piezas', fmt0(angMl) + ' ml' + (q.cajillo ? ' incluye cajillo' : ''));
-  row('Plafón', 'Tornillo para tablaroca', Math.ceil(plafArea * 25), 'piezas', '25 por m²');
-  row('Plafón', 'Cinta para juntas (rollo de 75 m)', Math.ceil(plafArea * 1.5 / 75), 'rollos');
-  row('Plafón', 'Pasta Ready Mix (caja de 12 kg)', Math.ceil(plafArea * 0.8 / 12), 'cajas', fmt0(plafArea * 0.8) + ' kg');
+  row('Plafón', 'Ángulo perimetral 3.05 m', ceilQ(angMl * 1.05 / STOCK), 'piezas', fmt0(angMl) + ' ml' + (q.cajillo ? ' incluye cajillo' : ''));
+  row('Plafón', 'Tornillo para tablaroca', ceilQ(plafArea * 25), 'piezas', '25 por m²');
+  row('Plafón', 'Cinta para juntas (rollo de 75 m)', ceilQ(plafArea * 1.5 / 75), 'rollos');
+  row('Plafón', 'Pasta Ready Mix (caja de 12 kg)', ceilQ(plafArea * 0.8 / 12), 'cajas', fmt0(plafArea * 0.8) + ' kg');
   }
   // columnas y trabes: forro de tablaroca
   var forro = 0, esq = 0;
@@ -943,10 +944,10 @@ function materials(P){
     else if (f.k === 'trabe'){ var it2 = furnOf(f), dr = f.h || it2.h; forro += (2 * dr + it2.d) * it2.w; esq += 2 * it2.w; }
   });
   if (forro > 0.05){
-    row('Columnas y trabes', 'Tablaroca 1.22 × 2.44 para forro', Math.ceil(forro * 1.15 / SHEET), 'hojas', forro.toFixed(1) + ' m² + 15% de desperdicio');
-    row('Columnas y trabes', 'Poste y canal metálico 3.05 m', Math.ceil(esq * 1.1 / STOCK) + Math.ceil(forro * 0.8 / STOCK), 'piezas', 'aristas y refuerzos');
-    row('Columnas y trabes', 'Esquinero vinílico 3.05 m', Math.ceil(esq * 1.05 / STOCK), 'piezas', fmt0(esq) + ' ml de aristas');
-    row('Columnas y trabes', 'Tornillo, cinta y pasta', Math.ceil(forro * 25), 'tornillos', 'más ' + Math.ceil(forro * 0.8) + ' kg de pasta');
+    row('Columnas y trabes', 'Tablaroca 1.22 × 2.44 para forro', ceilQ(forro * 1.15 / SHEET), 'hojas', forro.toFixed(1) + ' m² + 15% de desperdicio');
+    row('Columnas y trabes', 'Poste y canal metálico 3.05 m', ceilQ(esq * 1.1 / STOCK) + ceilQ(forro * 0.8 / STOCK), 'piezas', 'aristas y refuerzos');
+    row('Columnas y trabes', 'Esquinero vinílico 3.05 m', ceilQ(esq * 1.05 / STOCK), 'piezas', fmt0(esq) + ' ml de aristas');
+    row('Columnas y trabes', 'Tornillo, cinta y pasta', ceilQ(forro * 25), 'tornillos', 'más ' + ceilQ(forro * 0.8) + ' kg de pasta');
   }
   // pintura
   var paintM2 = forro, slatM2 = 0, plateM2 = 0;
@@ -963,15 +964,15 @@ function materials(P){
   if (demoM2 > 0.05) row('Demolición', 'Demoler muro divisorio y retirar escombro', +demoM2.toFixed(1), 'm²', (P.furn || []).filter(function(f){ return f.k === 'muro' && f.demo; }).length + ' muro(s); resanar piso, muros y plafón donde estaba');
   if (cuadM2 > 0.05) row('Revestimiento', 'Panel cuadriculado (industrial / oficina)', +(cuadM2 * 1.10).toFixed(1), 'm²', cuadM2.toFixed(1) + ' m² + 10% de desperdicio');
   var cm = libGet(P.ceil) || libGet('plafon_blanco'); if (!K.plafon){ /* plafón sin tocar o en No: sin material */ } else if (cm.sys === 'paint') paintM2 += plafArea; else if (cm.sys === 'wpc') wpcM2 += area; else if (cm.sys !== 'reg') slatM2 += area;
-  if (paintM2 > 0.05){ var L = paintM2 * 2 / 10; row('Pintura', 'Pintura vinílica, 2 manos', Math.ceil(L), 'litros', paintM2.toFixed(1) + ' m² · ' + (L >= 19 ? Math.ceil(L / 19) + ' cubeta(s) de 19 L' : Math.ceil(L / 3.785) + ' galón(es)')); row('Pintura', 'Sellador vinílico', Math.ceil(paintM2 / 10 / 1), 'litros', 'una mano'); }
+  if (paintM2 > 0.05){ var L = paintM2 * 2 / 10; row('Pintura', 'Pintura vinílica, 2 manos', ceilQ(L), 'litros', paintM2.toFixed(1) + ' m² · ' + (L >= 19 ? ceilQ(L / 19) + ' cubeta(s) de 19 L' : ceilQ(L / 3.785) + ' galón(es)')); row('Pintura', 'Sellador vinílico', ceilQ(paintM2 / 10 / 1), 'litros', 'una mano'); }
   if (slatM2 > 0.05) row('Revestimiento', 'Panel PVC', +(slatM2 * 1.10).toFixed(1), 'm²', slatM2.toFixed(1) + ' m² + 10% de desperdicio');
   if (wpcM2 > 0.05) row('Revestimiento', 'Lambrín', +(wpcM2 * 1.10).toFixed(1), 'm²', wpcM2.toFixed(1) + ' m² + 10% de desperdicio');
   if (microM2 > 0.05) row('Revestimiento', 'Microcemento (sistema completo)', +(microM2 * 1.05).toFixed(1), 'm²', microM2.toFixed(1) + ' m² + 5%');
-  if (plateM2 > 0.05) row('Revestimiento', 'Placa PVC 1.22 × 2.44', Math.ceil(plateM2 * 1.10 / SHEET), 'hojas', plateM2.toFixed(1) + ' m² + 10% de desperdicio');
+  if (plateM2 > 0.05) row('Revestimiento', 'Placa PVC 1.22 × 2.44', ceilQ(plateM2 * 1.10 / SHEET), 'hojas', plateM2.toFixed(1) + ' m² + 10% de desperdicio');
   // piso y rodapié
   var fm = libGet(P.floor) || libGet('piso_madera'), doors = 0; P.ops.forEach(function(o){ if (o.type === 'puerta') doors += o.w; });
   row('Piso', fm.n, +(area * 1.10).toFixed(1), 'm²', area.toFixed(1) + ' m² + 10% de desperdicio');
-  if (fm.sys === 'porc'){ row('Piso', 'Adhesivo para porcelanato (bulto de 20 kg)', Math.ceil(area * 5 / 20), 'bultos', '5 kg por m²'); row('Piso', 'Boquilla (kg)', Math.ceil(area * 0.5), 'kg', '0.5 kg por m²'); }
+  if (fm.sys === 'porc'){ row('Piso', 'Adhesivo para porcelanato (bulto de 20 kg)', ceilQ(area * 5 / 20), 'bultos', '5 kg por m²'); row('Piso', 'Boquilla (kg)', ceilQ(area * 0.5), 'kg', '0.5 kg por m²'); }
   row('Piso', 'Rodapié', +(per - doors).toFixed(1), 'ml', 'perímetro menos puertas');
   var puertas = P.ops.filter(function(o){ return o.type === 'puerta'; }).length, vent = P.ops.length - puertas;
   if (puertas) row('Vanos', 'Puertas', puertas, 'pzas'); if (vent) row('Vanos', 'Ventanas', vent, 'pzas');
@@ -979,27 +980,27 @@ function materials(P){
   var cs = P.cs || {};
   if (lampsOn(P)){ var nl = lampsOf(P).filter(function(p){ var z = P.zones ? zoneOfPoint(P, p) : null; return !(z && z.off); }).length; /* las de zonas que no entran no se cotizan */ if (nl) row('Iluminación', (regOn(P) ? 'Panel LED 61 × 61 para plafón registrable, ' : 'Lámpara empotrable LED ') + (({frio: 'luz fría 6500 K', calido: 'luz cálida 3000 K', cct: 'de 3 tonos (3000/4000/6500 K)'})[cs.temp] || 'luz neutra 4000 K'), nl, 'pzas'); }
   var ledMl = 0; if (cs.type === 'cajillo' && cs.led && q.cajillo) ledMl += q.cajillo.ml * (cs.ledPos === 'ambos' ? 2 : 1); if (cs.ledLiso) ledMl += per;
-  if (ledMl > 0.1) row('Iluminación', 'Tira LED ' + ((typeof LED_COLS !== 'undefined' && (LED_COLS.filter(function(c){ return c[0] === (cs.ledCol || 'calido'); })[0] || [])[1]) || '').toLowerCase() + (cs.ledCol === 'rgb' ? ' con controlador' : ''), Math.ceil(ledMl * 1.05), 'ml', fmt0(ledMl) + ' ml + 5%');
-  var pl = profLen(P); if (pl > 0.1) row('Iluminación', 'Perfil LED de aluminio empotrado con difusor', Math.ceil(pl * 1.05), 'ml', fmt0(pl) + ' ml');
-  var wl = 0; (P.wled || []).forEach(function(k, i){ if (!k || i >= P.pts.length) return; var e = edgeInfo(P.pts, i); wl += k === 'h' ? e.len : Math.max(1, Math.floor(e.len / 0.8)) * (P.H - 0.2); }); if (wl > 0.1) row('Iluminación', 'Perfil LED en muros', Math.ceil(wl * 1.05), 'ml');
+  if (ledMl > 0.1) row('Iluminación', 'Tira LED ' + ((typeof LED_COLS !== 'undefined' && (LED_COLS.filter(function(c){ return c[0] === (cs.ledCol || 'calido'); })[0] || [])[1]) || '').toLowerCase() + (cs.ledCol === 'rgb' ? ' con controlador' : ''), ceilQ(ledMl * 1.05), 'ml', fmt0(ledMl) + ' ml + 5%');
+  var pl = profLen(P); if (pl > 0.1) row('Iluminación', 'Perfil LED de aluminio empotrado con difusor', ceilQ(pl * 1.05), 'ml', fmt0(pl) + ' ml');
+  var wl = 0; (P.wled || []).forEach(function(k, i){ if (!k || i >= P.pts.length) return; var e = edgeInfo(P.pts, i); wl += k === 'h' ? e.len : Math.max(1, Math.floor(e.len / 0.8)) * (P.H - 0.2); }); if (wl > 0.1) row('Iluminación', 'Perfil LED en muros', ceilQ(wl * 1.05), 'ml');
   if (cs.stars) row('Plafón', 'Cielo estrellado de fibra óptica', +(polyArea(ceilZone(P))).toFixed(1), 'm²', 'con generador de luz');
   if (cs.spk) row('Plafón', 'Bocina empotrable de plafón' + (cs.spkAt === 'cajillo' && cs.type === 'cajillo' ? ' (en el cajillo)' : ''), cs.spk, 'pzas', 'con amplificador');
   var pi = partInfo(P); if (pi) row('Plafón', 'Plafón parcial (cierre vertical)', +pi.cut.reduce(function(a, s){ return a + Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y); }, 0).toFixed(1), 'ml', 'plafón ' + fmt0(polyArea(pi.A)) + ' m², losa a la vista ' + fmt0(polyArea(pi.B)) + ' m²');
   (P.furn || []).forEach(function(f){ if (f.k !== 'mod' || f.exist) return; var ma = modArea(f), nmf = (f.label || 'Mueble') + ' ' + fmt0(f.w) + ' × ' + fmt0(f.h) + ' m';
-    if (ma.tabla){ row('Muebles a la medida', nmf + ': tablaroca', ma.hojas, 'hojas', fmt0(ma.m2) + ' m², muros de ' + Math.round(ma.td * 100) + ' cm'); row('Muebles a la medida', nmf + ': canal y poste de ' + canalN(ma.canal), Math.ceil(ma.canalMl * 1.05 / STOCK), 'piezas', fmt0(ma.canalMl) + ' ml'); row('Muebles a la medida', nmf + ': esquinero', Math.ceil(ma.esq * 1.05 / STOCK), 'piezas', fmt0(ma.esq) + ' ml');
+    if (ma.tabla){ row('Muebles a la medida', nmf + ': tablaroca', ma.hojas, 'hojas', fmt0(ma.m2) + ' m², muros de ' + Math.round(ma.td * 100) + ' cm'); row('Muebles a la medida', nmf + ': canal y poste de ' + canalN(ma.canal), ceilQ(ma.canalMl * 1.05 / STOCK), 'piezas', fmt0(ma.canalMl) + ' ml'); row('Muebles a la medida', nmf + ': esquinero', ceilQ(ma.esq * 1.05 / STOCK), 'piezas', fmt0(ma.esq) + ' ml');
       var AC = modAcab(f), NV = nivelOf(AC.nivel), sup = ma.m2; /* superficie a recubrir: las caras de tablaroca del mueble */
-      if (AC.acab === 'pintura'){ if (NV[3]) row('Muebles a la medida', nmf + ': pasta y cinta (' + NV[1].toLowerCase() + ')', Math.ceil(sup * NV[3]), 'kg', Math.ceil(sup * NV[4]) + ' ml de cinta'); var Lm = sup * 2 / 10; row('Muebles a la medida', nmf + ': pintura vinílica 2 manos (' + ((MODFIN.filter(function(c){ return c[0] === f.fin; })[0] || ['', 'blanco'])[1]).toLowerCase() + ')', Math.ceil(Lm), 'litros', fmt0(sup) + ' m² más sellador'); }
-      else { var am = libGet(AC.id) || {n: 'Recubrimiento'}; if (AC.acab === 'placa') row('Muebles a la medida', nmf + ': ' + am.n + ' para recubrir', Math.ceil(sup * 1.12 / SHEET), 'hojas', fmt0(sup) + ' m² + 12%'); else row('Muebles a la medida', nmf + ': ' + am.n + ' para recubrir', +(sup * 1.12).toFixed(1), 'm²', fmt0(sup) + ' m² + 12%'); }
-      if (AC.fondo){ var fo = libGet(AC.fondo), fa = f.w * f.h; row('Muebles a la medida', nmf + ': ' + fo.n + ' al fondo', fo.sys === 'placa' ? Math.ceil(fa * 1.1 / SHEET) : +(fa * 1.1).toFixed(1), fo.sys === 'placa' ? 'hojas' : 'm²', fmt0(fa) + ' m² del muro de atrás'); } }
+      if (AC.acab === 'pintura'){ if (NV[3]) row('Muebles a la medida', nmf + ': pasta y cinta (' + NV[1].toLowerCase() + ')', ceilQ(sup * NV[3]), 'kg', ceilQ(sup * NV[4]) + ' ml de cinta'); var Lm = sup * 2 / 10; row('Muebles a la medida', nmf + ': pintura vinílica 2 manos (' + ((MODFIN.filter(function(c){ return c[0] === f.fin; })[0] || ['', 'blanco'])[1]).toLowerCase() + ')', ceilQ(Lm), 'litros', fmt0(sup) + ' m² más sellador'); }
+      else { var am = libGet(AC.id) || {n: 'Recubrimiento'}; if (AC.acab === 'placa') row('Muebles a la medida', nmf + ': ' + am.n + ' para recubrir', ceilQ(sup * 1.12 / SHEET), 'hojas', fmt0(sup) + ' m² + 12%'); else row('Muebles a la medida', nmf + ': ' + am.n + ' para recubrir', +(sup * 1.12).toFixed(1), 'm²', fmt0(sup) + ' m² + 12%'); }
+      if (AC.fondo){ var fo = libGet(AC.fondo), fa = f.w * f.h; row('Muebles a la medida', nmf + ': ' + fo.n + ' al fondo', fo.sys === 'placa' ? ceilQ(fa * 1.1 / SHEET) : +(fa * 1.1).toFixed(1), fo.sys === 'placa' ? 'hojas' : 'm²', fmt0(fa) + ' m² del muro de atrás'); } }
     var ex = modExt(f), EX = 'Proveedor externo';
     if (ex.mel) row(EX, nmf + ': cuerpo de melamina 18 mm', ex.mel, 'hojas', fmt0(ex.melM2) + ' m², ' + (f.mods || []).length + ' módulos');
     if (ex.pue) row(EX, nmf + ': puertas ' + ex.pueT, ex.pue, 'pzas', 'hojas de puerta con herrajes');
     if (ex.caj) row(EX, nmf + ': cajones con correderas', ex.caj, 'pzas');
-    var cj = modCjl(f, P.H); if (cj){ row('Muebles a la medida', nmf + ': cajillo de tablaroca arriba', cj.hojas, 'hojas', fmt0(cj.m2) + ' m², ' + Math.round(cj.h * 100) + ' cm del mueble al techo'); row('Muebles a la medida', nmf + ': canal y poste del cajillo', Math.ceil(cj.canalMl * 1.05 / STOCK), 'piezas', fmt0(cj.canalMl) + ' ml'); }
-    var lm = modLedMl(f); if (lm.ml > 0.1){ var lcn = typeof LED_COLS !== 'undefined' ? ((LED_COLS.filter(function(c){ return c[0] === (f.q.ledCol || 'calido'); })[0] || [0, ''])[1]) : ''; row('Iluminación', nmf + ': tira LED' + (lcn ? ' ' + lcn.toLowerCase() : '') + ' (' + lm.keys.map(function(k){ return MODLEDN[k] + ' ' + fmt0(lm.by[k]) + ' m'; }).join(', ') + ')', Math.ceil(lm.ml * 1.05), 'ml', 'con perfil de aluminio y difusor'); row('Iluminación', nmf + ': fuente de 12 V para la tira LED', Math.max(1, Math.ceil(lm.ml / 10)), 'pzas', 'una por cada 10 m de tira'); } });
+    var cj = modCjl(f, P.H); if (cj){ row('Muebles a la medida', nmf + ': cajillo de tablaroca arriba', cj.hojas, 'hojas', fmt0(cj.m2) + ' m², ' + Math.round(cj.h * 100) + ' cm del mueble al techo'); row('Muebles a la medida', nmf + ': canal y poste del cajillo', ceilQ(cj.canalMl * 1.05 / STOCK), 'piezas', fmt0(cj.canalMl) + ' ml'); }
+    var lm = modLedMl(f); if (lm.ml > 0.1){ var lcn = typeof LED_COLS !== 'undefined' ? ((LED_COLS.filter(function(c){ return c[0] === (f.q.ledCol || 'calido'); })[0] || [0, ''])[1]) : ''; row('Iluminación', nmf + ': tira LED' + (lcn ? ' ' + lcn.toLowerCase() : '') + ' (' + lm.keys.map(function(k){ return MODLEDN[k] + ' ' + fmt0(lm.by[k]) + ' m'; }).join(', ') + ')', ceilQ(lm.ml * 1.05), 'ml', 'con perfil de aluminio y difusor'); row('Iluminación', nmf + ': fuente de 12 V para la tira LED', Math.max(1, ceilQ(lm.ml / 10)), 'pzas', 'una por cada 10 m de tira'); } });
   // muros nuevos de tablaroca, separados por canal: canal arriba y abajo, poste cada 61 cm
-  var MW = {}; (P.furn || []).forEach(function(f){ if (f.k !== 'muro' || f.auto) return; var c = f.canal || canalOfD(f.d || 0.09), L = f.w || 2, h = f.h || P.H, m = MW[c] = MW[c] || {a: 0, can: 0, pos: 0, n: 0, pasta: 0, cinta: 0, nv: {}}; m.a += L * h - pasoOpen(f, 0, L, h); var NVm = nivelOf(f.nivel); m.pasta += (L * h - pasoOpen(f, 0, L, h)) * 2 * NVm[3]; m.cinta += (L * h) * 2 * NVm[4]; m.nv[NVm[1].toLowerCase()] = 1; m.can += 2 * L; m.pos += (Math.ceil(L / 0.61) + 1) * Math.ceil(h / STOCK); m.n++; });
-  Object.keys(MW).forEach(function(c){ var m = MW[c], tag = 'muro de ' + Math.round(canalT(c) * 100) + ' cm (canal ' + canalN(c) + ')'; row('Muros nuevos', 'Tablaroca 2 caras, ' + tag, Math.ceil(m.a * 2 * 1.1 / SHEET), 'hojas', fmt0(m.a) + ' m² de muro, ' + m.n + ' muro' + (m.n > 1 ? 's' : '')); row('Muros nuevos', 'Canal ' + canalN(c) + ' de 3.05 m', Math.ceil(m.can * 1.05 / STOCK), 'piezas', fmt0(m.can) + ' ml'); row('Muros nuevos', 'Poste ' + canalN(c) + ' de 3.05 m', m.pos, 'piezas', 'uno cada 61 cm'); if (m.pasta > 0.05) row('Muros nuevos', 'Pasta y cinta para juntas (' + Object.keys(m.nv).join(', ') + ')', Math.ceil(m.pasta), 'kg', Math.ceil(m.cinta) + ' ml de cinta'); });
+  var MW = {}; (P.furn || []).forEach(function(f){ if (f.k !== 'muro' || f.auto) return; var c = f.canal || canalOfD(f.d || 0.09), L = f.w || 2, h = f.h || P.H, m = MW[c] = MW[c] || {a: 0, can: 0, pos: 0, n: 0, pasta: 0, cinta: 0, nv: {}}; m.a += L * h - pasoOpen(f, 0, L, h); var NVm = nivelOf(f.nivel); m.pasta += (L * h - pasoOpen(f, 0, L, h)) * 2 * NVm[3]; m.cinta += (L * h) * 2 * NVm[4]; m.nv[NVm[1].toLowerCase()] = 1; m.can += 2 * L; m.pos += (ceilQ(L / 0.61) + 1) * ceilQ(h / STOCK); m.n++; });
+  Object.keys(MW).forEach(function(c){ var m = MW[c], tag = 'muro de ' + Math.round(canalT(c) * 100) + ' cm (canal ' + canalN(c) + ')'; row('Muros nuevos', 'Tablaroca 2 caras, ' + tag, ceilQ(m.a * 2 * 1.1 / SHEET), 'hojas', fmt0(m.a) + ' m² de muro, ' + m.n + ' muro' + (m.n > 1 ? 's' : '')); row('Muros nuevos', 'Canal ' + canalN(c) + ' de 3.05 m', ceilQ(m.can * 1.05 / STOCK), 'piezas', fmt0(m.can) + ' ml'); row('Muros nuevos', 'Poste ' + canalN(c) + ' de 3.05 m', m.pos, 'piezas', 'uno cada 61 cm'); if (m.pasta > 0.05) row('Muros nuevos', 'Pasta y cinta para juntas (' + Object.keys(m.nv).join(', ') + ')', ceilQ(m.pasta), 'kg', ceilQ(m.cinta) + ' ml de cinta'); });
   if (q.areaOff > 0.05) row('Zonas', 'Área que no entra en la obra', +q.areaOff.toFixed(1), 'm²', zoneList(P).filter(function(z){ return z.off; }).map(function(z){ return z.n; }).join(', '));
   if (typeof elecMaterials === 'function') elecMaterials(P, row); /* apagadores, contactos, cable y tubo (obra.js) */
   return R.filter(/* fuera lo que no se toca o quedó en No */function(r){ return obraGrupoVa(r.g, K); });
