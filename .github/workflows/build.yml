@@ -3,9 +3,11 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     defaults:
       run:
         working-directory: app para subir a GitHub
@@ -15,14 +17,23 @@ jobs:
           fetch-depth: 0
       - name: Instalar XcodeGen
         run: brew install xcodegen
-      - name: Ordenar archivos subidos
+      - name: Armar la web desde el código fuente
         run: |
-          # deja un solo index.html (el más reciente) y quita copias de .swift en subcarpetas
+          # La web se arma SIEMPRE aquí con web/build.py: el código fuente (web/*.js) manda.
+          # Así ya no importa si el index.html subido quedó viejo o en otra carpeta.
           cd CLCStudio
-          best=""; bt=0
-          while IFS= read -r f; do t=$(git log -1 --format=%ct -- "$f"); t=${t:-0}; if [ "$t" -gt "$bt" ]; then bt=$t; best="$f"; fi; done < <(find . -name index.html)
-          if [ -n "$best" ] && [ "$best" != "./index.html" ]; then cp "$best" /tmp/index.html; find . -mindepth 2 -name index.html -delete; cp /tmp/index.html index.html; else find . -mindepth 2 -name index.html -delete; fi
-          echo "index usado: $best"; find . -mindepth 2 -name '*.swift' -not -path './Assets.xcassets/*' -delete
+          prev=""; bt=0
+          while IFS= read -r f; do t=$(git log -1 --format=%ct -- "$f"); t=${t:-0}; if [ "$t" -gt "$bt" ]; then bt=$t; prev="$f"; fi; done < <(find . -name index.html)
+          [ -n "$prev" ] && cp "$prev" /tmp/index_subido.html
+          cd ..
+          python3 web/build.py
+          if [ -f /tmp/index_subido.html ] && ! cmp -s /tmp/index_subido.html CLCStudio/index.html; then
+            echo "::warning::El index.html subido ($prev) no coincide con el código fuente; se usa el armado desde web/."
+          fi
+          # deja un solo index.html y quita copias de .swift en subcarpetas
+          cd CLCStudio
+          find . -mindepth 2 -name index.html -delete
+          find . -mindepth 2 -name '*.swift' -not -path './Assets.xcassets/*' -delete
           ls -la
       - name: Probar la red de escaneo (cobertura)
         run: |
